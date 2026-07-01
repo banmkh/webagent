@@ -1,0 +1,18 @@
+services:
+  copilot:
+    build: .
+    ports:
+      - "8095:8095"
+    environment:
+      OPENROUTER_API_KEY: "${OPENROUTER_API_KEY:-}"
+      COPILOT_MODEL: "${COPILOT_MODEL:-openai/gpt-4o-mini}"
+      HOST_API_BASE_URL: "${HOST_API_BASE_URL:-http://host.docker.internal:8000}"
+      DEV_VERIFY_CODE: "${DEV_VERIFY_CODE:-000000}"
+      PLAN_TTL_SECONDS: "${PLAN_TTL_SECONDS:-900}"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8095/healthz')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s

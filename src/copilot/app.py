@@ -1,0 +1,189 @@
+"""FastAPI application: /healthz, POST /v1/chat, POST /v1/confirm/{plan_id}.
+
+Uniform error shape: {"error": {"code": str, "message": str}, "correlation_id": str}.
+AgentResult.to_dict() emits only non-empty fields.
+
+Auth gate: when COPILOT_SERVICE_TOKEN is set both action endpoints require
+  Authorization: Bearer <token>. Missing / wrong token → 401. When unset a
+  loud startup WARNING is logged and requests are allowed through (dev mode).
+"""
+
+import logging
+import uuid
+from contextlib import asynccontextmanager
+from typing import Any
+
+from fastapi import Depends, FastAPI, Header, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel
+
+from copilot.actions import close_shared_adapter, init_shared_adapter
+from copilot.config import load_config, validate_config
+from copilot.graph import run_chat, run_confirm
+from copilot.result import STATUS_NEEDS_CONFIRMATION, STATUS_NEEDS_VERIFICATION
+from copilot.store import InMemoryPlanStore
+
+logger = logging.getLogger(__name__)
+
+# ── Service-token auth ────────────────────────────────────────────────────────
+
+
+class _AuthError(Exception):
+    pass
+
+
+async def verify_service_token(
+    authorization: str = Header("", alias="Authorization"),
+) -> None:
+    """FastAPI dependency: require Bearer <service_token> when token is configured.
+
+    Reads config freshly here so tests can override env vars without restarting.
+    """
+    cfg = load_config()
+    if not cfg.service_token:
+        # No token configured — allow through (dev). WARNING already emitted at startup.
+        return
+    prefix = "Bearer "
+    if not authorization.startswith(prefix):
+        raise _AuthError("missing_token")
+    token = authorization[len(prefix):]
+    if token != cfg.service_token:
+        raise _AuthError("invalid_token")
+
+
+# ── Lifespan ──────────────────────────────────────────────────────────────────
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    cfg = load_config()
+    validate_config(cfg)  # Fail fast on insecure config (raises RuntimeError).
+    if not cfg.service_token:
+        logger.warning(
+            "COPILOT_SERVICE_TOKEN is not set. All requests are allowed through. "
+            "Set a strong token before deploying to production."
+        )
+    init_shared_adapter(cfg.host_api_base_url)
+    app.state.store = InMemoryPlanStore()
+    yield
+    await close_shared_adapter()
+
+
+# ── App ───────────────────────────────────────────────────────────────────────
+
+app = FastAPI(title="copilot", version="0.1.0", lifespan=lifespan)
+
+
+def _error(code: str, message: str, cid: str, status: int) -> JSONResponse:
+    return JSONResponse(
+        status_code=status,
+        content={"error": {"code": code, "message": message}, "correlation_id": cid},
+    )
+
+
+@app.exception_handler(_AuthError)
+async def auth_error_handler(request: Request, exc: _AuthError) -> JSONResponse:
+    cid = request.headers.get("X-Correlation-ID") or str(uuid.uuid4())
+    return _error(str(exc), "Unauthorized", cid, 401)
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
+    cid = str(uuid.uuid4())
+    return _error("invalid_request", "Request body is invalid", cid, 422)
+
+
+@app.get("/healthz")
+async def healthz() -> dict[str, str]:
+    return {"status": "ok"}
+
+
+# ── Request / response models ─────────────────────────────────────────────────
+
+
+class HostContextModel(BaseModel):
+    session_ref: str = ""
+    user_ref: str = ""
+    page_url: str = ""
+
+
+class ChatRequest(BaseModel):
+    message: str
+    host_context: HostContextModel = HostContextModel()
+
+
+class ConfirmRequest(BaseModel):
+    host_context: HostContextModel = HostContextModel()
+    code: str = ""
+
+
+# ── Endpoints ─────────────────────────────────────────────────────────────────
+
+
+@app.post("/v1/chat")
+async def chat(
+    req: ChatRequest,
+    request: Request,
+    x_correlation_id: str = Header("", alias="X-Correlation-ID"),
+    _auth: None = Depends(verify_service_token),
+) -> JSONResponse:
+    cid = x_correlation_id or str(uuid.uuid4())
+
+    state: dict[str, Any] = {
+        "message": req.message,
+        "host_context": req.host_context.model_dump(),
+        "correlation_id": cid,
+    }
+
+    try:
+        result, final_state = await run_chat(state)
+    except Exception:
+        return _error("internal_error", "An internal error occurred", cid, 500)
+
+    if result.status in (STATUS_NEEDS_CONFIRMATION, STATUS_NEEDS_VERIFICATION):
+        store = request.app.state.store
+        cfg = load_config()
+        internal_plan = final_state.get("plan") or {}
+        try:
+            plan_id = await store.create_plan(
+                action_name=internal_plan.get("action_name", ""),
+                action_args=internal_plan.get("action_args", {}),
+                sensitivity_level=internal_plan.get("sensitivity", 1),
+                session_ref=req.host_context.session_ref,
+                correlation_id=cid,
+                ttl_seconds=cfg.plan_ttl_seconds,
+            )
+        except Exception:
+            return _error("internal_error", "Failed to persist plan", cid, 500)
+        if result.plan is None:
+            result.plan = {}
+        result.plan["plan_id"] = plan_id
+
+    return JSONResponse(content=result.to_dict())
+
+
+@app.post("/v1/confirm/{plan_id}")
+async def confirm(
+    plan_id: str,
+    req: ConfirmRequest,
+    request: Request,
+    x_correlation_id: str = Header("", alias="X-Correlation-ID"),
+    _auth: None = Depends(verify_service_token),
+) -> JSONResponse:
+    cid = x_correlation_id or str(uuid.uuid4())
+
+    store = request.app.state.store
+
+    try:
+        result = await run_confirm(
+            plan_id=plan_id,
+            host_context=req.host_context.model_dump(),
+            code=req.code or None,
+            store=store,
+            correlation_id=cid,
+        )
+    except Exception:
+        return _error("internal_error", "An internal error occurred", cid, 500)
+
+    return JSONResponse(content=result.to_dict())

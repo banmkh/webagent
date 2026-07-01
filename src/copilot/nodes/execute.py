@@ -1,0 +1,61 @@
+"""Execute node: dispatches an L1-AUTONOMOUS plan.
+
+Re-derives the HTTPCall at dispatch time from (action_name, action_args) via
+get_action().build() — never uses stored method/path/body from the plan dict.
+Uses get_adapter() factory so call sites are decoupled from adapter constructors.
+"""
+
+from copilot.actions import ActionBuildCtx, ActionError, get_action, get_adapter
+from copilot.result import STATUS_EXECUTED, STATUS_REFUSED
+from copilot.state import CopilotState
+
+
+async def execute_node(state: CopilotState) -> CopilotState:
+    """Re-derive HTTPCall from registry and execute via the registered adapter."""
+    plan = state.get("plan")
+    if not plan:
+        return {**state, "status": STATUS_REFUSED, "refusal_code": "no_plan"}
+
+    action_name = plan.get("action_name", "")
+    action_args = plan.get("action_args", {})
+    host_context = state.get("host_context", {})
+
+    action = get_action(action_name)
+    if action is None:
+        return {**state, "status": STATUS_REFUSED, "refusal_code": "unknown_action"}
+
+    # Identifiers from host_context (server-authoritative), not from plan args.
+    ctx = ActionBuildCtx(
+        session_ref=host_context.get("session_ref", ""),
+        user_ref=host_context.get("user_ref", ""),
+    )
+
+    # Re-derive the HTTPCall — same code path as run_confirm; stored values ignored.
+    try:
+        call = action.build(action_args, ctx)
+    except ActionError:
+        return {**state, "status": STATUS_REFUSED, "refusal_code": "action_build_error"}
+
+    adapter_name = plan.get("adapter", "api")
+    try:
+        adapter = get_adapter(adapter_name)
+    except ValueError:
+        return {**state, "status": STATUS_REFUSED, "refusal_code": "unknown_adapter"}
+
+    try:
+        exec_dict = await adapter.execute(call)
+        result_dict = {
+            "steps": [
+                {
+                    "action": action_name,
+                    "status_code": exec_dict.get("status_code", 0),
+                    "ok": exec_dict.get("ok", False),
+                    **({"result": exec_dict["body"]} if exec_dict.get("body") is not None else {}),
+                }
+            ]
+        }
+        return {**state, "status": STATUS_EXECUTED, "result": result_dict}
+    except NotImplementedError:
+        return {**state, "status": STATUS_REFUSED, "refusal_code": "adapter_not_implemented"}
+    except Exception:
+        return {**state, "status": STATUS_REFUSED, "refusal_code": "execution_failed"}

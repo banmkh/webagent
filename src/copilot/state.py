@@ -1,0 +1,44 @@
+"""CopilotState TypedDict — shared across all graph nodes."""
+
+from typing import Any, TypedDict
+
+
+class CopilotState(TypedDict, total=False):
+    # User message
+    message: str
+
+    # Host application context (session_ref, user_ref, page_url)
+    host_context: dict[str, str]
+
+    # Request tracing
+    correlation_id: str
+
+    # Classify node output
+    category: str   # "action" | "question" | "outlier"
+    action_name: str
+    action_args: dict[str, Any]
+
+    # Plan built by plan node (never dispatched here; dispatched at execute)
+    # Contains: action_name, action_args, sensitivity, method, path, body, consequences, adapter
+    plan: dict[str, Any] | None
+
+    # Guard decision (serialized GuardDecision fields)
+    guard_decision: dict[str, Any] | None
+
+    # Execute result (serialized ExecutionResult)
+    result: dict[str, Any] | None
+
+    # Status set along the path
+    status: str
+
+    # For needs_clarification path
+    question: str
+
+    # For answered path
+    answer: str
+
+    # For refused/blocked paths
+    refusal_code: str
+
+    # Final assembled result (populated by respond node, stored as dict for LangGraph)
+    agent_result_dict: dict[str, Any]

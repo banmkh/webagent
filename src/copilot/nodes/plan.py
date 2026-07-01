@@ -1,0 +1,72 @@
+"""Plan node: validates args, builds HTTPCall, reads sensitivity from registry.
+
+plan_node NEVER dispatches. It only builds and stores the plan.
+Sensitivity is always read from get_action().sensitivity — the LLM output is ignored.
+Identifiers come from ActionBuildCtx (built from host_context), never from LLM args.
+"""
+
+from copilot.actions import ActionBuildCtx, ActionError, get_action
+from copilot.result import STATUS_NEEDS_CLARIFICATION, STATUS_REFUSED
+from copilot.state import CopilotState
+
+
+def plan_node(state: CopilotState) -> CopilotState:
+    """Build a server-authoritative plan. Never dispatches.
+
+    On missing required arg → needs_clarification.
+    On unknown action → refused.
+    On _validate_args rejection → needs_clarification.
+    """
+    action_name = state.get("action_name", "")
+    action_args = state.get("action_args", {})
+    host_context = state.get("host_context", {})
+
+    action = get_action(action_name)
+    if action is None:
+        return {
+            **state,
+            "status": STATUS_REFUSED,
+            "refusal_code": "unknown_action",
+        }
+
+    # Check required args before attempting build.
+    for spec in action.args:
+        if spec.required and spec.name not in action_args:
+            return {
+                **state,
+                "status": STATUS_NEEDS_CLARIFICATION,
+                "question": f"Could you provide the {spec.name!r} for this action?",
+            }
+
+    # Identifiers come only from host_context (verified server-side), never from LLM args.
+    ctx = ActionBuildCtx(
+        session_ref=host_context.get("session_ref", ""),
+        user_ref=host_context.get("user_ref", ""),
+    )
+
+    # Validate the build now (catches IDOR keys, missing fields, bad types).
+    # The resulting HTTPCall is intentionally discarded — execute_node re-derives
+    # it at dispatch time from (action_name, action_args) via the same get_action().build.
+    # Storing method/path/body here would create a stale second source of truth.
+    try:
+        action.build(action_args, ctx)
+    except ActionError as exc:
+        return {
+            **state,
+            "status": STATUS_NEEDS_CLARIFICATION,
+            "question": str(exc),
+        }
+
+    # Server-authoritative sensitivity — never read from LLM output.
+    sensitivity = action.sensitivity
+    consequences = action.consequences(action_args, ctx)
+
+    plan: dict = {
+        "action_name": action_name,
+        "action_args": dict(action_args),
+        "sensitivity": int(sensitivity),
+        "adapter": action.adapter,
+        "consequences": consequences,
+    }
+
+    return {**state, "plan": plan}

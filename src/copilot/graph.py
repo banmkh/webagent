@@ -1,0 +1,227 @@
+"""LangGraph StateGraph for the co-pilot agent.
+
+Chat graph:  START → classify → {build_plan → guard → {execute → respond | respond} | respond}
+Confirm entry: run_confirm (separate function, no checkpointer).
+
+Node names avoid collision with CopilotState keys:
+  classify, build_plan, guard, execute, respond  (verified: no state key with these names).
+"""
+
+from typing import Any
+
+from langgraph.graph import END, START, StateGraph
+
+from copilot.actions import (
+    ActionBuildCtx,
+    ActionError,
+    get_action,
+    get_adapter,
+)
+from copilot.config import load_config
+from copilot.guardrails import DevStubVerifier, VerificationError, enforce_verification
+from copilot.nodes.classify import classify_node
+from copilot.nodes.execute import execute_node
+from copilot.nodes.guard import guard_node
+from copilot.nodes.plan import plan_node
+from copilot.nodes.respond import respond_node
+from copilot.result import (
+    STATUS_BLOCKED,
+    STATUS_EXECUTED,
+    STATUS_NEEDS_CLARIFICATION,
+    STATUS_NEEDS_CONFIRMATION,
+    STATUS_NEEDS_VERIFICATION,
+    STATUS_REFUSED,
+    AgentResult,
+    ExecutionResult,
+    StepResult,
+)
+from copilot.sensitivity import SensitivityLevel
+from copilot.state import CopilotState
+from copilot.store import PlanConflict, PlanNotFound
+
+
+def _after_classify(state: CopilotState) -> str:
+    if state.get("category") == "action":
+        return "build_plan"
+    return "respond"
+
+
+def _after_guard(state: CopilotState) -> str:
+    # Terminal status from plan_node (needs_clarification / refused) → respond
+    existing_status = state.get("status", "")
+    if existing_status in (STATUS_NEEDS_CLARIFICATION, STATUS_REFUSED):
+        return "respond"
+
+    gd = state.get("guard_decision")
+    if gd is None:
+        return "respond"
+
+    route = gd.get("route", "respond")
+    return "execute" if route == "execute" else "respond"
+
+
+def build_graph() -> Any:
+    """Build and compile the co-pilot StateGraph."""
+    g = StateGraph(CopilotState)
+
+    g.add_node("classify", classify_node)
+    # Named "build_plan" (not "plan") to avoid collision with the "plan" state key.
+    g.add_node("build_plan", plan_node)
+    g.add_node("guard", guard_node)
+    g.add_node("execute", execute_node)
+    g.add_node("respond", respond_node)
+
+    g.add_edge(START, "classify")
+    g.add_conditional_edges(
+        "classify",
+        _after_classify,
+        {"build_plan": "build_plan", "respond": "respond"},
+    )
+    g.add_edge("build_plan", "guard")
+    g.add_conditional_edges(
+        "guard",
+        _after_guard,
+        {"execute": "execute", "respond": "respond"},
+    )
+    g.add_edge("execute", "respond")
+    g.add_edge("respond", END)
+
+    return g.compile()
+
+
+_GRAPH: Any = None
+
+
+def get_graph() -> Any:
+    """Return the singleton compiled graph."""
+    global _GRAPH
+    if _GRAPH is None:
+        _GRAPH = build_graph()
+    return _GRAPH
+
+
+async def run_chat(state: CopilotState) -> tuple[AgentResult, CopilotState]:
+    """Run the chat graph. Returns (AgentResult, final_state).
+
+    The caller receives final_state so it can persist the plan for L2/L3 paths
+    without the graph needing to know about the store.
+    """
+    graph = get_graph()
+    final_state: CopilotState = await graph.ainvoke(state)
+    result_dict = final_state.get("agent_result_dict", {})
+    result = _dict_to_agent_result(result_dict)
+    return result, final_state
+
+
+def _dict_to_agent_result(d: dict[str, Any]) -> AgentResult:
+    exec_result: ExecutionResult | None = None
+    if "result" in d and d["result"] is not None:
+        steps = [
+            StepResult(
+                action=s.get("action", ""),
+                status_code=s.get("status_code", 0),
+                ok=s.get("ok", False),
+                result=s.get("result"),
+                error=s.get("error", ""),
+            )
+            for s in d["result"].get("steps", [])
+        ]
+        exec_result = ExecutionResult(steps=steps)
+
+    return AgentResult(
+        status=d.get("status", STATUS_REFUSED),
+        answer=d.get("answer", ""),
+        question=d.get("question", ""),
+        plan=d.get("plan"),
+        result=exec_result,
+        refusal_code=d.get("refusal_code", ""),
+    )
+
+
+async def run_confirm(
+    plan_id: str,
+    host_context: dict[str, str],
+    code: str | None,
+    store: Any,
+    correlation_id: str,
+) -> AgentResult:
+    """Confirm pipeline: verify → claim → re-derive call → execute.
+
+    Separate entry (no checkpointer): the confirm request arrives on a fresh
+    HTTP call whose host_context must be independently re-verified.
+
+    Security invariants enforced here:
+    1. L3 lock — enforce_verification BEFORE claiming; a failed verify does NOT
+       consume the plan, allowing the user to retry with the correct code.
+    2. Atomic single-use claim — PlanConflict on second attempt after success.
+    3. HTTPCall re-derived from stored (action_name, args) via get_action().build
+       — never the stored method/path/body.
+    4. Level non-downgrade — sensitivity read from registry, not the stored int.
+    5. Dev mode gate — outside dev_mode, L3 hard-refuses instead of using stub verifier.
+    """
+    cfg = load_config()  # Single load; reused throughout.
+    session_ref = host_context.get("session_ref", "")
+    user_ref = host_context.get("user_ref", "")
+
+    # Step 1: Read the plan non-destructively to check ownership and existence.
+    try:
+        plan_dict = await store.get_plan(plan_id, session_ref)
+    except PlanNotFound:
+        return AgentResult(status=STATUS_REFUSED, refusal_code="plan_not_found")
+
+    action_name: str = plan_dict.get("action_name", "")
+    action_args: dict[str, Any] = plan_dict.get("action_args", {})
+
+    action = get_action(action_name)
+    if action is None:
+        return AgentResult(status=STATUS_REFUSED, refusal_code="unknown_action")
+
+    # Level non-downgrade: always read from the registry, not the stored int.
+    registered_sensitivity = action.sensitivity
+
+    # Step 2: L3 second-factor check BEFORE claiming.
+    # A failed verify returns blocked without consuming the plan, so the user can
+    # retry with the correct code on the same plan_id.
+    if registered_sensitivity == SensitivityLevel.L3_CRITICAL:
+        if not cfg.dev_mode:
+            # No real 2FA verifier is wired in non-dev mode.
+            # Hard-refuse rather than fall back to the dev stub.
+            return AgentResult(status=STATUS_BLOCKED, refusal_code="verification_unavailable")
+        verifier = DevStubVerifier(cfg.dev_verify_code)
+        try:
+            enforce_verification(registered_sensitivity, code, verifier)
+        except VerificationError:
+            return AgentResult(status=STATUS_BLOCKED, refusal_code="verification_failed")
+
+    # Step 3: Atomic single-use claim — second claim raises PlanConflict.
+    try:
+        plan_dict = await store.claim_plan(plan_id, session_ref)
+    except PlanNotFound:
+        return AgentResult(status=STATUS_REFUSED, refusal_code="plan_not_found")
+    except PlanConflict:
+        return AgentResult(status=STATUS_REFUSED, refusal_code="plan_not_pending")
+
+    # Step 4: Re-derive the HTTPCall from (action_name, args) — never trust stored values.
+    ctx = ActionBuildCtx(session_ref=session_ref, user_ref=user_ref)
+    try:
+        call = action.build(action_args, ctx)
+    except ActionError:
+        return AgentResult(status=STATUS_REFUSED, refusal_code="action_build_error")
+
+    # Step 5: Execute via the shared API adapter.
+    adapter = get_adapter("api")
+    try:
+        exec_dict = await adapter.execute(call)
+    except Exception:
+        return AgentResult(status=STATUS_REFUSED, refusal_code="execution_failed")
+
+    step = StepResult(
+        action=action_name,
+        status_code=exec_dict.get("status_code", 0),
+        ok=exec_dict.get("ok", False),
+        result=exec_dict.get("body"),
+    )
+    return AgentResult(
+        status=STATUS_EXECUTED,
+        result=ExecutionResult(steps=[step]),
+    )
