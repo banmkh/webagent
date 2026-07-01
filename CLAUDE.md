@@ -27,7 +27,25 @@ can never set or downgrade it:
 - **L2 sensitive** — pauses for explicit confirmation (profile/data edits).
 - **L3 critical** — consequence breakdown + locked two-step verification (checkout, payment, deletion).
 
-## 4. Non-Negotiable Rules
+## 4. Host Communication & MCP
+How the co-pilot reaches the host website — decided, and what is explicitly out of scope.
+
+- **API-first (built):** the `ExecutionAdapter` seam. `ApiExecutionAdapter` issues plain `httpx` HTTP
+  calls to the host's own API at `HOST_API_BASE_URL` (`src/copilot/actions.py`). Primary path for any
+  host action that maps to a native API.
+- **UI/form automation fallback (deferred stub):** for host actions with no API, a future
+  `ui_automation` adapter drives the page programmatically (DOM/form fill + click, browser-driver /
+  Playwright-style). Today it's `_UiAutomationStub` raising `NotImplementedError`. Dynamic UI grounding
+  (capturing the active page's DOM/buttons/forms on demand) belongs to this later slice.
+- **NOT MCP.** The co-pilot does **not** use MCP (Model Context Protocol) to talk to the host website.
+  Its "tools" are the internal, server-authoritative `Action` registry (Python + HTTP), never MCP tools.
+- **MCP is dev-time only.** Any MCP servers (e.g. `context7`) are used by the Claude Code build tooling,
+  never inside the deployed service runtime.
+- **Future option (not in scope):** a host could expose its capabilities as an MCP *server* and the
+  co-pilot could act as an MCP *client* discovering/calling those tools — a possible future adapter
+  alongside `api`/`ui_automation`. Do not assume MCP is in scope for current slices.
+
+## 5. Non-Negotiable Rules
 - **Security invariants** (see `docs/plans/slice-1-reviews/security_review.md`): level non-downgrade;
   IDOR/scope-widening arg rejection (identifiers only from `ActionBuildCtx`, never LLM args); fresh-context
   re-derive on confirm; single-use plan claim; L3 second-factor lock. Do not weaken these.
@@ -39,7 +57,7 @@ can never set or downgrade it:
 - No `--no-verify`, no force-push to `main`, no destructive ops without explicit authorization.
 - Commit messages: imperative, scoped, why-not-what body. **No `Co-Authored-By: Claude` trailer.**
 
-## 5. Layout
+## 6. Layout
 - `src/copilot/` — the agent package (`app`, `graph`, `config`, `state`, `result`, `llm`, `sensitivity`,
   `actions`, `guardrails`, `store`, `nodes/*`).
 - `tests/` — pytest suite (LLM mocked, adapter patched, in-memory plan store).
@@ -47,12 +65,12 @@ can never set or downgrade it:
 - `docs/plans/` — architect plans + `<slug>-reviews/` reviewer reports.
 - `.claude/` — agents, skills, hooks, and the adapted `/orchestrate` pipeline (ported from mavera).
 
-## 6. Pipeline
+## 7. Pipeline
 `/orchestrate [feature|bugfix|refactor] "<description>"` runs the multi-agent pipeline
 (EXPLORE → DISCUSS → PLAN → IMPLEMENT → REVIEW → SECURITY → QA → EVALUATE → DOCUMENT → COMMIT) with
 scope + plan approval gates. Worktrees branch off `origin/main`. See `.claude/commands/orchestrate.md`.
 
-## 7. Config (env)
+## 8. Config (env)
 `OPENROUTER_API_KEY`, `COPILOT_MODEL`, `HOST_API_BASE_URL`, `COPILOT_SERVICE_TOKEN` (auth gate; empty = dev,
 unauthenticated), `COPILOT_DEV_MODE` (`true` dev default; `false` fail-fast on weak L3 verify code),
 `DEV_VERIFY_CODE`, `PLAN_TTL_SECONDS`. See `.env.example`.
