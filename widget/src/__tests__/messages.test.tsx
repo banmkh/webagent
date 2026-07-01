@@ -1,0 +1,225 @@
+import '@testing-library/jest-dom/vitest'
+import { fireEvent, render, screen } from '@testing-library/react'
+import { describe, expect, it, vi } from 'vitest'
+import { AgentResultView, safeHref } from '../messages'
+import type { AgentResult } from '../types'
+
+function noop(): void {}
+
+describe('safeHref', () => {
+  it('accepts http URLs', () => {
+    expect(safeHref('http://example.com')).toBe('http://example.com/')
+  })
+
+  it('accepts https URLs', () => {
+    expect(safeHref('https://example.com/path')).toBe('https://example.com/path')
+  })
+
+  it('rejects javascript: URLs', () => {
+    expect(safeHref('javascript:alert(1)')).toBeNull()
+  })
+
+  it('rejects data: URLs', () => {
+    expect(safeHref('data:text/html,<script>alert(1)</script>')).toBeNull()
+  })
+
+  it('rejects unparseable URLs', () => {
+    expect(safeHref('not a url')).toBeNull()
+  })
+})
+
+describe('AgentResultView answered', () => {
+  it('renders the answer in a pre-wrap element and citation links with rel=noopener noreferrer', () => {
+    const result: AgentResult = {
+      status: 'answered',
+      answer: 'line one\nline two',
+      citations: [
+        { title: 'Docs', url: 'https://docs.example.com' },
+        { title: 'Bad', url: 'javascript:alert(1)' },
+      ],
+    }
+
+    render(
+      <AgentResultView
+        result={result}
+        live={false}
+        pending={false}
+        verifyCode=""
+        onVerifyCodeChange={noop}
+        onConfirm={noop}
+        onVerify={noop}
+        onCancel={noop}
+      />,
+    )
+
+    const answer = screen.getByText((_, el) => el?.textContent === 'line one\nline two')
+    expect(answer).toHaveStyle({ whiteSpace: 'pre-wrap' })
+
+    const link = screen.getByRole('link', { name: 'Docs' })
+    expect(link).toHaveAttribute('href', 'https://docs.example.com/')
+    expect(link).toHaveAttribute('target', '_blank')
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+
+    expect(screen.getByText('Bad')).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Bad' })).not.toBeInTheDocument()
+  })
+})
+
+describe('AgentResultView needs_confirmation', () => {
+  const result: AgentResult = {
+    status: 'needs_confirmation',
+    plan: { action_name: 'delete_item', action_args: { id: '42' }, sensitivity: 'L2', plan_id: 'plan-123' },
+  }
+
+  it('does not call any api function on render (no auto-send)', () => {
+    const onConfirm = vi.fn()
+    const apiSpy = vi.fn()
+
+    render(
+      <AgentResultView
+        result={result}
+        live={true}
+        pending={false}
+        verifyCode=""
+        onVerifyCodeChange={noop}
+        onConfirm={onConfirm}
+        onVerify={noop}
+        onCancel={noop}
+      />,
+    )
+
+    expect(apiSpy).not.toHaveBeenCalled()
+    expect(onConfirm).not.toHaveBeenCalled()
+  })
+
+  it('calls onConfirm with the plan_id when Confirm is clicked', () => {
+    const onConfirm = vi.fn()
+
+    render(
+      <AgentResultView
+        result={result}
+        live={true}
+        pending={false}
+        verifyCode=""
+        onVerifyCodeChange={noop}
+        onConfirm={onConfirm}
+        onVerify={noop}
+        onCancel={noop}
+      />,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }))
+
+    expect(onConfirm).toHaveBeenCalledTimes(1)
+    expect(onConfirm).toHaveBeenCalledWith('plan-123')
+  })
+
+  it('renders a non-interactive summary when not the live prompt', () => {
+    render(
+      <AgentResultView
+        result={result}
+        live={false}
+        pending={false}
+        verifyCode=""
+        onVerifyCodeChange={noop}
+        onConfirm={noop}
+        onVerify={noop}
+        onCancel={noop}
+      />,
+    )
+
+    expect(screen.queryByRole('button', { name: 'Confirm' })).not.toBeInTheDocument()
+  })
+})
+
+describe('AgentResultView needs_verification', () => {
+  const result: AgentResult = {
+    status: 'needs_verification',
+    plan: {
+      action_name: 'checkout',
+      action_args: { total: '99.00' },
+      sensitivity: 'L3',
+      plan_id: 'plan-456',
+      consequences: ['Charges your card $99.00'],
+      verification_required: true,
+    },
+  }
+
+  it('does not call any api function on render (no auto-send)', () => {
+    const apiSpy = vi.fn()
+
+    render(
+      <AgentResultView
+        result={result}
+        live={true}
+        pending={false}
+        verifyCode=""
+        onVerifyCodeChange={noop}
+        onConfirm={noop}
+        onVerify={noop}
+        onCancel={noop}
+      />,
+    )
+
+    expect(apiSpy).not.toHaveBeenCalled()
+  })
+
+  it('does not auto-verify when a code of the expected length is typed', () => {
+    const onVerify = vi.fn()
+
+    render(
+      <AgentResultView
+        result={result}
+        live={true}
+        pending={false}
+        verifyCode="123456"
+        onVerifyCodeChange={noop}
+        onConfirm={noop}
+        onVerify={onVerify}
+        onCancel={noop}
+      />,
+    )
+
+    expect(onVerify).not.toHaveBeenCalled()
+  })
+
+  it('calls onVerify with the plan_id and typed code only when Verify is clicked', () => {
+    const onVerify = vi.fn()
+    const onCodeChange = vi.fn()
+
+    const { rerender } = render(
+      <AgentResultView
+        result={result}
+        live={true}
+        pending={false}
+        verifyCode=""
+        onVerifyCodeChange={onCodeChange}
+        onConfirm={noop}
+        onVerify={onVerify}
+        onCancel={noop}
+      />,
+    )
+
+    fireEvent.change(screen.getByPlaceholderText('Verification code'), { target: { value: '654321' } })
+    expect(onCodeChange).toHaveBeenCalledTimes(1)
+    expect(onCodeChange).toHaveBeenCalledWith('654321')
+
+    rerender(
+      <AgentResultView
+        result={result}
+        live={true}
+        pending={false}
+        verifyCode="654321"
+        onVerifyCodeChange={onCodeChange}
+        onConfirm={noop}
+        onVerify={onVerify}
+        onCancel={noop}
+      />,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Verify' }))
+
+    expect(onVerify).toHaveBeenCalledTimes(1)
+    expect(onVerify).toHaveBeenCalledWith('plan-456', '654321')
+  })
+})

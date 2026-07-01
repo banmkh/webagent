@@ -1,0 +1,83 @@
+import { describe, expect, it } from 'vitest'
+import { initialState, reducer } from '../reducer'
+import type { AgentResult, ApiError } from '../types'
+
+describe('reducer', () => {
+  it('starts idle with no turns', () => {
+    expect(initialState).toEqual({ turns: [], status: 'idle' })
+  })
+
+  it('send appends a user turn and sets status pending', () => {
+    const state = reducer(initialState, { type: 'send', text: 'hello' })
+
+    expect(state.turns).toEqual([{ role: 'user', text: 'hello' }])
+    expect(state.status).toBe('pending')
+  })
+
+  it('receive appends an assistant turn and returns to idle', () => {
+    const result: AgentResult = { status: 'answered', answer: 'hi there' }
+    const afterSend = reducer(initialState, { type: 'send', text: 'hello' })
+
+    const state = reducer(afterSend, { type: 'receive', result })
+
+    expect(state.turns).toEqual([
+      { role: 'user', text: 'hello' },
+      { role: 'assistant', result },
+    ])
+    expect(state.status).toBe('idle')
+  })
+
+  it('confirmSent sets status pending without changing turns', () => {
+    const afterSend = reducer(initialState, { type: 'send', text: 'hello' })
+    const afterReceive = reducer(afterSend, {
+      type: 'receive',
+      result: { status: 'needs_confirmation', plan: { action_name: 'a', action_args: {}, sensitivity: 'L2', plan_id: 'p1' } },
+    })
+
+    const state = reducer(afterReceive, { type: 'confirmSent' })
+
+    expect(state.status).toBe('pending')
+    expect(state.turns).toEqual(afterReceive.turns)
+  })
+
+  it('error sets status error and stores the ApiError', () => {
+    const error: ApiError = { code: 'network_error', message: 'Could not reach co-pilot' }
+
+    const state = reducer(initialState, { type: 'error', error })
+
+    expect(state.status).toBe('error')
+    expect(state.error).toEqual(error)
+  })
+
+  it('send clears a previous error', () => {
+    const errored = reducer(initialState, { type: 'error', error: { code: 'x', message: 'y' } })
+
+    const state = reducer(errored, { type: 'send', text: 'again' })
+
+    expect(state.error).toBeUndefined()
+    expect(state.status).toBe('pending')
+  })
+
+  it('cancel appends a cancelled turn, preserves prior turns, and returns to idle', () => {
+    const afterSend = reducer(initialState, { type: 'send', text: 'delete my account' })
+    const afterConfirmation = reducer(afterSend, {
+      type: 'receive',
+      result: { status: 'needs_confirmation', plan: { action_name: 'delete_account', action_args: {}, sensitivity: 'L2', plan_id: 'p1' } },
+    })
+    const afterConfirmSent = reducer(afterConfirmation, { type: 'confirmSent' })
+
+    const state = reducer(afterConfirmSent, { type: 'cancel' })
+
+    expect(state.turns).toEqual([...afterConfirmation.turns, { role: 'assistant-cancelled' }])
+    expect(state.status).toBe('idle')
+    expect(state.error).toBeUndefined()
+  })
+
+  it('reset returns to initialState', () => {
+    const afterSend = reducer(initialState, { type: 'send', text: 'hello' })
+
+    const state = reducer(afterSend, { type: 'reset' })
+
+    expect(state).toEqual(initialState)
+  })
+})
