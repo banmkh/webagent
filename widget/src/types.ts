@@ -1,0 +1,55 @@
+export interface HostContext {
+  session_ref: string
+  user_ref: string
+  page_url: string
+}
+
+export interface Citation {
+  source?: string
+  title?: string
+  url?: string
+}
+
+export interface Plan {
+  action_name: string
+  action_args: Record<string, unknown>
+  sensitivity: string
+  plan_id: string
+  consequences?: string[]
+  verification_required?: boolean
+}
+
+export interface Step {
+  action: string
+  status_code: number
+  ok: boolean
+  error?: string
+  result?: unknown
+}
+
+export type AgentResult =
+  | { status: 'answered'; answer: string; citations?: Citation[] }
+  | { status: 'needs_clarification'; question: string }
+  | { status: 'needs_confirmation'; plan: Plan }
+  | { status: 'needs_verification'; plan: Plan }
+  | { status: 'executed'; result: { steps: Step[] } }
+  | { status: 'refused'; refusal_code: string }
+  | { status: 'blocked'; refusal_code: string }
+
+export interface ApiError {
+  code: string
+  message: string
+  correlationId?: string
+}
+
+export class ApiClientError extends Error {
+  code: string
+  correlationId?: string
+
+  constructor(code: string, message: string, correlationId?: string) {
+    super(message)
+    this.name = 'ApiClientError'
+    this.code = code
+    this.correlationId = correlationId
+  }
+}
