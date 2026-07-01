@@ -5,7 +5,14 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from copilot.graph import _after_classify, _after_guard, _after_retrieve, run_chat
+from copilot.graph import (
+    _after_classify,
+    _after_generate,
+    _after_guard,
+    _after_manager,
+    _after_retrieve,
+    run_chat,
+)
 from copilot.knowledge import ABSTAIN_ANSWER
 from copilot.result import (
     STATUS_ANSWERED,
@@ -17,19 +24,27 @@ from copilot.result import (
 )
 
 
-def _llm_router(classify_resp: str, generate_resp: str = ""):
+def _llm_router(classify_resp: str, generate_resp: str = "", critic_resp: str | None = None):
     """Single chat_completion side_effect that dispatches on the system prompt.
 
-    classify_node and generate_node both call the shared copilot.llm module,
-    so patching "copilot.nodes.classify.llm.chat_completion" and
-    "copilot.nodes.generate.llm.chat_completion" separately would patch the
-    same underlying attribute twice (last patch wins for both call sites).
-    Route on the system prompt content instead.
+    classify_node, generate_node, and evaluate_node all call the shared
+    copilot.llm module, so patching "copilot.nodes.classify.llm.chat_completion"
+    and friends separately would patch the same underlying attribute multiple
+    times (last patch wins for all call sites). Route on the system prompt
+    content instead. critic_resp defaults to a passing verdict so existing
+    callers that don't care about the critic keep their single-shot behavior.
     """
+    if critic_resp is None:
+        critic_resp = json.dumps(
+            {"answerable": True, "groundedness": 5, "relevance": 5, "reason": "ok"}
+        )
+
     def _side_effect(messages, temperature=0.0, **kwargs):
         system = messages[0]["content"]
         if system.startswith("You are a classifier"):
             return classify_resp
+        if system.startswith("You are a strict quality critic"):
+            return critic_resp
         return generate_resp
 
     return _side_effect
@@ -103,6 +118,45 @@ def test_after_retrieve_results_route_generate():
     assert _after_retrieve(state) == "generate"
 
 
+# ── _after_generate ────────────────────────────────────────────────────────────
+
+def test_after_generate_eval_disabled_routes_respond(monkeypatch):
+    monkeypatch.setenv("EVAL_ENABLED", "false")
+    assert _after_generate({"rag_results": [{"score": 0.1}]}) == "respond"
+
+
+def test_after_generate_strong_score_routes_respond(monkeypatch):
+    monkeypatch.setenv("EVAL_ENABLED", "true")
+    monkeypatch.setenv("EVAL_STRONG_SCORE", "0.75")
+    assert _after_generate({"rag_results": [{"score": 0.9}]}) == "respond"
+
+
+def test_after_generate_weak_score_routes_evaluate(monkeypatch):
+    monkeypatch.setenv("EVAL_ENABLED", "true")
+    monkeypatch.setenv("EVAL_STRONG_SCORE", "0.75")
+    assert _after_generate({"rag_results": [{"score": 0.2}]}) == "evaluate"
+
+
+def test_after_generate_no_rag_results_routes_evaluate(monkeypatch):
+    monkeypatch.setenv("EVAL_ENABLED", "true")
+    monkeypatch.setenv("EVAL_STRONG_SCORE", "0.75")
+    assert _after_generate({}) == "evaluate"
+
+
+# ── _after_manager ─────────────────────────────────────────────────────────────
+
+def test_after_manager_regenerate_routes_generate():
+    assert _after_manager({"eval_decision": "regenerate"}) == "generate"
+
+
+def test_after_manager_send_routes_respond():
+    assert _after_manager({"eval_decision": "send"}) == "respond"
+
+
+def test_after_manager_abstain_routes_respond():
+    assert _after_manager({"eval_decision": "abstain"}) == "respond"
+
+
 # ── Graph runs with mocked LLM ────────────────────────────────────────────────
 
 @pytest.mark.asyncio
@@ -155,7 +209,9 @@ async def test_run_chat_question_returns_answered(kb_index):
     assert "30 days" in result.answer
     assert result.citations
     assert result.citations[0]["source"] == "returns.md"
-    assert mock_llm.await_count == 2
+    # classify + generate + critic: FakeEmbedder's top score is below the
+    # default EVAL_STRONG_SCORE, so the critic runs once and passes (send).
+    assert mock_llm.await_count == 3
 
 
 @pytest.mark.asyncio

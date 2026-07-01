@@ -4,11 +4,9 @@ Temperature 0. Parse failure / low-confidence / unknown → outlier.
 The classify prompt NEVER asks the LLM for a sensitivity level or any *_id field.
 """
 
-import json
-import re
-
 from copilot import llm
 from copilot.actions import catalog
+from copilot.jsonutil import extract_json
 from copilot.result import STATUS_NEEDS_CLARIFICATION
 from copilot.state import CopilotState
 
@@ -54,21 +52,6 @@ def _build_system_prompt() -> str:
 _SYSTEM_PROMPT = _build_system_prompt()
 
 
-def _extract_json(text: str) -> dict:
-    text = text.strip()
-    try:
-        return json.loads(text)
-    except json.JSONDecodeError:
-        pass
-    m = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", text, re.DOTALL)
-    if m:
-        return json.loads(m.group(1))
-    m = re.search(r"\{.*\}", text, re.DOTALL)
-    if m:
-        return json.loads(m.group(0))
-    raise ValueError("No JSON object found")
-
-
 async def classify_node(state: CopilotState) -> CopilotState:
     """Classify the user message. On LLM/parse failure → outlier."""
     msg = state.get("message", "")
@@ -78,7 +61,7 @@ async def classify_node(state: CopilotState) -> CopilotState:
     ]
     try:
         raw = await llm.chat_completion(messages, temperature=0.0)
-        parsed = _extract_json(raw)
+        parsed = extract_json(raw)
         category = parsed.get("category", "outlier")
         if category not in ("action", "question", "outlier"):
             category = "outlier"
