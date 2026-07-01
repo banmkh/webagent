@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Co-pilot drop-in demo</title>
+</head>
+<body>
+  <h2 style="font-family:sans-serif;padding:20px">Plain HTML page, no bundler</h2>
+  <p style="font-family:sans-serif;padding:0 20px">
+    The floating "Ask co-pilot" button below is injected entirely by the one
+    <code>&lt;script&gt;</code> tag at the bottom of this page.
+  </p>
+
+  <script src="./dist/copilot-embed.iife.js" data-api-base="http://localhost:8000" data-user-ref="demo-user"></script>
+</body>
+</html>
