@@ -5,8 +5,9 @@ export interface HostContext {
 }
 
 export interface Citation {
+  source?: string
   title?: string
-  url: string
+  url?: string
 }
 
 export interface Plan {

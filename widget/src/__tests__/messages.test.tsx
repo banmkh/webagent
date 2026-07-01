@@ -63,6 +63,38 @@ describe('AgentResultView answered', () => {
     expect(screen.getByText('Bad')).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Bad' })).not.toBeInTheDocument()
   })
+
+  it('renders a citation with no url (backend {source,title}) as plain text, and links one that has a url', () => {
+    const result: AgentResult = {
+      status: 'answered',
+      answer: 'grounded',
+      citations: [
+        { source: 'returns.md', title: 'Returns' },
+        { source: 'shipping.md', title: 'Shipping', url: 'https://help.example.com/shipping' },
+      ],
+    }
+
+    render(
+      <AgentResultView
+        result={result}
+        live={false}
+        pending={false}
+        verifyCode=""
+        onVerifyCodeChange={noop}
+        onConfirm={noop}
+        onVerify={noop}
+        onCancel={noop}
+      />,
+    )
+
+    // no-url citation → plain text (label falls back to title), no anchor
+    expect(screen.getByText('Returns')).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Returns' })).not.toBeInTheDocument()
+
+    // url citation → clickable link
+    const link = screen.getByRole('link', { name: 'Shipping' })
+    expect(link).toHaveAttribute('href', 'https://help.example.com/shipping')
+  })
 })
 
 describe('AgentResultView needs_confirmation', () => {

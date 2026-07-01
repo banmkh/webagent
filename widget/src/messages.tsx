@@ -14,8 +14,8 @@ export function safeHref(url: string): string | null {
 }
 
 function CitationLink({ citation }: { citation: Citation }): JSX.Element {
-  const href = safeHref(citation.url)
-  const label = citation.title ?? citation.url
+  const href = citation.url ? safeHref(citation.url) : null
+  const label = citation.title ?? citation.source ?? citation.url ?? '(source)'
   if (href === null) {
     return <span>{label}</span>
   }
