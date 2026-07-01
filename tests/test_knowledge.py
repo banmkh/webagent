@@ -152,6 +152,29 @@ def test_retrieve_node_returns_results_for_matching_query(kb_index):
     assert result["citations"][0]["source"] == "returns.md"
 
 
+def test_retrieve_node_citation_has_no_url_without_base(kb_index, monkeypatch):
+    # KB_SOURCE_BASE_URL unset → citations carry source+title but never a fabricated url.
+    monkeypatch.delenv("KB_SOURCE_BASE_URL", raising=False)
+    state = {"message": "return items refund", "host_context": {}}
+    result = retrieve_node(state)
+
+    assert result["citations"], "expected at least one citation"
+    for c in result["citations"]:
+        assert "url" not in c
+        assert c["source"] and c["title"]
+
+
+def test_retrieve_node_citation_url_from_base(kb_index, monkeypatch):
+    # KB_SOURCE_BASE_URL set → each citation gets a resolvable url = base + source.
+    monkeypatch.setenv("KB_SOURCE_BASE_URL", "https://help.example.com")
+    state = {"message": "return items refund", "host_context": {}}
+    result = retrieve_node(state)
+
+    assert result["citations"], "expected at least one citation"
+    for c in result["citations"]:
+        assert c["url"] == "https://help.example.com/" + c["source"].lstrip("/")
+
+
 def test_retrieve_node_no_absolute_path_in_citations(kb_index):
     state = {"message": "return items refund", "host_context": {}}
     result = retrieve_node(state)

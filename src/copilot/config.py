@@ -2,7 +2,7 @@
 
 Keys: OPENROUTER_API_KEY, COPILOT_MODEL, HOST_API_BASE_URL,
       DEV_VERIFY_CODE, PLAN_TTL_SECONDS, COPILOT_SERVICE_TOKEN, COPILOT_DEV_MODE,
-      KNOWLEDGE_DIR, KB_TOP_K, KB_MIN_SCORE, EMBED_MODEL.
+      KNOWLEDGE_DIR, KB_TOP_K, KB_MIN_SCORE, EMBED_MODEL, KB_SOURCE_BASE_URL.
 Never log the API key or service_token.
 """
 
@@ -24,6 +24,7 @@ class Config:
     kb_top_k: int = 4                            # Retriever top-K
     kb_min_score: float = 0.3                    # Retriever min cosine-score threshold (below → abstain)
     embed_model: str = "BAAI/bge-small-en-v1.5"  # FastEmbedEmbedder model name
+    source_base_url: str = ""                    # If set, citations get url = base + chunk.source; empty → no url
 
 
 def load_config() -> Config:
@@ -41,6 +42,7 @@ def load_config() -> Config:
         kb_top_k=int(os.environ.get("KB_TOP_K", "4")),
         kb_min_score=float(os.environ.get("KB_MIN_SCORE", "0.3")),
         embed_model=os.environ.get("EMBED_MODEL", "BAAI/bge-small-en-v1.5"),
+        source_base_url=os.environ.get("KB_SOURCE_BASE_URL", ""),
     )
 
 

@@ -5,6 +5,7 @@ Abstain is decided here in code (empty results / uninitialized index) BEFORE
 any LLM call: no hallucination class where the model self-judges relevance.
 """
 
+from copilot.config import load_config
 from copilot.knowledge import ABSTAIN_ANSWER, get_knowledge_index
 from copilot.result import STATUS_ANSWERED
 from copilot.state import CopilotState
@@ -37,6 +38,15 @@ def retrieve_node(state: CopilotState) -> CopilotState:
         {"source": chunk.source, "title": chunk.title, "score": score, "text": chunk.text}
         for chunk, score in results
     ]
-    citations = [{"source": chunk.source, "title": chunk.title} for chunk, _ in results]
+
+    # Citations always carry source + title. A resolvable url is added ONLY when
+    # KB_SOURCE_BASE_URL is configured — never fabricate a link for a local corpus.
+    base = load_config().source_base_url
+    citations = []
+    for chunk, _ in results:
+        citation = {"source": chunk.source, "title": chunk.title}
+        if base:
+            citation["url"] = base.rstrip("/") + "/" + chunk.source.lstrip("/")
+        citations.append(citation)
 
     return {**state, "rag_results": rag_results, "citations": citations}
