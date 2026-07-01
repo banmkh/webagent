@@ -27,6 +27,8 @@ WORKDIR /app
 
 COPY pyproject.toml ./
 COPY src/ ./src/
+# KB corpus so the knowledge index is non-empty at runtime.
+COPY docs/knowledge/ ./docs/knowledge/
 
 # Runtime needs fastembed (the embeddings extra) so the KB actually works in the
 # container — without it, init_knowledge_index fails and every question abstains.

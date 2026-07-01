@@ -122,7 +122,14 @@ def _llm_router(classify_resp: str, generate_resp: str = ""):
     return _side_effect
 
 
-def test_question_returns_answered_with_citations(kb_index):
+def test_question_returns_answered_with_citations(kb_index, monkeypatch):
+    # The app lifespan calls init_knowledge_index(cfg); when fastembed is installed
+    # (e.g. the Docker builder), that rebuilds the singleton with the REAL embedder
+    # and clobbers the deterministic FakeEmbedder index kb_index set up. No-op it so
+    # the fixture's fake index survives — the test then passes identically whether or
+    # not fastembed is present in the environment.
+    monkeypatch.setattr("copilot.app.init_knowledge_index", lambda cfg: None)
+
     classify_resp = json.dumps({
         "category": "question",
         "intent": "what is your return policy",
