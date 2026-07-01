@@ -46,6 +46,7 @@ class AgentResult:
     plan: dict[str, Any] | None = None
     result: ExecutionResult | None = None
     refusal_code: str = ""
+    citations: list[dict[str, str]] | None = None
 
     def to_dict(self) -> dict[str, Any]:
         d: dict[str, Any] = {"status": self.status}
@@ -53,6 +54,8 @@ class AgentResult:
             d["answer"] = self.answer
         if self.question:
             d["question"] = self.question
+        if self.citations:
+            d["citations"] = self.citations
         if self.plan is not None:
             d["plan"] = self.plan
         if self.result is not None:

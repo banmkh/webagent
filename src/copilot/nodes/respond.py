@@ -36,7 +36,11 @@ def respond_node(state: CopilotState) -> CopilotState:
     status = state.get("status", STATUS_REFUSED)
 
     if status == STATUS_ANSWERED:
-        result = AgentResult(status=STATUS_ANSWERED, answer=state.get("answer", ""))
+        result = AgentResult(
+            status=STATUS_ANSWERED,
+            answer=state.get("answer", ""),
+            citations=state.get("citations"),
+        )
 
     elif status == STATUS_NEEDS_CLARIFICATION:
         result = AgentResult(

@@ -1,10 +1,12 @@
 """LangGraph StateGraph for the co-pilot agent.
 
-Chat graph:  START → classify → {build_plan → guard → {execute → respond | respond} | respond}
+Chat graph:  START → classify → {build_plan → guard → {execute → respond | respond}
+                                 | retrieve → {generate → respond | respond} | respond}
 Confirm entry: run_confirm (separate function, no checkpointer).
 
 Node names avoid collision with CopilotState keys:
-  classify, build_plan, guard, execute, respond  (verified: no state key with these names).
+  classify, build_plan, guard, execute, respond, retrieve, generate
+  (verified: no state key with these names — rag_results/citations are the RAG state keys).
 """
 
 from typing import Any
@@ -21,10 +23,13 @@ from copilot.config import load_config
 from copilot.guardrails import DevStubVerifier, VerificationError, enforce_verification
 from copilot.nodes.classify import classify_node
 from copilot.nodes.execute import execute_node
+from copilot.nodes.generate import generate_node
 from copilot.nodes.guard import guard_node
 from copilot.nodes.plan import plan_node
 from copilot.nodes.respond import respond_node
+from copilot.nodes.retrieve import retrieve_node
 from copilot.result import (
+    STATUS_ANSWERED,
     STATUS_BLOCKED,
     STATUS_EXECUTED,
     STATUS_NEEDS_CLARIFICATION,
@@ -43,7 +48,16 @@ from copilot.store import PlanConflict, PlanNotFound
 def _after_classify(state: CopilotState) -> str:
     if state.get("category") == "action":
         return "build_plan"
+    if state.get("category") == "question":
+        return "retrieve"
     return "respond"
+
+
+def _after_retrieve(state: CopilotState) -> str:
+    # retrieve_node already set status=STATUS_ANSWERED (abstain) on empty/low-score results.
+    if state.get("status") == STATUS_ANSWERED:
+        return "respond"
+    return "generate"
 
 
 def _after_guard(state: CopilotState) -> str:
@@ -70,12 +84,14 @@ def build_graph() -> Any:
     g.add_node("guard", guard_node)
     g.add_node("execute", execute_node)
     g.add_node("respond", respond_node)
+    g.add_node("retrieve", retrieve_node)
+    g.add_node("generate", generate_node)
 
     g.add_edge(START, "classify")
     g.add_conditional_edges(
         "classify",
         _after_classify,
-        {"build_plan": "build_plan", "respond": "respond"},
+        {"build_plan": "build_plan", "retrieve": "retrieve", "respond": "respond"},
     )
     g.add_edge("build_plan", "guard")
     g.add_conditional_edges(
@@ -84,6 +100,12 @@ def build_graph() -> Any:
         {"execute": "execute", "respond": "respond"},
     )
     g.add_edge("execute", "respond")
+    g.add_conditional_edges(
+        "retrieve",
+        _after_retrieve,
+        {"generate": "generate", "respond": "respond"},
+    )
+    g.add_edge("generate", "respond")
     g.add_edge("respond", END)
 
     return g.compile()
@@ -135,6 +157,7 @@ def _dict_to_agent_result(d: dict[str, Any]) -> AgentResult:
         plan=d.get("plan"),
         result=exec_result,
         refusal_code=d.get("refusal_code", ""),
+        citations=d.get("citations"),
     )
 
 

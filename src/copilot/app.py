@@ -21,6 +21,7 @@ from pydantic import BaseModel
 from copilot.actions import close_shared_adapter, init_shared_adapter
 from copilot.config import load_config, validate_config
 from copilot.graph import run_chat, run_confirm
+from copilot.knowledge import init_knowledge_index
 from copilot.result import STATUS_NEEDS_CONFIRMATION, STATUS_NEEDS_VERIFICATION
 from copilot.store import InMemoryPlanStore
 
@@ -65,6 +66,14 @@ async def lifespan(app: FastAPI):
             "Set a strong token before deploying to production."
         )
     init_shared_adapter(cfg.host_api_base_url)
+    try:
+        init_knowledge_index(cfg)
+    except Exception:
+        logger.warning(
+            "Knowledge index initialization failed (e.g. fastembed not installed); "
+            "questions will abstain until it is available.",
+            exc_info=True,
+        )
     app.state.store = InMemoryPlanStore()
     yield
     await close_shared_adapter()

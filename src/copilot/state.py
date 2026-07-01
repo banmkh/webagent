@@ -37,6 +37,12 @@ class CopilotState(TypedDict, total=False):
     # For answered path
     answer: str
 
+    # Retrieve node output: serialized [{source, title, score, text}, ...]
+    rag_results: list[dict[str, Any]]
+
+    # Citations surfaced to the client: [{source, title}, ...] (relative source only)
+    citations: list[dict[str, str]]
+
     # For refused/blocked paths
     refusal_code: str
 
