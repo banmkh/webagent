@@ -6,6 +6,7 @@ The classify prompt NEVER asks the LLM for a sensitivity level or any *_id field
 
 from copilot import llm
 from copilot.actions import catalog
+from copilot.config import load_config
 from copilot.jsonutil import extract_json
 from copilot.result import STATUS_NEEDS_CLARIFICATION
 from copilot.state import CopilotState
@@ -55,12 +56,15 @@ _SYSTEM_PROMPT = _build_system_prompt()
 async def classify_node(state: CopilotState) -> CopilotState:
     """Classify the user message. On LLM/parse failure → outlier."""
     msg = state.get("message", "")
+    cfg = load_config()
     messages = [
         {"role": "system", "content": _SYSTEM_PROMPT},
         {"role": "user", "content": msg},
     ]
     try:
-        raw = await llm.chat_completion(messages, temperature=0.0)
+        raw = await llm.chat_completion(
+            messages, temperature=0.0, model=cfg.classify_model or cfg.model
+        )
         parsed = extract_json(raw)
         category = parsed.get("category", "outlier")
         if category not in ("action", "question", "outlier"):
