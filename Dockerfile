@@ -6,7 +6,16 @@ COPY pyproject.toml ./
 COPY src/ ./src/
 COPY tests/ ./tests/
 
-RUN pip install --no-cache-dir -e ".[dev]"
+# HF_HOME is where fastembed caches the downloaded ONNX model.
+ENV HF_HOME=/opt/hf-cache
+
+# Install dev + embeddings extras so we can bake the model and run the suite.
+RUN pip install --no-cache-dir -e ".[dev,embeddings]"
+
+# Bake the ONNX embedding model at build time so the runtime image needs no
+# network access (mirrors the reference helpdesk-agent pattern). Keep this model
+# name in sync with the config.py EMBED_MODEL default.
+RUN python -c "from fastembed import TextEmbedding; TextEmbedding('BAAI/bge-small-en-v1.5')"
 
 RUN python -m pytest -q
 
@@ -19,8 +28,15 @@ WORKDIR /app
 COPY pyproject.toml ./
 COPY src/ ./src/
 
-RUN pip install --no-cache-dir -e . && \
-    chown -R copilot:copilot /app
+# Runtime needs fastembed (the embeddings extra) so the KB actually works in the
+# container — without it, init_knowledge_index fails and every question abstains.
+ENV HF_HOME=/opt/hf-cache
+
+# Baked model cache from the builder — no network / cold-start download at runtime.
+COPY --from=builder /opt/hf-cache /opt/hf-cache
+
+RUN pip install --no-cache-dir -e ".[embeddings]" && \
+    chown -R copilot:copilot /app /opt/hf-cache
 
 USER copilot
 

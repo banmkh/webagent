@@ -107,6 +107,44 @@ def test_l1_search_products_executed():
     mock_exec.assert_awaited_once()
 
 
+# -- Question -> answered with citations (KB fake index) ----------------------
+
+
+def _llm_router(classify_resp: str, generate_resp: str = ""):
+    """See tests/test_graph.py::_llm_router — classify_node and generate_node
+    share the same copilot.llm module, so a single patch must route by prompt."""
+    def _side_effect(messages, temperature=0.0, **kwargs):
+        system = messages[0]["content"]
+        if system.startswith("You are a classifier"):
+            return classify_resp
+        return generate_resp
+
+    return _side_effect
+
+
+def test_question_returns_answered_with_citations(kb_index):
+    classify_resp = json.dumps({
+        "category": "question",
+        "intent": "what is your return policy",
+        "action_name": "",
+        "action_args": {},
+    })
+
+    with patch("copilot.llm.chat_completion", new_callable=AsyncMock) as mock_llm:
+        mock_llm.side_effect = _llm_router(
+            classify_resp, "You can return items within 30 days for a full refund."
+        )
+
+        with TestClient(app) as client:
+            client.app.state.store = InMemoryPlanStore()
+            body = _chat(client, "return items refund")
+
+    assert body["status"] == "answered"
+    assert "30 days" in body["answer"]
+    assert body.get("citations")
+    assert body["citations"][0]["source"] == "returns.md"
+
+
 # -- L2: needs_confirmation -> confirm -> executed -> second confirm refused ---
 
 def test_l2_update_profile_roundtrip():

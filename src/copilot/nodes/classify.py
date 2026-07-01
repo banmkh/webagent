@@ -9,7 +9,7 @@ import re
 
 from copilot import llm
 from copilot.actions import catalog
-from copilot.result import STATUS_ANSWERED, STATUS_NEEDS_CLARIFICATION
+from copilot.result import STATUS_NEEDS_CLARIFICATION
 from copilot.state import CopilotState
 
 
@@ -87,15 +87,7 @@ async def classify_node(state: CopilotState) -> CopilotState:
         parsed = {}
 
     if category == "question":
-        return {
-            **state,
-            "category": "question",
-            "status": STATUS_ANSWERED,
-            "answer": (
-                "The knowledge base is not yet available. "
-                "Please contact support for help with your question."
-            ),
-        }
+        return {**state, "category": "question"}
 
     if category == "outlier":
         return {

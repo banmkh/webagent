@@ -14,12 +14,16 @@ dependencies = [
     "httpx==0.28.1",
     "openai==1.78.1",
     "pydantic>=2.0",
+    "numpy>=1.26",
 ]
 
 [project.optional-dependencies]
 dev = [
     "pytest==8.3.5",
     "pytest-asyncio==0.25.3",
+]
+embeddings = [
+    "fastembed==0.7.3",
 ]
 
 [tool.setuptools.packages.find]

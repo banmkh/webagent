@@ -5,8 +5,10 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from copilot.graph import _after_classify, _after_guard, run_chat
+from copilot.graph import _after_classify, _after_guard, _after_retrieve, run_chat
+from copilot.knowledge import ABSTAIN_ANSWER
 from copilot.result import (
+    STATUS_ANSWERED,
     STATUS_EXECUTED,
     STATUS_NEEDS_CLARIFICATION,
     STATUS_NEEDS_CONFIRMATION,
@@ -15,14 +17,32 @@ from copilot.result import (
 )
 
 
+def _llm_router(classify_resp: str, generate_resp: str = ""):
+    """Single chat_completion side_effect that dispatches on the system prompt.
+
+    classify_node and generate_node both call the shared copilot.llm module,
+    so patching "copilot.nodes.classify.llm.chat_completion" and
+    "copilot.nodes.generate.llm.chat_completion" separately would patch the
+    same underlying attribute twice (last patch wins for both call sites).
+    Route on the system prompt content instead.
+    """
+    def _side_effect(messages, temperature=0.0, **kwargs):
+        system = messages[0]["content"]
+        if system.startswith("You are a classifier"):
+            return classify_resp
+        return generate_resp
+
+    return _side_effect
+
+
 # ── _after_classify ───────────────────────────────────────────────────────────
 
 def test_after_classify_action_routes_build_plan():
     assert _after_classify({"category": "action"}) == "build_plan"
 
 
-def test_after_classify_question_routes_respond():
-    assert _after_classify({"category": "question"}) == "respond"
+def test_after_classify_question_routes_retrieve():
+    assert _after_classify({"category": "question"}) == "retrieve"
 
 
 def test_after_classify_outlier_routes_respond():
@@ -71,6 +91,18 @@ def test_after_guard_no_decision_routes_respond():
     assert _after_guard(state) == "respond"
 
 
+# ── _after_retrieve ────────────────────────────────────────────────────────────
+
+def test_after_retrieve_abstain_routes_respond():
+    state = {"status": STATUS_ANSWERED, "answer": ABSTAIN_ANSWER, "citations": []}
+    assert _after_retrieve(state) == "respond"
+
+
+def test_after_retrieve_results_route_generate():
+    state = {"rag_results": [{"source": "a.md", "title": "A", "score": 0.9, "text": "x"}]}
+    assert _after_retrieve(state) == "generate"
+
+
 # ── Graph runs with mocked LLM ────────────────────────────────────────────────
 
 @pytest.mark.asyncio
@@ -102,7 +134,7 @@ async def test_run_chat_l1_executes():
 
 
 @pytest.mark.asyncio
-async def test_run_chat_question_returns_answered():
+async def test_run_chat_question_returns_answered(kb_index):
     classify_resp = json.dumps({
         "category": "question",
         "intent": "what is your return policy",
@@ -110,15 +142,71 @@ async def test_run_chat_question_returns_answered():
         "action_args": {},
     })
 
-    with patch("copilot.nodes.classify.llm.chat_completion", new_callable=AsyncMock) as mock_llm:
-        mock_llm.return_value = classify_resp
+    with patch("copilot.llm.chat_completion", new_callable=AsyncMock) as mock_llm:
+        mock_llm.side_effect = _llm_router(
+            classify_resp, "You can return items within 30 days for a full refund."
+        )
         result, _ = await run_chat({
-            "message": "what is your return policy?",
+            "message": "return items refund",
             "host_context": {"session_ref": "s1", "user_ref": "u1", "page_url": ""},
         })
 
     assert result.status == "answered"
-    assert "knowledge base" in result.answer.lower() or "not yet available" in result.answer.lower()
+    assert "30 days" in result.answer
+    assert result.citations
+    assert result.citations[0]["source"] == "returns.md"
+    assert mock_llm.await_count == 2
+
+
+@pytest.mark.asyncio
+async def test_run_chat_question_abstains_when_no_kb_match(kb_index):
+    classify_resp = json.dumps({
+        "category": "question",
+        "intent": "unrelated topic",
+        "action_name": "",
+        "action_args": {},
+    })
+
+    with patch("copilot.llm.chat_completion", new_callable=AsyncMock) as mock_llm:
+        mock_llm.side_effect = _llm_router(classify_resp)
+        result, _ = await run_chat({
+            "message": "xylophone quantum wizardry nonsense",
+            "host_context": {"session_ref": "s1", "user_ref": "u1", "page_url": ""},
+        })
+
+    assert result.status == "answered"
+    assert result.answer == ABSTAIN_ANSWER
+    assert not result.citations
+    # Only the classify call happened — retrieve abstained before generate's LLM call.
+    mock_llm.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_run_chat_question_never_reaches_plan_guard_store(kb_index):
+    """A question never runs plan_node/guard_node/execute — verified via the
+    absence of their state keys (plan/guard_decision/result) in final_state,
+    plus the adapter never being invoked."""
+    classify_resp = json.dumps({
+        "category": "question",
+        "intent": "what is your return policy",
+        "action_name": "",
+        "action_args": {},
+    })
+
+    with patch("copilot.llm.chat_completion", new_callable=AsyncMock) as mock_llm, \
+         patch("copilot.actions.ApiExecutionAdapter.execute", new_callable=AsyncMock) as mock_exec:
+        mock_llm.side_effect = _llm_router(
+            classify_resp, "You can return items within 30 days for a full refund."
+        )
+        _, final_state = await run_chat({
+            "message": "return items refund",
+            "host_context": {"session_ref": "s1", "user_ref": "u1", "page_url": ""},
+        })
+
+    assert final_state.get("plan") is None
+    assert final_state.get("guard_decision") is None
+    assert final_state.get("result") is None
+    mock_exec.assert_not_awaited()
 
 
 @pytest.mark.asyncio
