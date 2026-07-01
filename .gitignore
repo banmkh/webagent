@@ -8,3 +8,6 @@ build/
 .pytest_cache/
 widget/node_modules/
 widget/dist/
+
+# per-worktree task brief (manager-written scratch, not product)
+TASK.md
