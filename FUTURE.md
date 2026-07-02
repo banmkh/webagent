@@ -1,0 +1,80 @@
+# FUTURE — Copilot Roadmap
+
+Living plan for what comes next. One section per round; items move to "Shipped" when
+merged to `main`. Worktree model: A = `widget/**`, B = backend, manager = glue/merges.
+
+## Shipped (for context)
+
+- **Slice 1** — agent core: LangGraph classify/plan/guard/execute, 3-tier sensitivity
+  (server-authoritative), IDOR arg rejection, single-use plan claim, L3 verify,
+  bearer auth, uniform errors.
+- **Round 1** — embeddable widget (Shadow DOM, confirm/verify UI) + KB/RAG
+  (fastembed bge-small, two-layer abstain, citations).
+- **Round 2** — one-line `<script>` drop-in; React→Preact (584 kB → 70 kB); safe
+  markdown rendering; groundedness/relevance critic loop; per-role model routing
+  (CLASSIFY_MODEL / COPILOT_MODEL / EVAL_MODEL); CORS allowlist; SSE contract
+  pinned (`docs/contracts/streaming-v1.md`).
+
+## Round 3 — in flight (assigned via worktree TASK.md)
+
+- [ ] **B3 · crawler + per-site pgvector persistence** — docker-compose with
+  `pgvector/pg16`; `site/document/chunk/plan` schema; admin-triggered crawler
+  (robots.txt + sitemap, SSRF guard, `CRAWL_MAX_PAGES` cap, upsert by content
+  hash); `PgKnowledgeIndex` + `PgPlanStore` (single-use claim enforced in SQL);
+  in-memory fallback when `DATABASE_URL` unset. *The strategic slice: the copilot
+  crawls host content into its OWN independent database.*
+- [ ] **A3 · SSE streaming client + theming** — implement
+  `docs/contracts/streaming-v1.md` client-side with 404/405 → plain-POST fallback;
+  `data-accent` / `data-position` / `data-title` (injection-safe, Shadow-DOM only).
+
+## Round 4 — next up
+
+- [ ] **SSE backend endpoint** — `POST /v1/chat/stream` per the pinned contract
+  (stream generate tokens; critic runs on full text; `result` event authoritative).
+- [ ] **Signed host identity → RBAC** — per-site signing secret (registered in the
+  B3 site table); host sends JWT-style `{user_ref, roles}`; backend verifies
+  signature; add static `allowed_roles: frozenset` to `Action`, checked in
+  `plan_node` + `run_confirm` next to the sensitivity read. LLM never touches roles.
+- [ ] **Golden-set eval harness** — ~20 fixed cases (grounded / out-of-corpus /
+  L2 / L3) run against the live graph; asserts status + citations; catches
+  regressions when swapping models.
+- [ ] **GitHub Actions CI** — Docker build (pytest in builder) + widget vitest+build
+  on PR; mirrors the local docker-first gate.
+
+## Round 5+ — backlog (rough priority order)
+
+- [ ] **Scheduled crawls** — cron re-crawl per site; delta detection via content hash.
+- [ ] **Chat history, 3 tiers** — bounded session context (in-plan) / opt-in durable
+  transcripts / always-on action audit log.
+- [ ] **Structured per-turn logging** — correlation id end-to-end: model used,
+  tokens, eval verdict, latency; the data needed to judge the model split.
+- [ ] **Rate limiting** — per session_ref / per site; protects the LLM spend.
+- [ ] **Admin dashboard** — site registration, crawl status, corpus browser,
+  action registry + role/level editor, conversation analytics.
+- [ ] **Multi-tenant hardening** — per-site corpus isolation guarantees, per-site
+  service tokens, per-site CORS origins from the DB (replacing the env allowlist).
+- [ ] **UI-automation fallback mode** — execute actions via browser automation when
+  the host has no API (spec'd in the original vision; needs careful L2/L3 mapping).
+- [ ] **Dynamic DOM grounding** — on-demand answer grounding in the page the user
+  is currently viewing.
+- [ ] **LLM provider evolution** — revisit OpenRouter vs direct at scale (prompt
+  caching, margin, PII); per-role `base_url` seam in `llm.py`.
+- [ ] **Widget polish** — i18n, a11y pass, unread badge, mobile layout.
+
+## Standing ops / debt
+
+- [ ] **Rotate the OpenRouter key** (exposed in chat; free-tier, expires 2026-07-31)
+  and fund a real key before any public demo.
+- [ ] `docker-compose.yml` as the single "clone → run" story (lands with B3).
+- [ ] Keep `docs/contracts/` as the source of truth for any A↔B interface; contract
+  changes merge to `main` before either side implements.
+
+## Decision log (why-shaped, newest first)
+
+- **2026-07-02** — RBAC sequenced *after* B3: role verification needs the per-site
+  signing secret, which needs the site registry that B3 introduces.
+- **2026-07-02** — Round-3 models: Opus-tier for B3 (security-critical concurrency),
+  Sonnet-tier for A3 (fully spec'd contract work).
+- **2026-07-01** — SSE contract pinned on `main` before either implementation to
+  prevent A/B drift; `result` event authoritative over streamed tokens because the
+  critic may regenerate/abstain after tokens are sent.
