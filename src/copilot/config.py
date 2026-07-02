@@ -3,7 +3,8 @@
 Keys: OPENROUTER_API_KEY, COPILOT_MODEL, CLASSIFY_MODEL, HOST_API_BASE_URL,
       DEV_VERIFY_CODE, PLAN_TTL_SECONDS, COPILOT_SERVICE_TOKEN, COPILOT_DEV_MODE,
       KNOWLEDGE_DIR, KB_TOP_K, KB_MIN_SCORE, EMBED_MODEL, KB_SOURCE_BASE_URL,
-      EVAL_ENABLED, EVAL_MODEL, EVAL_MIN, EVAL_MAX_ATTEMPTS, EVAL_STRONG_SCORE.
+      EVAL_ENABLED, EVAL_MODEL, EVAL_MIN, EVAL_MAX_ATTEMPTS, EVAL_STRONG_SCORE,
+      COPILOT_CORS_ORIGINS.
 Never log the API key or service_token.
 """
 
@@ -32,6 +33,7 @@ class Config:
     eval_min: int = 3                             # Minimum groundedness/relevance score (1-5) to pass the critic
     eval_max_attempts: int = 1                    # Max regenerate attempts; hard-clamped to [0, 3] at load time
     eval_strong_score: float = 0.75               # Top rag_results score at/above which the critic is skipped
+    cors_origins: tuple[str, ...] = ()            # Browser origins allowed to call the API; empty → no CORS headers
 
 
 def load_config() -> Config:
@@ -60,6 +62,9 @@ def load_config() -> Config:
         eval_min=int(os.environ.get("EVAL_MIN", "3")),
         eval_max_attempts=eval_max_attempts,
         eval_strong_score=float(os.environ.get("EVAL_STRONG_SCORE", "0.75")),
+        cors_origins=tuple(
+            o.strip() for o in os.environ.get("COPILOT_CORS_ORIGINS", "").split(",") if o.strip()
+        ),
     )
 
 

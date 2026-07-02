@@ -15,6 +15,7 @@ from typing import Any
 
 from fastapi import Depends, FastAPI, Header, Request
 from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
@@ -82,6 +83,21 @@ async def lifespan(app: FastAPI):
 # ── App ───────────────────────────────────────────────────────────────────────
 
 app = FastAPI(title="copilot", version="0.1.0", lifespan=lifespan)
+
+# CORS is required for the embedded widget: it runs on the host site's origin and
+# calls this API cross-origin. Middleware must be attached at app-creation time,
+# so COPILOT_CORS_ORIGINS is read at import — a change requires a restart (unlike
+# the service token, which is re-read per request). Empty → no CORS headers:
+# same-origin and server-to-server callers are unaffected, browsers are blocked.
+_cors_origins = load_config().cors_origins
+if _cors_origins:
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=list(_cors_origins),
+        allow_methods=["GET", "POST"],
+        allow_headers=["Authorization", "Content-Type", "X-Correlation-ID"],
+        max_age=600,
+    )
 
 
 def _error(code: str, message: str, cid: str, status: int) -> JSONResponse:
