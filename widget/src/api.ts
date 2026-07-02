@@ -1,16 +1,46 @@
-import { ApiClientError, type AgentResult, type HostContext } from './types'
+import { ApiClientError, type AgentResult, type ApiError, type HostContext } from './types'
+import { createSSEParser, type SSEMessage } from './sse'
 
 export interface ApiClientConfig {
   apiBase: string
   serviceToken?: string
 }
 
+export interface StreamHandlers {
+  onToken: (text: string) => void
+  onResult: (result: AgentResult) => void
+  onError: (error: ApiError) => void
+}
+
 export interface ApiClient {
   chat(message: string, hostContext: HostContext): Promise<AgentResult>
   confirm(planId: string, hostContext: HostContext, code?: string): Promise<AgentResult>
+  chatStream(message: string, hostContext: HostContext, handlers: StreamHandlers, signal: AbortSignal): Promise<void>
 }
 
 type FetchImpl = typeof fetch
+
+const STREAM_PATH = '/v1/chat/stream'
+
+export function toApiError(err: unknown): ApiError {
+  if (err instanceof ApiClientError) {
+    return { code: err.code, message: err.message, correlationId: err.correlationId }
+  }
+  const anyErr = err as { code?: string; message?: string }
+  return { code: anyErr.code ?? 'unknown', message: anyErr.message ?? 'Unknown error' }
+}
+
+function isAbortError(err: unknown): boolean {
+  return err instanceof DOMException && err.name === 'AbortError'
+}
+
+function tryParseJSON<T>(raw: string): T | null {
+  try {
+    return JSON.parse(raw) as T
+  } catch {
+    return null
+  }
+}
 
 function buildHeaders(serviceToken?: string): Record<string, string> {
   const headers: Record<string, string> = { 'Content-Type': 'application/json' }
@@ -45,19 +75,93 @@ async function doFetch(fetchImpl: FetchImpl, url: string, init: RequestInit): Pr
   }
 }
 
+// Dispatches the messages extracted from one parser.push()/flush() call. Returns true once a
+// terminal event (result or error) has been handled — the caller stops reading the stream then,
+// per contract: result/error is always exactly one and always last.
+function dispatchMessages(messages: SSEMessage[], handlers: StreamHandlers): boolean {
+  for (const msg of messages) {
+    if (msg.event === 'token') {
+      const parsed = tryParseJSON<{ text: string }>(msg.data)
+      if (parsed && typeof parsed.text === 'string') handlers.onToken(parsed.text)
+      continue
+    }
+    if (msg.event === 'result') {
+      const parsed = tryParseJSON<AgentResult>(msg.data)
+      if (parsed) {
+        handlers.onResult(parsed)
+        return true
+      }
+      continue
+    }
+    if (msg.event === 'error') {
+      const parsed = tryParseJSON<{ error: { code: string; message: string }; correlation_id?: string }>(msg.data)
+      if (parsed) {
+        handlers.onError({ code: parsed.error.code, message: parsed.error.message, correlationId: parsed.correlation_id })
+        return true
+      }
+      continue
+    }
+    // Unknown event name: ignore, forward-compatible (mirrors markdown.tsx's unknown-token handling).
+  }
+  return false
+}
+
+async function consumeStream(body: ReadableStream<Uint8Array>, handlers: StreamHandlers, signal: AbortSignal): Promise<void> {
+  const reader = body.getReader()
+  const decoder = new TextDecoder()
+  const parser = createSSEParser()
+  let terminal = false
+
+  try {
+    while (!terminal) {
+      if (signal.aborted) {
+        await reader.cancel().catch(() => {})
+        return
+      }
+      const { done, value } = await reader.read()
+      if (done) break
+      terminal = dispatchMessages(parser.push(decoder.decode(value, { stream: true })), handlers)
+    }
+    if (!terminal) {
+      terminal = dispatchMessages(parser.flush(), handlers)
+    } else {
+      await reader.cancel().catch(() => {})
+    }
+  } catch (err) {
+    if (isAbortError(err)) return
+    handlers.onError(toApiError(new ApiClientError('network_error', 'Lost connection to co-pilot')))
+    return
+  }
+
+  if (!terminal) {
+    handlers.onError({ code: 'invalid_response', message: 'Stream ended without a result' })
+  }
+}
+
 export function createApiClient(fetchImpl: FetchImpl, config: ApiClientConfig): ApiClient {
   const { apiBase, serviceToken } = config
   const headers = buildHeaders(serviceToken)
+  let streamingUnsupported = false
+
+  async function chat(message: string, hostContext: HostContext): Promise<AgentResult> {
+    const res = await doFetch(fetchImpl, `${apiBase}/v1/chat`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ message, host_context: hostContext }),
+    })
+    return parseResponse(res)
+  }
+
+  async function fallbackToChat(message: string, hostContext: HostContext, handlers: StreamHandlers): Promise<void> {
+    try {
+      handlers.onResult(await chat(message, hostContext))
+    } catch (err) {
+      handlers.onError(toApiError(err))
+    }
+  }
 
   return {
-    async chat(message: string, hostContext: HostContext): Promise<AgentResult> {
-      const res = await doFetch(fetchImpl, `${apiBase}/v1/chat`, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({ message, host_context: hostContext }),
-      })
-      return parseResponse(res)
-    },
+    chat,
 
     async confirm(planId: string, hostContext: HostContext, code?: string): Promise<AgentResult> {
       const body: { host_context: HostContext; code?: string } = { host_context: hostContext }
@@ -68,6 +172,49 @@ export function createApiClient(fetchImpl: FetchImpl, config: ApiClientConfig): 
         body: JSON.stringify(body),
       })
       return parseResponse(res)
+    },
+
+    async chatStream(message: string, hostContext: HostContext, handlers: StreamHandlers, signal: AbortSignal): Promise<void> {
+      if (streamingUnsupported) {
+        await fallbackToChat(message, hostContext, handlers)
+        return
+      }
+
+      let res: Response
+      try {
+        res = await fetchImpl(`${apiBase}${STREAM_PATH}`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({ message, host_context: hostContext }),
+          signal,
+        })
+      } catch (err) {
+        if (isAbortError(err)) return
+        handlers.onError(toApiError(new ApiClientError('network_error', 'Could not reach co-pilot')))
+        return
+      }
+
+      if (res.status === 404 || res.status === 405) {
+        streamingUnsupported = true
+        await fallbackToChat(message, hostContext, handlers)
+        return
+      }
+
+      if (!res.ok) {
+        try {
+          await parseResponse(res)
+        } catch (err) {
+          handlers.onError(toApiError(err))
+        }
+        return
+      }
+
+      if (!res.body) {
+        handlers.onError({ code: 'invalid_response', message: 'Malformed response from co-pilot' })
+        return
+      }
+
+      await consumeStream(res.body, handlers, signal)
     },
   }
 }

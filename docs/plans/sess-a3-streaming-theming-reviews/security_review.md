@@ -1,0 +1,24 @@
+# Security Review
+
+## Status
+PASS
+
+## Findings
+- **LOW** `widget/src/sse.ts:30-56` — `createSSEParser`'s internal `buffer` has no size cap: a compromised/malicious backend (or MITM on a non-TLS deployment) that never emits a `\n\n` boundary (or streams unbounded `token` events) grows the buffer/turn text without limit, exhausting the tab's memory (`widget/src/reducer.ts:39-46` also does an O(n) array copy + string concat per token). Impact is confined to the user's own tab (no cross-tenant/cross-origin leak) and is no worse than the pre-existing unbounded `res.json()` in `parseResponse` (`widget/src/api.ts:53-68`), so this is hygiene, not a regression. Remediation: cap total buffered bytes / accumulated token length in `createSSEParser`/`streamToken` and emit a client-side `error` (e.g. `stream_too_large`) past the threshold.
+- **LOW** `widget/src/CopilotWidget.tsx:48,73-78` — `dispatch` from `onToken`/`onResult`/`onError` can still fire after unmount if a chunk resolves in the same microtask as the unmount-triggered `abort()` (browsers reject the in-flight `reader.read()` with `AbortError` on abort, but a chunk already resolved before the abort call races through `dispatchMessages` first). React 18 silently no-ops `dispatch` on unmounted trees so there's no crash/leak, just worth a guard (`if (signal.aborted) return` before each handler call) for clarity/hardening — not exploitable.
+
+## Passing
+- `color.ts`'s `safeColor` (hex/named/functional regexes) rejects every CSS-breakout probe tried (`;}`, `url(javascript:...)`, `expression(...)`, embedded newlines — verified JS `$` does not match before a trailing `\n` here) and the validated value only ever reaches `element.style.setProperty('--copilot-accent', ...)` (`CopilotWidget.tsx:43`), never a `<style>` tag or template string; invalid input falls back to `DEFAULT_ACCENT`.
+- `data-title` renders as plain JSX text (`{headerTitle}`, `CopilotWidget.tsx:142`) — React auto-escapes; `data-position` is enum-collapsed to literal `'left'|'right'` before use as a style key — no injection surface.
+- Static guard confirmed still holds: `grep -rn 'dangerouslySetInnerHTML\|innerHTML' widget/src` returns no matches in shipped source (only test-harness `document.body.innerHTML` assertions and the existing `markdown.test.tsx` static guard test, which now also covers the new `sse.ts`/`color.ts` files by directory glob).
+- SSE parsing is line-prefix string matching only (`startsWith`, `indexOf('\n\n')`) — no regex-based line matching, so no ReDoS surface.
+- Every SSE `data:` payload is `JSON.parse`'d defensively via `tryParseJSON`; malformed/non-JSON payloads are silently dropped rather than propagated, and unknown `event:` names are ignored (forward-compatible, fail-closed).
+- Terminal-event handling is correct and fail-closed: `dispatchMessages` stops processing at the first `result`/`error` and `consumeStream` cancels the reader immediately after, so a compromised backend cannot smuggle extra events past a terminal one; a stream that ends without any terminal event surfaces a client-side `invalid_response` error instead of hanging silently.
+- `AbortController` wiring is correct: the signal is passed straight into `fetch()` (not just checked cooperatively), so `abort()` (on unmount, `CopilotWidget.tsx:48`, or defensively at the top of `handleSend`) cancels the underlying network stream and rejects the pending `reader.read()` with `AbortError`, which `consumeStream` catches and returns from silently, without invoking any handler. The send button/textarea are `disabled` while `pending`, so the UI cannot race two live streams against each other in the first place.
+- Confirm/verify (L2/L3) flow is untouched by this diff and confirmed to never route through SSE: `handleConfirm`/`handleVerify` call `api.confirm`, which still uses `doFetch` + `parseResponse` (plain `res.json()`), matching streaming-v1 contract rule 3. `git diff` shows zero changes to the confirm/verify code paths in `CopilotWidget.tsx`/`api.ts` beyond adding the separate `chatStream` method.
+- No new dependencies, no `eval`/`Function`, no changes to `markdown.tsx` or `url.ts` (the previously-hardened renderer and `safeHref` allowlist) in this diff — the streaming path reuses them unmodified via `StreamingAnswer`/`Answered`.
+
+## Out of scope / assumptions
+- Backend-side SSE framing/encoding correctness, LLM-generated content itself, and TLS termination/transport security for the deployment (MITM on non-TLS is a deployment-config concern, not something the widget code can fully mitigate — noted above only as it bears on buffer-growth impact).
+- `host-context.ts` and other files not present in this diff.
+- Non-security correctness of the streaming UX (partial-token flicker, critic-loop reconciliation) beyond the security-relevant fail-closed/terminal-event behavior already covered.

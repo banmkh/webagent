@@ -43,13 +43,22 @@ element from the host page:
 bottom-right corner (`z-index: 2147483000`) that toggles a conversational
 panel. The panel:
 
-- Sends messages to `POST /v1/chat` and renders answers as markdown
-  (headings, emphasis, lists, code, links) via a token-walking renderer
-  (`marked` lexer → JSX elements — raw HTML in the answer is never parsed,
-  it renders as escaped literal text; no `<img>`, no `innerHTML`).
-  Citations are de-duplicated by `source` (first occurrence wins). Link and
-  citation URLs are validated (`http:`/`https:` only) before being rendered
-  as anchors; anything else renders as plain text.
+- Sends messages via `POST /v1/chat/stream` (SSE — see
+  `docs/contracts/streaming-v1.md`) and renders `token` deltas incrementally
+  as the pending assistant message. The terminal `result` event is
+  authoritative and replaces the streamed draft outright (the critic loop
+  may regenerate or abstain after tokens were already shown). If the
+  backend hasn't shipped the streaming endpoint yet (404/405), the widget
+  transparently falls back to plain `POST /v1/chat` for the rest of the
+  session — behavior is identical to a backend that never streams. An
+  in-flight stream is aborted on unmount or when a new message is sent.
+- Renders answers (streamed or not) as markdown (headings, emphasis, lists,
+  code, links) via a token-walking renderer (`marked` lexer → JSX elements —
+  raw HTML in the answer is never parsed, it renders as escaped literal
+  text; no `<img>`, no `innerHTML`). Citations are de-duplicated by `source`
+  (first occurrence wins). Link and citation URLs are validated
+  (`http:`/`https:` only) before being rendered as anchors; anything else
+  renders as plain text.
 - Shows a Confirm / Cancel prompt for `needs_confirmation` results and calls
   `POST /v1/confirm/{plan_id}` only when the user clicks Confirm.
 - Shows the consequence list and a verification code input for
@@ -82,8 +91,25 @@ attribute:
 ```html
 <script src="https://cdn.example.com/copilot-embed.iife.js"
         data-api-base="https://api.your-copilot-backend.example"
-        data-user-ref="optional-logged-in-user-id"></script>
+        data-user-ref="optional-logged-in-user-id"
+        data-accent="#16a34a"
+        data-position="left"
+        data-title="Help Desk"></script>
 ```
+
+### Theming
+
+- `data-accent` (or `Copilot.init({accent})`) — the toggle button's color, as a hex
+  (`#rgb`/`#rrggbb`/`#rrggbbaa`), named (`indigo`), or `rgb()`/`rgba()`/`hsl()`/`hsla()` color.
+  Validated against an allowlist and applied as a CSS custom property
+  (`--copilot-accent`) via `element.style.setProperty` — never interpolated into a
+  stylesheet. An invalid value silently falls back to the default indigo.
+- `data-position` — `right` (default) | `left`. Anything else falls back to `right`.
+- `data-title` — header text shown at the top of the open panel (plain text, escaped
+  by JSX like all other rendered content). Defaults to "Co-pilot".
+
+All styling stays inline / inside the Shadow DOM for the drop-in embed — there is no
+external stylesheet for a host page to override or for injected values to escape into.
 
 This single tag auto-creates a Shadow DOM host node
 (`<div id="copilot-host-root">`, appended to `document.body`) so host page
@@ -137,9 +163,22 @@ The widget ships on `preact/compat` via Vite aliases in both build configs
 from `react`/`react-dom` and is unchanged. Swapping React + ReactDOM for
 Preact (and adding `marked` for markdown rendering) shrank the embed bundle:
 
-| `dist/copilot-embed.iife.js` | raw       | gzip      |
-| ---------------------------- | --------- | --------- |
-| React 19 (before)            | 593.97 kB | 180.10 kB |
-| Preact + marked (after)      | 70.21 kB  | 23.69 kB  |
+| `dist/copilot-embed.iife.js`      | raw       | gzip      |
+| ---------------------------------- | --------- | --------- |
+| React 19 (before)                  | 593.97 kB | 180.10 kB |
+| Preact + marked                    | 70.21 kB  | 23.69 kB  |
+| + SSE streaming client + theming   | 74.34 kB  | 25.10 kB  |
 
 Tests run through the same aliases (`@testing-library/preact`).
+
+## Streaming architecture
+
+`api.ts`'s `createApiClient()` owns the streaming-vs-fallback decision entirely — `CopilotWidget`
+only ever calls `chatStream()` and reacts to `onToken`/`onResult`/`onError` callbacks; it has no
+knowledge of whether a given turn actually streamed. Internally, `sse.ts`'s `createSSEParser()` is
+a pure buffering parser (independently unit-tested) that reassembles `event:`/`data:` blocks across
+fetch-stream chunk boundaries; `chatStream()` reads `res.body` via `getReader()`, feeds chunks
+through the parser, and dispatches `token`/`result`/`error` messages. A malformed individual message
+is skipped rather than aborting the stream. Once a 404/405 is seen from `/v1/chat/stream`, that
+client instance remembers it for its lifetime and uses `/v1/chat` for every subsequent message — so
+the widget behaves identically against a backend that hasn't shipped the streaming endpoint yet.

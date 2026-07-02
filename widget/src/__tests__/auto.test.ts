@@ -83,6 +83,23 @@ describe('readConfigFromScript', () => {
     expect(readConfigFromScript(el)).toBeNull()
     expect(errorSpy).toHaveBeenCalledWith('[Copilot] data-api-base is required')
   })
+
+  it('reads data-accent/data-position/data-title theming attributes', async () => {
+    const { readConfigFromScript } = await import('../auto-core')
+    const el = makeScript({
+      'data-api-base': 'https://api.example',
+      'data-accent': '#ff0000',
+      'data-position': 'left',
+      'data-title': 'Help Desk',
+    })
+
+    expect(readConfigFromScript(el)).toEqual({
+      apiBase: 'https://api.example',
+      accent: '#ff0000',
+      position: 'left',
+      title: 'Help Desk',
+    })
+  })
 })
 
 describe('auto entry init export', () => {
@@ -140,6 +157,22 @@ describe('initFromConfig mounting', () => {
     expect(fetchMock).not.toHaveBeenCalled()
     const confirmCalls = fetchMock.mock.calls.filter(([url]) => String(url).includes('/v1/confirm'))
     expect(confirmCalls).toHaveLength(0)
+  })
+
+  it('forwards data-title/data-position through to the mounted widget', async () => {
+    const { initFromConfig } = await import('../auto-core')
+
+    await mount(initFromConfig, { apiBase: 'https://api.example', title: 'Help Desk', position: 'left' })
+
+    const hostDiv = document.getElementById('copilot-host-root')!
+    const toggle = hostDiv.shadowRoot!.querySelector('button') as HTMLButtonElement
+    expect(toggle.style.left).toBe('24px')
+    expect(toggle.style.right).toBe('')
+
+    await act(async () => {
+      fireEvent.click(toggle)
+    })
+    expect(hostDiv.shadowRoot!.textContent).toContain('Help Desk')
   })
 
   it('never exposes the serviceToken in the DOM or in console output', async () => {
