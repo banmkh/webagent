@@ -11,6 +11,8 @@ services:
       PLAN_TTL_SECONDS: "${PLAN_TTL_SECONDS:-900}"
       # Admin crawl endpoint requires a token even in dev; set one to use /v1/admin/crawl.
       COPILOT_SERVICE_TOKEN: "${COPILOT_SERVICE_TOKEN:-}"
+      # Origins allowed to call the API from a browser (the embedded widget).
+      COPILOT_CORS_ORIGINS: "${COPILOT_CORS_ORIGINS:-}"
       # Set → Postgres plan store + pgvector retrieval; unset → in-memory (dev).
       DATABASE_URL: "postgresql://copilot:copilot@db:5432/copilot"
       CRAWL_MAX_PAGES: "${CRAWL_MAX_PAGES:-50}"
