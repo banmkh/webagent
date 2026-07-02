@@ -4,7 +4,8 @@ Keys: OPENROUTER_API_KEY, COPILOT_MODEL, CLASSIFY_MODEL, HOST_API_BASE_URL,
       DEV_VERIFY_CODE, PLAN_TTL_SECONDS, COPILOT_SERVICE_TOKEN, COPILOT_DEV_MODE,
       KNOWLEDGE_DIR, KB_TOP_K, KB_MIN_SCORE, EMBED_MODEL, KB_SOURCE_BASE_URL,
       EVAL_ENABLED, EVAL_MODEL, EVAL_MIN, EVAL_MAX_ATTEMPTS, EVAL_STRONG_SCORE,
-      COPILOT_CORS_ORIGINS.
+      COPILOT_CORS_ORIGINS, DATABASE_URL, CRAWL_MAX_PAGES, CRAWL_TIMEOUT,
+      CRAWL_USER_AGENT.
 Never log the API key or service_token.
 """
 
@@ -34,6 +35,10 @@ class Config:
     eval_max_attempts: int = 1                    # Max regenerate attempts; hard-clamped to [0, 3] at load time
     eval_strong_score: float = 0.75               # Top rag_results score at/above which the critic is skipped
     cors_origins: tuple[str, ...] = ()            # Browser origins allowed to call the API; empty → no CORS headers
+    database_url: str = ""                        # Postgres DSN; empty → in-memory plan store + retriever (dev/tests)
+    crawl_max_pages: int = 50                     # Hard cap on pages fetched per crawl
+    crawl_timeout: float = 10.0                   # Per-fetch timeout (seconds) for the crawler
+    crawl_user_agent: str = "copilot-crawler/0.1" # User-Agent sent by the crawler + used for robots.txt rules
 
 
 def load_config() -> Config:
@@ -65,6 +70,10 @@ def load_config() -> Config:
         cors_origins=tuple(
             o.strip() for o in os.environ.get("COPILOT_CORS_ORIGINS", "").split(",") if o.strip()
         ),
+        database_url=os.environ.get("DATABASE_URL", ""),
+        crawl_max_pages=max(1, int(os.environ.get("CRAWL_MAX_PAGES", "50"))),
+        crawl_timeout=float(os.environ.get("CRAWL_TIMEOUT", "10.0")),
+        crawl_user_agent=os.environ.get("CRAWL_USER_AGENT", "copilot-crawler/0.1"),
     )
 
 

@@ -1,0 +1,128 @@
+"""Postgres/pgvector integration tests.
+
+Skipped cleanly unless DATABASE_URL points at a reachable Postgres with pgvector
+(e.g. the docker-compose `db` service). Covers: schema round-trip, vector search
+returns the seeded chunk, and the single-use plan claim (incl. a concurrent race).
+"""
+
+import asyncio
+import os
+import uuid
+
+import pytest
+
+DATABASE_URL = os.environ.get("DATABASE_URL", "")
+pytestmark = pytest.mark.skipif(not DATABASE_URL, reason="DATABASE_URL not set")
+
+psycopg = pytest.importorskip("psycopg")
+
+from copilot import db  # noqa: E402
+from copilot.knowledge.pg_index import PgKnowledgeIndex  # noqa: E402
+from copilot.store import PgPlanStore, PlanConflict, PlanNotFound  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def clean_db():
+    db.ensure_schema(DATABASE_URL)
+    with db.connect(DATABASE_URL) as conn:
+        with conn.cursor() as cur:
+            cur.execute("TRUNCATE plan, chunk, document, site RESTART IDENTITY CASCADE")
+        conn.commit()
+    yield
+
+
+def _seed_chunk(vector: list[float], text: str, source: str) -> None:
+    site_id = str(uuid.uuid4())
+    doc_id = str(uuid.uuid4())
+    with db.connect(DATABASE_URL) as conn:
+        with conn.cursor() as cur:
+            cur.execute("INSERT INTO site (id, domain) VALUES (%s, %s)", (site_id, source + ".test"))
+            cur.execute(
+                "INSERT INTO document (id, site_id, url, title, content_hash) "
+                "VALUES (%s, %s, %s, %s, %s)",
+                (doc_id, site_id, "/" + source, source, "h"),
+            )
+            cur.execute(
+                "INSERT INTO chunk (id, document_id, ord, text, source, title, embedding) "
+                "VALUES (%s, %s, 0, %s, %s, %s, %s::vector)",
+                (str(uuid.uuid4()), doc_id, text, source, source, db.format_vector(vector)),
+            )
+        conn.commit()
+
+
+class _StubEmbedder:
+    def __init__(self, vec: list[float]) -> None:
+        self._vec = vec
+
+    def embed(self, texts):
+        return [self._vec for _ in texts]
+
+
+def test_schema_round_trip():
+    v = [0.1] * db.EMBED_DIM
+    _seed_chunk(v, "hello world", "doc")
+    with db.connect(DATABASE_URL) as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT count(*) FROM chunk")
+            assert cur.fetchone()[0] == 1
+
+
+def test_vector_search_returns_seeded_chunk():
+    target = [1.0] + [0.0] * (db.EMBED_DIM - 1)
+    _seed_chunk(target, "the answer you want", "match")
+    # Seed distractor chunks so the planner exercises the HNSW index path (a 2-row
+    # table seq-scans and would mask an index-recall bug). Each distractor points a
+    # different unit axis, so none is close to `target`.
+    for axis in range(1, 16):
+        v = [0.0] * db.EMBED_DIM
+        v[axis] = 1.0
+        _seed_chunk(v, f"unrelated {axis}", f"miss{axis}")
+
+    index = PgKnowledgeIndex(DATABASE_URL, _StubEmbedder(target), top_k=1, min_score=0.5)
+    results = index.retrieve("query")
+    assert len(results) == 1
+    chunk, score = results[0]
+    assert chunk.source == "match"
+    assert score > 0.9
+
+
+async def test_plan_claim_single_use():
+    store = PgPlanStore(DATABASE_URL)
+    plan_id = await store.create_plan("checkout", {"quantity": 1}, 3, "sess-1", "cid-1", 900)
+
+    got = await store.get_plan(plan_id, "sess-1")
+    assert got["action_name"] == "checkout"
+    assert got["action_args"] == {"quantity": 1}
+
+    # Wrong session → not found (ownership check).
+    with pytest.raises(PlanNotFound):
+        await store.get_plan(plan_id, "other")
+
+    claimed = await store.claim_plan(plan_id, "sess-1")
+    assert claimed["action_name"] == "checkout"
+
+    # Second claim loses.
+    with pytest.raises(PlanConflict):
+        await store.claim_plan(plan_id, "sess-1")
+
+
+async def test_plan_claim_is_atomic_under_concurrency():
+    store = PgPlanStore(DATABASE_URL)
+    plan_id = await store.create_plan("checkout", {"quantity": 2}, 3, "s", "c", 900)
+
+    results = await asyncio.gather(
+        store.claim_plan(plan_id, "s"),
+        store.claim_plan(plan_id, "s"),
+        return_exceptions=True,
+    )
+    wins = [r for r in results if isinstance(r, dict)]
+    conflicts = [r for r in results if isinstance(r, PlanConflict)]
+    assert len(wins) == 1
+    assert len(conflicts) == 1
+
+
+async def test_expired_plan_cannot_be_claimed():
+    store = PgPlanStore(DATABASE_URL)
+    plan_id = await store.create_plan("checkout", {"quantity": 1}, 3, "s", "c", ttl_seconds=-1)
+    with pytest.raises(PlanConflict):
+        await store.claim_plan(plan_id, "s")
