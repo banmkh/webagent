@@ -1,12 +1,22 @@
 """LangGraph StateGraph for the co-pilot agent.
 
 Chat graph:  START → classify → {build_plan → guard → {execute → respond | respond}
-                                 | retrieve → {generate → respond | respond} | respond}
+                                 | retrieve → {generate → {evaluate → manager →
+                                     {generate | respond} | respond} | respond}
+                                 | respond}
 Confirm entry: run_confirm (separate function, no checkpointer).
 
+The generate/evaluate/manager cycle is built unconditionally (a single
+process-wide compiled graph, see get_graph()); a runtime conditional edge
+(_after_generate) reads load_config() at invoke time so EVAL_ENABLED/
+EVAL_STRONG_SCORE changes (e.g. across tests) take effect without a rebuild.
+The loop is bounded by manager_node incrementing eval_attempts in state, not
+by LangGraph's recursion_limit.
+
 Node names avoid collision with CopilotState keys:
-  classify, build_plan, guard, execute, respond, retrieve, generate
-  (verified: no state key with these names — rag_results/citations are the RAG state keys).
+  classify, build_plan, guard, execute, respond, retrieve, generate, evaluate, manager
+  (verified: no state key with these names — rag_results/citations are the RAG state
+  keys; eval/eval_attempts/eval_decision are the critic-loop state keys).
 """
 
 from typing import Any
@@ -22,9 +32,11 @@ from copilot.actions import (
 from copilot.config import load_config
 from copilot.guardrails import DevStubVerifier, VerificationError, enforce_verification
 from copilot.nodes.classify import classify_node
+from copilot.nodes.evaluate import evaluate_node
 from copilot.nodes.execute import execute_node
 from copilot.nodes.generate import generate_node
 from copilot.nodes.guard import guard_node
+from copilot.nodes.manager import manager_node
 from copilot.nodes.plan import plan_node
 from copilot.nodes.respond import respond_node
 from copilot.nodes.retrieve import retrieve_node
@@ -60,6 +72,20 @@ def _after_retrieve(state: CopilotState) -> str:
     return "generate"
 
 
+def _after_generate(state: CopilotState) -> str:
+    cfg = load_config()
+    if not cfg.eval_enabled:
+        return "respond"
+    top = max((r.get("score", 0) for r in state.get("rag_results", [])), default=0)
+    if top >= cfg.eval_strong_score:
+        return "respond"
+    return "evaluate"
+
+
+def _after_manager(state: CopilotState) -> str:
+    return "generate" if state.get("eval_decision") == "regenerate" else "respond"
+
+
 def _after_guard(state: CopilotState) -> str:
     # Terminal status from plan_node (needs_clarification / refused) → respond
     existing_status = state.get("status", "")
@@ -86,6 +112,8 @@ def build_graph() -> Any:
     g.add_node("respond", respond_node)
     g.add_node("retrieve", retrieve_node)
     g.add_node("generate", generate_node)
+    g.add_node("evaluate", evaluate_node)
+    g.add_node("manager", manager_node)
 
     g.add_edge(START, "classify")
     g.add_conditional_edges(
@@ -105,7 +133,17 @@ def build_graph() -> Any:
         _after_retrieve,
         {"generate": "generate", "respond": "respond"},
     )
-    g.add_edge("generate", "respond")
+    g.add_conditional_edges(
+        "generate",
+        _after_generate,
+        {"evaluate": "evaluate", "respond": "respond"},
+    )
+    g.add_edge("evaluate", "manager")
+    g.add_conditional_edges(
+        "manager",
+        _after_manager,
+        {"generate": "generate", "respond": "respond"},
+    )
     g.add_edge("respond", END)
 
     return g.compile()

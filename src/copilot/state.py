@@ -48,3 +48,9 @@ class CopilotState(TypedDict, total=False):
 
     # Final assembled result (populated by respond node, stored as dict for LangGraph)
     agent_result_dict: dict[str, Any]
+
+    # Critic loop (evaluate/manager nodes). INTERNAL ONLY — never serialized into
+    # agent_result_dict / AgentResult; respond_node does not read these keys.
+    eval: dict[str, Any]
+    eval_attempts: int
+    eval_decision: str

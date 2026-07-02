@@ -1,8 +1,9 @@
 """Environment loading for the co-pilot agent.
 
-Keys: OPENROUTER_API_KEY, COPILOT_MODEL, HOST_API_BASE_URL,
+Keys: OPENROUTER_API_KEY, COPILOT_MODEL, CLASSIFY_MODEL, HOST_API_BASE_URL,
       DEV_VERIFY_CODE, PLAN_TTL_SECONDS, COPILOT_SERVICE_TOKEN, COPILOT_DEV_MODE,
-      KNOWLEDGE_DIR, KB_TOP_K, KB_MIN_SCORE, EMBED_MODEL, KB_SOURCE_BASE_URL.
+      KNOWLEDGE_DIR, KB_TOP_K, KB_MIN_SCORE, EMBED_MODEL, KB_SOURCE_BASE_URL,
+      EVAL_ENABLED, EVAL_MODEL, EVAL_MIN, EVAL_MAX_ATTEMPTS, EVAL_STRONG_SCORE.
 Never log the API key or service_token.
 """
 
@@ -20,19 +21,30 @@ class Config:
     service_token: str       # Shared-secret bearer for service-to-service auth
     dev_mode: bool           # True = dev/test; False = production enforcement
     # Defaults preserve existing positional/keyword Config(...) call sites in tests.
+    classify_model: str = ""                     # Classify model override; empty → fall back to `model`
     knowledge_dir: str = "docs/knowledge"        # Directory of markdown/text docs for the RAG corpus
     kb_top_k: int = 4                            # Retriever top-K
     kb_min_score: float = 0.3                    # Retriever min cosine-score threshold (below → abstain)
     embed_model: str = "BAAI/bge-small-en-v1.5"  # FastEmbedEmbedder model name
     source_base_url: str = ""                    # If set, citations get url = base + chunk.source; empty → no url
+    eval_enabled: bool = True                    # Runtime gate for the groundedness/relevance critic loop
+    eval_model: str = ""                         # Critic model override; empty → fall back to `model`
+    eval_min: int = 3                             # Minimum groundedness/relevance score (1-5) to pass the critic
+    eval_max_attempts: int = 1                    # Max regenerate attempts; hard-clamped to [0, 3] at load time
+    eval_strong_score: float = 0.75               # Top rag_results score at/above which the critic is skipped
 
 
 def load_config() -> Config:
     dev_mode_raw = os.environ.get("COPILOT_DEV_MODE", "true")
     dev_mode = dev_mode_raw.strip().lower() not in ("false", "0")
+    eval_enabled_raw = os.environ.get("EVAL_ENABLED", "true")
+    eval_enabled = eval_enabled_raw.strip().lower() not in ("false", "0")
+    # Hard clamp: a misconfigured env var can't turn the regenerate loop into a cost-DoS.
+    eval_max_attempts = max(0, min(3, int(os.environ.get("EVAL_MAX_ATTEMPTS", "1"))))
     return Config(
         openrouter_api_key=os.environ.get("OPENROUTER_API_KEY", ""),
         model=os.environ.get("COPILOT_MODEL", "openai/gpt-4o-mini"),
+        classify_model=os.environ.get("CLASSIFY_MODEL", ""),
         host_api_base_url=os.environ.get("HOST_API_BASE_URL", "http://localhost:8000"),
         dev_verify_code=os.environ.get("DEV_VERIFY_CODE", "000000"),
         plan_ttl_seconds=int(os.environ.get("PLAN_TTL_SECONDS", "900")),
@@ -43,6 +55,11 @@ def load_config() -> Config:
         kb_min_score=float(os.environ.get("KB_MIN_SCORE", "0.3")),
         embed_model=os.environ.get("EMBED_MODEL", "BAAI/bge-small-en-v1.5"),
         source_base_url=os.environ.get("KB_SOURCE_BASE_URL", ""),
+        eval_enabled=eval_enabled,
+        eval_model=os.environ.get("EVAL_MODEL", ""),
+        eval_min=int(os.environ.get("EVAL_MIN", "3")),
+        eval_max_attempts=eval_max_attempts,
+        eval_strong_score=float(os.environ.get("EVAL_STRONG_SCORE", "0.75")),
     )
 
 
