@@ -1,11 +1,11 @@
-import { act } from 'react'
-import { fireEvent } from '@testing-library/react'
+import { act, fireEvent } from '@testing-library/preact'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AutoConfig } from '../auto-core'
 
 // React's createRoot().render() (used by mountCopilot) schedules work; act() flushes it
 // synchronously so assertions can inspect the rendered shadow DOM immediately.
-;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+// @testing-library/preact's act is preact/test-utils' act, which correctly matches the
+// preact/compat runtime the Preact alias routes react-dom/client's createRoot through.
 
 function makeScript(attrs: Record<string, string>): HTMLScriptElement {
   const el = document.createElement('script')
