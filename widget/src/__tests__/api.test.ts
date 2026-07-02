@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createApiClient } from '../api'
 import { ApiClientError } from '../types'
-import type { HostContext } from '../types'
+import type { AgentResult, ApiError, HostContext } from '../types'
+import type { StreamHandlers } from '../api'
 
 const hostContext: HostContext = { session_ref: 's', user_ref: 'u', page_url: 'https://host.example/page' }
 
@@ -12,6 +13,47 @@ function jsonResponse(body: unknown, init: { ok: boolean; status?: number; statu
     statusText: init.statusText ?? '',
     json: async () => body,
   } as Response
+}
+
+// Hand-rolled ReadableStream reader stub — jsdom's fetch mocks in this file are already
+// plain objects, not real Response instances (see jsonResponse above), so a real
+// ReadableStream is avoided here too for consistency and control over chunk boundaries.
+function streamResponse(chunks: string[], init: { status?: number } = {}) {
+  let i = 0
+  const encoder = new TextEncoder()
+  const cancel = vi.fn(async () => undefined)
+  const reader = {
+    read: vi.fn(async () => {
+      if (i < chunks.length) {
+        const value = encoder.encode(chunks[i])
+        i += 1
+        return { done: false, value }
+      }
+      return { done: true, value: undefined }
+    }),
+    cancel,
+  }
+  return {
+    ok: true,
+    status: init.status ?? 200,
+    statusText: '',
+    body: { getReader: () => reader },
+    cancel,
+  } as unknown as Response & { cancel: typeof cancel }
+}
+
+function collectingHandlers(): StreamHandlers & { tokens: string[]; results: AgentResult[]; errors: ApiError[] } {
+  const tokens: string[] = []
+  const results: AgentResult[] = []
+  const errors: ApiError[] = []
+  return {
+    tokens,
+    results,
+    errors,
+    onToken: (text) => tokens.push(text),
+    onResult: (result) => results.push(result),
+    onError: (error) => errors.push(error),
+  }
 }
 
 describe('createApiClient chat', () => {
@@ -184,5 +226,229 @@ describe('createApiClient confirm', () => {
     const [, init] = fetchImpl.mock.calls[0]
     const body = JSON.parse(init.body as string)
     expect(body).toEqual({ host_context: hostContext, code: '123456' })
+  })
+})
+
+describe('createApiClient chatStream', () => {
+  it('renders token deltas incrementally then the authoritative result', async () => {
+    const result = { status: 'answered', answer: 'hi there' }
+    const fetchImpl = vi.fn().mockResolvedValue(
+      streamResponse([
+        'event: token\ndata: {"text":"hi"}\n\n',
+        'event: token\ndata: {"text":" there"}\n\n',
+        `event: result\ndata: ${JSON.stringify(result)}\n\n`,
+      ]),
+    )
+    const client = createApiClient(fetchImpl, { apiBase: 'https://api.example' })
+    const handlers = collectingHandlers()
+
+    await client.chatStream('hello', hostContext, handlers, new AbortController().signal)
+
+    expect(handlers.tokens).toEqual(['hi', ' there'])
+    expect(handlers.results).toEqual([result])
+    expect(handlers.errors).toEqual([])
+    expect(fetchImpl).toHaveBeenCalledTimes(1)
+    expect(fetchImpl.mock.calls[0][0]).toBe('https://api.example/v1/chat/stream')
+  })
+
+  it('reassembles a single SSE message split across two stream chunks', async () => {
+    const result = { status: 'answered', answer: 'ok' }
+    const fullEvent = `event: result\ndata: ${JSON.stringify(result)}\n\n`
+    const splitAt = Math.floor(fullEvent.length / 2)
+    const fetchImpl = vi.fn().mockResolvedValue(streamResponse([fullEvent.slice(0, splitAt), fullEvent.slice(splitAt)]))
+    const client = createApiClient(fetchImpl, { apiBase: 'https://api.example' })
+    const handlers = collectingHandlers()
+
+    await client.chatStream('hello', hostContext, handlers, new AbortController().signal)
+
+    expect(handlers.results).toEqual([result])
+    expect(handlers.errors).toEqual([])
+  })
+
+  it('renders an error event as a terminal ApiError, not a result', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(
+      streamResponse(['event: error\ndata: {"error":{"code":"guardrail","message":"blocked"},"correlation_id":"cid-9"}\n\n']),
+    )
+    const client = createApiClient(fetchImpl, { apiBase: 'https://api.example' })
+    const handlers = collectingHandlers()
+
+    await client.chatStream('hello', hostContext, handlers, new AbortController().signal)
+
+    expect(handlers.errors).toEqual([{ code: 'guardrail', message: 'blocked', correlationId: 'cid-9' }])
+    expect(handlers.results).toEqual([])
+  })
+
+  it('ignores a malformed data line and continues processing the rest of the stream', async () => {
+    const result = { status: 'answered', answer: 'fine' }
+    const fetchImpl = vi.fn().mockResolvedValue(
+      streamResponse([
+        'event: token\ndata: not json\n\n',
+        'event: token\ndata: {"text":"ok"}\n\n',
+        `event: result\ndata: ${JSON.stringify(result)}\n\n`,
+      ]),
+    )
+    const client = createApiClient(fetchImpl, { apiBase: 'https://api.example' })
+    const handlers = collectingHandlers()
+
+    await client.chatStream('hello', hostContext, handlers, new AbortController().signal)
+
+    expect(handlers.tokens).toEqual(['ok'])
+    expect(handlers.results).toEqual([result])
+    expect(handlers.errors).toEqual([])
+  })
+
+  it('reports an error when the stream closes without ever sending a terminal event', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(streamResponse(['event: token\ndata: {"text":"partial"}\n\n']))
+    const client = createApiClient(fetchImpl, { apiBase: 'https://api.example' })
+    const handlers = collectingHandlers()
+
+    await client.chatStream('hello', hostContext, handlers, new AbortController().signal)
+
+    expect(handlers.tokens).toEqual(['partial'])
+    expect(handlers.results).toEqual([])
+    expect(handlers.errors).toHaveLength(1)
+    expect(handlers.errors[0].code).toBe('invalid_response')
+  })
+
+  it('falls back to POST /v1/chat on a 404 from the stream endpoint, with no tokens', async () => {
+    const result = { status: 'answered', answer: 'fallback answer' }
+    const fetchImpl = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: false, status: 404, statusText: 'Not Found', json: async () => ({}) })
+      .mockResolvedValueOnce(jsonResponse(result, { ok: true }))
+    const client = createApiClient(fetchImpl, { apiBase: 'https://api.example' })
+    const handlers = collectingHandlers()
+
+    await client.chatStream('hello', hostContext, handlers, new AbortController().signal)
+
+    expect(handlers.tokens).toEqual([])
+    expect(handlers.results).toEqual([result])
+    expect(fetchImpl).toHaveBeenCalledTimes(2)
+    expect(fetchImpl.mock.calls[0][0]).toBe('https://api.example/v1/chat/stream')
+    expect(fetchImpl.mock.calls[1][0]).toBe('https://api.example/v1/chat')
+  })
+
+  it('falls back to POST /v1/chat on a 405 from the stream endpoint', async () => {
+    const result = { status: 'answered', answer: 'fallback answer' }
+    const fetchImpl = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: false, status: 405, statusText: 'Method Not Allowed', json: async () => ({}) })
+      .mockResolvedValueOnce(jsonResponse(result, { ok: true }))
+    const client = createApiClient(fetchImpl, { apiBase: 'https://api.example' })
+    const handlers = collectingHandlers()
+
+    await client.chatStream('hello', hostContext, handlers, new AbortController().signal)
+
+    expect(handlers.results).toEqual([result])
+  })
+
+  it('remembers a 404 for the rest of the session and never retries the stream endpoint again', async () => {
+    const first = { status: 'answered', answer: 'first' }
+    const second = { status: 'answered', answer: 'second' }
+    const fetchImpl = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: false, status: 404, statusText: 'Not Found', json: async () => ({}) })
+      .mockResolvedValueOnce(jsonResponse(first, { ok: true }))
+      .mockResolvedValueOnce(jsonResponse(second, { ok: true }))
+    const client = createApiClient(fetchImpl, { apiBase: 'https://api.example' })
+
+    await client.chatStream('one', hostContext, collectingHandlers(), new AbortController().signal)
+    const handlers2 = collectingHandlers()
+    await client.chatStream('two', hostContext, handlers2, new AbortController().signal)
+
+    expect(fetchImpl).toHaveBeenCalledTimes(3)
+    expect(fetchImpl.mock.calls[2][0]).toBe('https://api.example/v1/chat')
+    expect(handlers2.results).toEqual([second])
+  })
+
+  it('parses the error envelope like plain chat() for a non-2xx, non-404/405 initial response', async () => {
+    const errorBody = { error: { code: 'invalid_request', message: 'bad input' }, correlation_id: 'cid-1' }
+    const fetchImpl = vi.fn().mockResolvedValue({ ok: false, status: 422, statusText: '', json: async () => errorBody })
+    const client = createApiClient(fetchImpl, { apiBase: 'https://api.example' })
+    const handlers = collectingHandlers()
+
+    await client.chatStream('hello', hostContext, handlers, new AbortController().signal)
+
+    expect(handlers.errors).toEqual([{ code: 'invalid_request', message: 'bad input', correlationId: 'cid-1' }])
+    expect(fetchImpl).toHaveBeenCalledTimes(1)
+  })
+
+  it('reports a network_error when the initial fetch rejects, without marking streaming unsupported', async () => {
+    const result = { status: 'answered', answer: 'still streams' }
+    const fetchImpl = vi
+      .fn()
+      .mockRejectedValueOnce(new TypeError('failed to fetch'))
+      .mockResolvedValueOnce(streamResponse([`event: result\ndata: ${JSON.stringify(result)}\n\n`]))
+    const client = createApiClient(fetchImpl, { apiBase: 'https://api.example' })
+    const handlers1 = collectingHandlers()
+
+    await client.chatStream('one', hostContext, handlers1, new AbortController().signal)
+    expect(handlers1.errors).toEqual([{ code: 'network_error', message: 'Could not reach co-pilot' }])
+
+    const handlers2 = collectingHandlers()
+    await client.chatStream('two', hostContext, handlers2, new AbortController().signal)
+
+    // second attempt still hits the stream endpoint (not marked unsupported by a network error)
+    expect(fetchImpl.mock.calls[1][0]).toBe('https://api.example/v1/chat/stream')
+    expect(handlers2.results).toEqual([result])
+  })
+
+  it('calls no handler when a read rejects with AbortError after the signal is aborted', async () => {
+    // Mirrors real fetch/ReadableStream behavior: aborting the controller rejects any pending
+    // reader.read() with an AbortError.
+    const controller = new AbortController()
+    let rejectRead: (err: unknown) => void = () => {}
+    const cancel = vi.fn(async () => undefined)
+    const reader = {
+      read: vi.fn(() => new Promise((_resolve, reject) => { rejectRead = reject })),
+      cancel,
+    }
+    const fetchImpl = vi.fn().mockResolvedValue({ ok: true, status: 200, body: { getReader: () => reader } })
+    const client = createApiClient(fetchImpl, { apiBase: 'https://api.example' })
+    const handlers = collectingHandlers()
+
+    const pending = client.chatStream('hello', hostContext, handlers, controller.signal)
+    controller.abort()
+    rejectRead(new DOMException('The operation was aborted', 'AbortError'))
+    await pending
+
+    expect(handlers.tokens).toEqual([])
+    expect(handlers.results).toEqual([])
+    expect(handlers.errors).toEqual([])
+  })
+
+  it('cancels the reader without reading further when the signal is already aborted before the first read', async () => {
+    const controller = new AbortController()
+    controller.abort()
+    const cancel = vi.fn(async () => undefined)
+    const read = vi.fn(async () => ({ done: true, value: undefined }))
+    const reader = { read, cancel }
+    const fetchImpl = vi.fn().mockResolvedValue({ ok: true, status: 200, body: { getReader: () => reader } })
+    const client = createApiClient(fetchImpl, { apiBase: 'https://api.example' })
+    const handlers = collectingHandlers()
+
+    await client.chatStream('hello', hostContext, handlers, controller.signal)
+
+    expect(read).not.toHaveBeenCalled()
+    expect(cancel).toHaveBeenCalledTimes(1)
+    expect(handlers.tokens).toEqual([])
+    expect(handlers.results).toEqual([])
+    expect(handlers.errors).toEqual([])
+  })
+
+  it('resolves silently with no handler calls when the initial fetch is aborted', async () => {
+    const controller = new AbortController()
+    const fetchImpl = vi.fn().mockImplementation(() => {
+      const err = new DOMException('The operation was aborted', 'AbortError')
+      return Promise.reject(err)
+    })
+    const client = createApiClient(fetchImpl, { apiBase: 'https://api.example' })
+    const handlers = collectingHandlers()
+
+    await client.chatStream('hello', hostContext, handlers, controller.signal)
+
+    expect(handlers.tokens).toEqual([])
+    expect(handlers.results).toEqual([])
+    expect(handlers.errors).toEqual([])
   })
 })

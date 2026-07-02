@@ -5,6 +5,9 @@ export interface AutoConfig {
   apiBase: string
   serviceToken?: string
   userRef?: string
+  accent?: string
+  position?: string
+  title?: string
 }
 
 const HOST_ROOT_ID = 'copilot-host-root'
@@ -39,6 +42,9 @@ export function readConfigFromScript(scriptEl: HTMLScriptElement | null): AutoCo
     apiBase,
     serviceToken: scriptEl.dataset.serviceToken,
     userRef: scriptEl.dataset.userRef,
+    accent: scriptEl.dataset.accent,
+    position: scriptEl.dataset.position,
+    title: scriptEl.dataset.title,
   }
 }
 
@@ -60,6 +66,9 @@ export function initFromConfig(cfg: AutoConfig): (() => void) | undefined {
     apiBase: cfg.apiBase,
     serviceToken: cfg.serviceToken,
     hostContext,
+    accent: cfg.accent,
+    position: cfg.position,
+    title: cfg.title,
   })
 }
 

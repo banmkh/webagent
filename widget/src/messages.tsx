@@ -141,6 +141,14 @@ export function CancelledTurn(): JSX.Element {
   return <p>Request cancelled.</p>
 }
 
+// The in-progress assistant message while token deltas are streaming in. Re-lexes the full
+// accumulated text on each render (see markdown.tsx) — cheap at chat-message length, and
+// `result` (authoritative) replaces this turn outright once it arrives, so it never needs to
+// reconcile with the final render.
+export function StreamingAnswer({ text }: { text: string }): JSX.Element {
+  return <Markdown text={text} />
+}
+
 export interface AgentResultViewProps {
   result: AgentResult
   live: boolean

@@ -1,39 +1,58 @@
-import { useReducer, useState } from 'react'
+import { useEffect, useReducer, useRef, useState } from 'react'
 import type { JSX } from 'react'
 import type { ApiClient } from './api'
-import type { AgentResult, ApiError, HostContext } from './types'
+import { toApiError } from './api'
+import type { AgentResult, HostContext } from './types'
 import { initialState, reducer } from './reducer'
-import { AgentResultView, CancelledTurn } from './messages'
+import { AgentResultView, CancelledTurn, StreamingAnswer } from './messages'
+import { safeColor } from './color'
 
 export interface CopilotWidgetProps {
   api: ApiClient
   hostContext: HostContext
+  accent?: string
+  position?: string
+  title?: string
 }
+
+const DEFAULT_ACCENT = '#4f46e5'
+const DEFAULT_TITLE = 'Co-pilot'
 
 function ProgressDots(): JSX.Element {
   return <p aria-live="polite">…</p>
 }
 
-export function CopilotWidget({ api, hostContext }: CopilotWidgetProps): JSX.Element {
+export function CopilotWidget({ api, hostContext, accent, position, title }: CopilotWidgetProps): JSX.Element {
   const [open, setOpen] = useState(false)
   const [state, dispatch] = useReducer(reducer, initialState)
   const [draft, setDraft] = useState('')
   const [verifyCode, setVerifyCode] = useState('')
+  const wrapperRef = useRef<HTMLDivElement>(null)
+  const abortRef = useRef<AbortController | null>(null)
 
   const pending = state.status === 'pending'
+  const side = position === 'left' ? 'left' : 'right'
+  const accentColor = (accent && safeColor(accent)) || DEFAULT_ACCENT
+  const headerTitle = title || DEFAULT_TITLE
 
   // A confirmation/verification prompt is only "live" while nothing has resolved it yet,
   // i.e. it is still the most recent turn overall (a cancel or receive appends the next turn).
   const lastTurnIndex = state.turns.length - 1
+
+  useEffect(() => {
+    wrapperRef.current?.style.setProperty('--copilot-accent', accentColor)
+  }, [accentColor])
+
+  // Abort any in-flight stream if the widget unmounts mid-stream (host removes the widget /
+  // navigates away).
+  useEffect(() => () => abortRef.current?.abort(), [])
 
   async function runApiCall(fn: () => Promise<AgentResult>): Promise<void> {
     try {
       const result = await fn()
       dispatch({ type: 'receive', result })
     } catch (err) {
-      const apiError = err as { code?: string; message?: string }
-      const error: ApiError = { code: apiError.code ?? 'unknown', message: apiError.message ?? 'Unknown error' }
-      dispatch({ type: 'error', error })
+      dispatch({ type: 'error', error: toApiError(err) })
     }
   }
 
@@ -42,7 +61,21 @@ export function CopilotWidget({ api, hostContext }: CopilotWidgetProps): JSX.Ele
     if (!text || pending) return
     setDraft('')
     dispatch({ type: 'send', text })
-    await runApiCall(() => api.chat(text, hostContext))
+
+    abortRef.current?.abort()
+    const controller = new AbortController()
+    abortRef.current = controller
+
+    await api.chatStream(
+      text,
+      hostContext,
+      {
+        onToken: (delta) => dispatch({ type: 'streamToken', text: delta }),
+        onResult: (result) => dispatch({ type: 'receive', result }),
+        onError: (error) => dispatch({ type: 'error', error }),
+      },
+      controller.signal,
+    )
   }
 
   async function handleConfirm(planId: string): Promise<void> {
@@ -65,22 +98,22 @@ export function CopilotWidget({ api, hostContext }: CopilotWidgetProps): JSX.Ele
   }
 
   return (
-    <div>
+    <div ref={wrapperRef}>
       <button
         onClick={() => setOpen((o) => !o)}
         style={{
           position: 'fixed',
           bottom: 24,
-          right: 24,
+          [side]: 24,
           zIndex: 2147483000,
           padding: '12px 20px',
-          background: '#4f46e5',
+          background: 'var(--copilot-accent)',
           color: '#fff',
           border: 'none',
           borderRadius: 24,
           cursor: 'pointer',
           fontSize: 14,
-          boxShadow: '0 4px 12px rgba(79,70,229,.4)',
+          boxShadow: '0 4px 12px rgba(0,0,0,.25)',
         }}
       >
         {open ? 'Close co-pilot' : 'Ask co-pilot'}
@@ -91,7 +124,7 @@ export function CopilotWidget({ api, hostContext }: CopilotWidgetProps): JSX.Ele
           style={{
             position: 'fixed',
             bottom: 76,
-            right: 24,
+            [side]: 24,
             width: 340,
             maxHeight: 480,
             overflowY: 'auto',
@@ -106,6 +139,8 @@ export function CopilotWidget({ api, hostContext }: CopilotWidgetProps): JSX.Ele
             color: '#374151',
           }}
         >
+          <p style={{ margin: '0 0 8px', fontWeight: 700, fontSize: 14 }}>{headerTitle}</p>
+
           {state.turns.map((turn, i) => {
             if (turn.role === 'user') {
               return (
@@ -116,6 +151,9 @@ export function CopilotWidget({ api, hostContext }: CopilotWidgetProps): JSX.Ele
             }
             if (turn.role === 'assistant-cancelled') {
               return <CancelledTurn key={i} />
+            }
+            if (turn.role === 'assistant-streaming') {
+              return <StreamingAnswer key={i} text={turn.text} />
             }
             return (
               <AgentResultView

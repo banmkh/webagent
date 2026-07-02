@@ -80,4 +80,77 @@ describe('reducer', () => {
 
     expect(state).toEqual(initialState)
   })
+
+  it('streamToken creates a new assistant-streaming turn on the first delta', () => {
+    const afterSend = reducer(initialState, { type: 'send', text: 'hello' })
+
+    const state = reducer(afterSend, { type: 'streamToken', text: 'Hi' })
+
+    expect(state.turns).toEqual([
+      { role: 'user', text: 'hello' },
+      { role: 'assistant-streaming', text: 'Hi' },
+    ])
+  })
+
+  it('streamToken accumulates deltas onto the same streaming turn', () => {
+    const afterSend = reducer(initialState, { type: 'send', text: 'hello' })
+    const afterFirst = reducer(afterSend, { type: 'streamToken', text: 'Hi' })
+
+    const state = reducer(afterFirst, { type: 'streamToken', text: ' there' })
+
+    expect(state.turns).toEqual([
+      { role: 'user', text: 'hello' },
+      { role: 'assistant-streaming', text: 'Hi there' },
+    ])
+  })
+
+  it('receive after streamed tokens replaces the streaming turn in place (authoritative result)', () => {
+    const result: AgentResult = { status: 'answered', answer: 'the real answer' }
+    const afterSend = reducer(initialState, { type: 'send', text: 'hello' })
+    const afterTokens = reducer(afterSend, { type: 'streamToken', text: 'partial guess' })
+
+    const state = reducer(afterTokens, { type: 'receive', result })
+
+    expect(state.turns).toEqual([
+      { role: 'user', text: 'hello' },
+      { role: 'assistant', result },
+    ])
+    expect(state.status).toBe('idle')
+  })
+
+  it('receive with no prior streaming turn still appends a new assistant turn (non-streaming path)', () => {
+    const result: AgentResult = { status: 'answered', answer: 'hi there' }
+    const afterSend = reducer(initialState, { type: 'send', text: 'hello' })
+
+    const state = reducer(afterSend, { type: 'receive', result })
+
+    expect(state.turns).toEqual([
+      { role: 'user', text: 'hello' },
+      { role: 'assistant', result },
+    ])
+  })
+
+  it('error after streamed tokens drops the partial streaming turn (matches non-streaming failure behavior)', () => {
+    const error: ApiError = { code: 'guardrail', message: 'blocked' }
+    const afterSend = reducer(initialState, { type: 'send', text: 'hello' })
+    const afterTokens = reducer(afterSend, { type: 'streamToken', text: 'partial' })
+
+    const state = reducer(afterTokens, { type: 'error', error })
+
+    expect(state.turns).toEqual([{ role: 'user', text: 'hello' }])
+    expect(state.status).toBe('error')
+    expect(state.error).toEqual(error)
+  })
+
+  it('error with no streaming turn leaves turns untouched (regression)', () => {
+    const afterSend = reducer(initialState, { type: 'send', text: 'hello' })
+    const afterReceive = reducer(afterSend, {
+      type: 'receive',
+      result: { status: 'answered', answer: 'hi' },
+    })
+
+    const state = reducer(afterReceive, { type: 'error', error: { code: 'x', message: 'y' } })
+
+    expect(state.turns).toEqual(afterReceive.turns)
+  })
 })
