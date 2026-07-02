@@ -1,8 +1,8 @@
 # Co-Pilot Widget
 
 Embeddable floating chat widget for the co-pilot agent backend (`POST /v1/chat`,
-`POST /v1/confirm/{plan_id}`). Ships as a single library bundle with React and
-ReactDOM included (the host page does not need to provide React).
+`POST /v1/confirm/{plan_id}`). Ships as a single self-contained library bundle
+(Preact via `preact/compat` is bundled in — the host page provides nothing).
 
 ## Build
 
@@ -43,9 +43,12 @@ element from the host page:
 bottom-right corner (`z-index: 2147483000`) that toggles a conversational
 panel. The panel:
 
-- Sends messages to `POST /v1/chat` and renders plain-text answers
-  (`white-space: pre-wrap`, no markdown rendering) with citation links.
-  Citation URLs are validated (`http:`/`https:` only) before being rendered
+- Sends messages to `POST /v1/chat` and renders answers as markdown
+  (headings, emphasis, lists, code, links) via a token-walking renderer
+  (`marked` lexer → JSX elements — raw HTML in the answer is never parsed,
+  it renders as escaped literal text; no `<img>`, no `innerHTML`).
+  Citations are de-duplicated by `source` (first occurrence wins). Link and
+  citation URLs are validated (`http:`/`https:` only) before being rendered
   as anchors; anything else renders as plain text.
 - Shows a Confirm / Cancel prompt for `needs_confirmation` results and calls
   `POST /v1/confirm/{plan_id}` only when the user clicks Confirm.
@@ -127,9 +130,16 @@ across reloads; it is used as both `session_ref` and the `user_ref` fallback.
 `http://localhost:8000` for local testing against a running backend. This
 harness is not shipped in the built bundle.
 
-## Follow-up: Preact
+## Preact
 
-The current bundle includes React + ReactDOM (~215 kB gzip) to keep this
-slice simple. A follow-up should evaluate swapping to `preact/compat` (via a
-Vite alias) to shrink the shipped bundle for embedding on third-party sites,
-without changing `CopilotWidget.tsx` / `messages.tsx` source.
+The widget ships on `preact/compat` via Vite aliases in both build configs
+(`vite.config.ts`, `vite.config.auto.ts`) — component source still imports
+from `react`/`react-dom` and is unchanged. Swapping React + ReactDOM for
+Preact (and adding `marked` for markdown rendering) shrank the embed bundle:
+
+| `dist/copilot-embed.iife.js` | raw       | gzip      |
+| ---------------------------- | --------- | --------- |
+| React 19 (before)            | 593.97 kB | 180.10 kB |
+| Preact + marked (after)      | 70.21 kB  | 23.69 kB  |
+
+Tests run through the same aliases (`@testing-library/preact`).

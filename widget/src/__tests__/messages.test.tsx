@@ -1,7 +1,8 @@
 import '@testing-library/jest-dom/vitest'
 import { fireEvent, render, screen } from '@testing-library/preact'
 import { describe, expect, it, vi } from 'vitest'
-import { AgentResultView, safeHref } from '../messages'
+import { AgentResultView } from '../messages'
+import { safeHref } from '../url'
 import type { AgentResult } from '../types'
 
 function noop(): void {}
@@ -29,10 +30,10 @@ describe('safeHref', () => {
 })
 
 describe('AgentResultView answered', () => {
-  it('renders the answer in a pre-wrap element and citation links with rel=noopener noreferrer', () => {
+  it('renders the answer as markdown elements and citation links with rel=noopener noreferrer', () => {
     const result: AgentResult = {
       status: 'answered',
-      answer: 'line one\nline two',
+      answer: 'plain answer with **bold**',
       citations: [
         { title: 'Docs', url: 'https://docs.example.com' },
         { title: 'Bad', url: 'javascript:alert(1)' },
@@ -52,8 +53,9 @@ describe('AgentResultView answered', () => {
       />,
     )
 
-    const answer = screen.getByText((_, el) => el?.textContent === 'line one\nline two')
-    expect(answer).toHaveStyle({ whiteSpace: 'pre-wrap' })
+    // answer goes through <Markdown>: paragraph element, bold rendered as <strong>, no literal ** left
+    const answer = screen.getByText((_, el) => el?.tagName === 'P' && el.textContent === 'plain answer with bold')
+    expect(answer.querySelector('strong')).toHaveTextContent('bold')
 
     const link = screen.getByRole('link', { name: 'Docs' })
     expect(link).toHaveAttribute('href', 'https://docs.example.com/')
@@ -94,6 +96,39 @@ describe('AgentResultView answered', () => {
     // url citation → clickable link
     const link = screen.getByRole('link', { name: 'Shipping' })
     expect(link).toHaveAttribute('href', 'https://help.example.com/shipping')
+  })
+
+  it('de-dupes citations by source (first occurrence wins), keeping citations without a source', () => {
+    const result: AgentResult = {
+      status: 'answered',
+      answer: 'grounded',
+      citations: [
+        { source: 'returns.md', title: 'Returns' },
+        { source: 'returns.md', title: 'Returns (dup)' },
+        { title: 'No source A' },
+        { title: 'No source B' },
+      ],
+    }
+
+    render(
+      <AgentResultView
+        result={result}
+        live={false}
+        pending={false}
+        verifyCode=""
+        onVerifyCodeChange={noop}
+        onConfirm={noop}
+        onVerify={noop}
+        onCancel={noop}
+      />,
+    )
+
+    const items = screen.getAllByRole('listitem')
+    expect(items).toHaveLength(3)
+    expect(screen.getByText('Returns')).toBeInTheDocument()
+    expect(screen.queryByText('Returns (dup)')).not.toBeInTheDocument()
+    expect(screen.getByText('No source A')).toBeInTheDocument()
+    expect(screen.getByText('No source B')).toBeInTheDocument()
   })
 })
 
