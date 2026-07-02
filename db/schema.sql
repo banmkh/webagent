@@ -1,0 +1,55 @@
+-- Copilot Postgres/pgvector schema.
+--
+-- Applied two ways (both idempotent, kept in sync with src/copilot/db.py SCHEMA_SQL):
+--   1. Mounted into the pgvector container's docker-entrypoint-initdb.d/ (see
+--      docker-compose.yml) — auto-run once on a fresh pgdata volume.
+--   2. ensure_schema() at crawl time / app startup for non-compose deploys + tests.
+--
+-- The embedding dimension (384) is pinned to the default EMBED_MODEL
+-- (BAAI/bge-small-en-v1.5). Changing EMBED_MODEL to a different dimension requires
+-- migrating both this file and db.py EMBED_DIM.
+
+CREATE EXTENSION IF NOT EXISTS vector;
+
+CREATE TABLE IF NOT EXISTS site (
+    id          UUID PRIMARY KEY,
+    domain      TEXT UNIQUE NOT NULL,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS document (
+    id            UUID PRIMARY KEY,
+    site_id       UUID NOT NULL REFERENCES site(id) ON DELETE CASCADE,
+    url           TEXT NOT NULL,
+    title         TEXT NOT NULL DEFAULT '',
+    content_hash  TEXT NOT NULL,
+    fetched_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+    UNIQUE (site_id, url)
+);
+
+CREATE TABLE IF NOT EXISTS chunk (
+    id           UUID PRIMARY KEY,
+    document_id  UUID NOT NULL REFERENCES document(id) ON DELETE CASCADE,
+    ord          INT NOT NULL,
+    text         TEXT NOT NULL,
+    source       TEXT NOT NULL,
+    title        TEXT NOT NULL DEFAULT '',
+    embedding    vector(384) NOT NULL
+);
+
+-- HNSW (not ivfflat): no training set required and good recall regardless of row
+-- count, so a freshly-crawled small corpus retrieves correctly. Cosine ops.
+CREATE INDEX IF NOT EXISTS chunk_embedding_cos_idx
+    ON chunk USING hnsw (embedding vector_cosine_ops);
+
+CREATE TABLE IF NOT EXISTS plan (
+    id              UUID PRIMARY KEY,
+    action_name     TEXT NOT NULL,
+    action_args     JSONB NOT NULL DEFAULT '{}'::jsonb,
+    sensitivity     INT NOT NULL,
+    session_ref     TEXT NOT NULL DEFAULT '',
+    correlation_id  TEXT NOT NULL DEFAULT '',
+    expires_at      TIMESTAMPTZ NOT NULL,
+    claimed         BOOLEAN NOT NULL DEFAULT false,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
+);

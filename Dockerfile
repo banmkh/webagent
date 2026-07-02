@@ -9,8 +9,9 @@ COPY tests/ ./tests/
 # HF_HOME is where fastembed caches the downloaded ONNX model.
 ENV HF_HOME=/opt/hf-cache
 
-# Install dev + embeddings extras so we can bake the model and run the suite.
-RUN pip install --no-cache-dir -e ".[dev,embeddings]"
+# Install dev + embeddings + postgres + crawl extras so we can bake the model and
+# run the full suite (integration tests still skip cleanly without DATABASE_URL).
+RUN pip install --no-cache-dir -e ".[dev,embeddings,postgres,crawl]"
 
 # Bake the ONNX embedding model at build time so the runtime image needs no
 # network access (mirrors the reference helpdesk-agent pattern). Keep this model
@@ -37,7 +38,9 @@ ENV HF_HOME=/opt/hf-cache
 # Baked model cache from the builder — no network / cold-start download at runtime.
 COPY --from=builder /opt/hf-cache /opt/hf-cache
 
-RUN pip install --no-cache-dir -e ".[embeddings]" && \
+# Runtime needs embeddings (KB), postgres (plan store + pgvector retrieval), and
+# crawl (admin crawl endpoint) so the DB-backed product path works in the container.
+RUN pip install --no-cache-dir -e ".[embeddings,postgres,crawl]" && \
     chown -R copilot:copilot /app /opt/hf-cache
 
 USER copilot
@@ -47,7 +50,8 @@ EXPOSE 8095
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
     CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:8095/healthz')"
 
-# --workers 1: InMemoryPlanStore is single-process only. Multiple workers would
-# each hold an independent in-memory store, breaking the single-use plan guarantee.
-# Replace InMemoryPlanStore with a DB-backed implementation before adding workers.
+# --workers 1: safe default because InMemoryPlanStore (DATABASE_URL unset) is
+# single-process — multiple workers would each hold an independent store, breaking
+# the single-use plan guarantee. With DATABASE_URL set the atomic SQL claim in
+# PgPlanStore holds across workers, so this can be raised in Postgres deployments.
 CMD ["uvicorn", "copilot.app:app", "--host", "0.0.0.0", "--port", "8095", "--workers", "1"]

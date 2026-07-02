@@ -1,0 +1,112 @@
+"""Shared Postgres/pgvector plumbing: lazy driver import, DSN, schema, connections.
+
+`psycopg` is an optional extra (`pip install 'copilot[postgres]'`) imported lazily
+here so the base package (and the 150 in-memory tests) never require it. Every Pg
+code path — plan store, knowledge index, crawler sink — funnels its connections
+through this module so the driver import and DSN handling live in one place.
+
+Schema is applied two ways (see docs / plan): `db/schema.sql` is mounted into the
+pgvector container's docker-entrypoint-initdb.d/ for `docker compose up`, and
+`ensure_schema()` (CREATE ... IF NOT EXISTS) self-initializes non-compose deploys
+and integration tests. Both are idempotent.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+# Embedding dimension is pinned to the default EMBED_MODEL (BAAI/bge-small-en-v1.5).
+# Changing EMBED_MODEL to a different dimension requires migrating this + schema.sql.
+EMBED_DIM = 384
+
+SCHEMA_SQL = f"""
+CREATE EXTENSION IF NOT EXISTS vector;
+
+CREATE TABLE IF NOT EXISTS site (
+    id          UUID PRIMARY KEY,
+    domain      TEXT UNIQUE NOT NULL,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS document (
+    id            UUID PRIMARY KEY,
+    site_id       UUID NOT NULL REFERENCES site(id) ON DELETE CASCADE,
+    url           TEXT NOT NULL,
+    title         TEXT NOT NULL DEFAULT '',
+    content_hash  TEXT NOT NULL,
+    fetched_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+    UNIQUE (site_id, url)
+);
+
+CREATE TABLE IF NOT EXISTS chunk (
+    id           UUID PRIMARY KEY,
+    document_id  UUID NOT NULL REFERENCES document(id) ON DELETE CASCADE,
+    ord          INT NOT NULL,
+    text         TEXT NOT NULL,
+    source       TEXT NOT NULL,
+    title        TEXT NOT NULL DEFAULT '',
+    embedding    vector({EMBED_DIM}) NOT NULL
+);
+
+-- HNSW (not ivfflat): no training set required and good recall regardless of row
+-- count, so a freshly-crawled small corpus retrieves correctly. Cosine ops.
+CREATE INDEX IF NOT EXISTS chunk_embedding_cos_idx
+    ON chunk USING hnsw (embedding vector_cosine_ops);
+
+CREATE TABLE IF NOT EXISTS plan (
+    id              UUID PRIMARY KEY,
+    action_name     TEXT NOT NULL,
+    action_args     JSONB NOT NULL DEFAULT '{{}}'::jsonb,
+    sensitivity     INT NOT NULL,
+    session_ref     TEXT NOT NULL DEFAULT '',
+    correlation_id  TEXT NOT NULL DEFAULT '',
+    expires_at      TIMESTAMPTZ NOT NULL,
+    claimed         BOOLEAN NOT NULL DEFAULT false,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+"""
+
+
+class PostgresNotInstalled(RuntimeError):
+    """Raised when a Pg code path is reached but the `postgres` extra is missing."""
+
+
+def _psycopg() -> Any:
+    """Import psycopg lazily, translating ImportError into a friendly message."""
+    try:
+        import psycopg  # noqa: PLC0415
+    except ImportError as exc:  # pragma: no cover - exercised only without the extra
+        raise PostgresNotInstalled(
+            "psycopg is not installed. Install the optional 'postgres' extra to use "
+            "the Postgres plan store / knowledge index / crawler: "
+            "pip install 'copilot[postgres]'"
+        ) from exc
+    return psycopg
+
+
+def format_vector(values: list[float]) -> str:
+    """Render an embedding as a pgvector text literal, e.g. '[0.1,0.2,...]'.
+
+    Bound as a plain string and cast `::vector` in SQL, so no pgvector-python
+    adapter dependency is needed. `repr(float)` may emit scientific notation for
+    very small magnitudes (e.g. '1e-05') — pgvector's literal parser accepts it.
+    """
+    return "[" + ",".join(repr(float(v)) for v in values) + "]"
+
+
+def connect(dsn: str) -> Any:
+    """Open a sync psycopg connection (caller manages the `with` lifetime)."""
+    return _psycopg().connect(dsn)
+
+
+async def connect_async(dsn: str) -> Any:
+    """Open an async psycopg connection (caller manages the `async with` lifetime)."""
+    return await _psycopg().AsyncConnection.connect(dsn)
+
+
+def ensure_schema(dsn: str) -> None:
+    """Idempotently create the extension, tables, and index. Safe to call repeatedly."""
+    with connect(dsn) as conn:
+        with conn.cursor() as cur:
+            cur.execute(SCHEMA_SQL)
+        conn.commit()

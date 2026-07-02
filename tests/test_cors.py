@@ -23,7 +23,7 @@ def make_app(monkeypatch):
         else:
             monkeypatch.setenv("COPILOT_CORS_ORIGINS", origins)
         # Keep startup inert regardless of the ambient env.
-        monkeypatch.setattr("copilot.knowledge.init_knowledge_index", lambda cfg: None)
+        monkeypatch.setattr("copilot.knowledge.init_knowledge_index", lambda cfg, embedder=None: None)
         importlib.reload(copilot.app)
         return copilot.app.app
 

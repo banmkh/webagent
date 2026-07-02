@@ -128,7 +128,7 @@ def test_question_returns_answered_with_citations(kb_index, monkeypatch):
     # and clobbers the deterministic FakeEmbedder index kb_index set up. No-op it so
     # the fixture's fake index survives — the test then passes identically whether or
     # not fastembed is present in the environment.
-    monkeypatch.setattr("copilot.app.init_knowledge_index", lambda cfg: None)
+    monkeypatch.setattr("copilot.app.init_knowledge_index", lambda cfg, embedder=None: None)
 
     classify_resp = json.dumps({
         "category": "question",

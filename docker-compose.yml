@@ -9,6 +9,14 @@ services:
       HOST_API_BASE_URL: "${HOST_API_BASE_URL:-http://host.docker.internal:8000}"
       DEV_VERIFY_CODE: "${DEV_VERIFY_CODE:-000000}"
       PLAN_TTL_SECONDS: "${PLAN_TTL_SECONDS:-900}"
+      # Admin crawl endpoint requires a token even in dev; set one to use /v1/admin/crawl.
+      COPILOT_SERVICE_TOKEN: "${COPILOT_SERVICE_TOKEN:-}"
+      # Set → Postgres plan store + pgvector retrieval; unset → in-memory (dev).
+      DATABASE_URL: "postgresql://copilot:copilot@db:5432/copilot"
+      CRAWL_MAX_PAGES: "${CRAWL_MAX_PAGES:-50}"
+    depends_on:
+      db:
+        condition: service_healthy
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8095/healthz')"]
@@ -16,3 +24,23 @@ services:
       timeout: 5s
       retries: 3
       start_period: 10s
+
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: copilot
+      POSTGRES_PASSWORD: copilot
+      POSTGRES_DB: copilot
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      # Auto-applied once on a fresh volume. ensure_schema() covers existing volumes.
+      - ./db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U copilot -d copilot"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+
+volumes:
+  pgdata:

@@ -25,6 +25,12 @@ dev = [
 embeddings = [
     "fastembed==0.7.3",
 ]
+postgres = [
+    "psycopg[binary]==3.2.3",
+]
+crawl = [
+    "html2text==2024.2.26",
+]
 
 [tool.setuptools.packages.find]
 where = ["src"]

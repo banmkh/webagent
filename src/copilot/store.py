@@ -1,8 +1,10 @@
-"""PlanStore Protocol + InMemoryPlanStore with atomic single-use claim.
+"""PlanStore Protocol + InMemoryPlanStore + PgPlanStore, both atomic single-use.
 
-Deferred seam: replace InMemoryPlanStore with an asyncpg-backed implementation
-(asyncpg.Pool, atomic UPDATE … SET status='executed' WHERE … AND status='pending')
-without changing call sites — the Protocol is the contract.
+The Protocol is the contract: `app.lifespan` picks InMemoryPlanStore (dev/tests,
+`DATABASE_URL` unset) or PgPlanStore (Postgres) without any change to call sites in
+`graph.run_confirm`. PgPlanStore makes the single-use claim atomic in SQL via a
+conditional `UPDATE ... WHERE claimed=false AND expires_at>now() RETURNING`, so it
+holds across workers/replicas — unlike the single-process InMemoryPlanStore.
 """
 
 import asyncio
@@ -10,6 +12,8 @@ import datetime
 import logging
 import uuid
 from typing import Any, Protocol
+
+from copilot import db
 
 logger = logging.getLogger(__name__)
 
@@ -111,3 +115,116 @@ class InMemoryPlanStore:
                 raise PlanConflict(plan_id)
             plan["status"] = "executed"
             return dict(plan)
+
+
+def _row_to_plan(row: dict[str, Any]) -> dict[str, Any]:
+    """Map a DB `plan` row to the dict shape callers expect from InMemoryPlanStore.
+
+    `claimed` (bool) is projected to the `status` string ("executed"/"pending") so
+    the returned shape is identical across both stores.
+    """
+    return {
+        "id": str(row["id"]),
+        "action_name": row["action_name"],
+        "action_args": row["action_args"] or {},
+        "sensitivity_level": row["sensitivity"],
+        "session_ref": row["session_ref"],
+        "correlation_id": row["correlation_id"],
+        "expires_at": row["expires_at"],
+        "status": "executed" if row["claimed"] else "pending",
+    }
+
+
+class PgPlanStore:
+    """Postgres-backed PlanStore. Survives restarts; claim is atomic across workers.
+
+    Uses short-lived async psycopg connections (no pool) — adequate for the
+    single-worker dev deployment and keeps lifespan free of pool management.
+    """
+
+    def __init__(self, dsn: str) -> None:
+        self._dsn = dsn
+
+    async def create_plan(
+        self,
+        action_name: str,
+        action_args: dict[str, Any],
+        sensitivity_level: int,
+        session_ref: str,
+        correlation_id: str,
+        ttl_seconds: int,
+    ) -> str:
+        from psycopg.types.json import Json  # lazy: only when Pg store is used
+
+        plan_id = str(uuid.uuid4())
+        expires_at = datetime.datetime.now(tz=datetime.timezone.utc) + datetime.timedelta(
+            seconds=ttl_seconds
+        )
+        conn = await db.connect_async(self._dsn)
+        async with conn:
+            await conn.execute(
+                "INSERT INTO plan (id, action_name, action_args, sensitivity, "
+                "session_ref, correlation_id, expires_at, claimed) "
+                "VALUES (%s, %s, %s, %s, %s, %s, %s, false)",
+                (
+                    plan_id,
+                    action_name,
+                    Json(dict(action_args)),
+                    sensitivity_level,
+                    session_ref,
+                    correlation_id,
+                    expires_at,
+                ),
+            )
+        return plan_id
+
+    async def get_plan(self, plan_id: str, session_ref: str) -> dict[str, Any]:
+        row = await self._fetch(plan_id, session_ref)
+        if row is None:
+            raise PlanNotFound(plan_id)
+        return _row_to_plan(row)
+
+    async def claim_plan(self, plan_id: str, session_ref: str) -> dict[str, Any]:
+        # Atomic single-use claim: the conditional UPDATE either flips claimed on a
+        # still-pending, unexpired, owned row (RETURNING it) or affects nothing.
+        # Two concurrent claims serialize on the row lock — exactly one wins.
+        conn = await db.connect_async(self._dsn)
+        async with conn:
+            async with conn.cursor() as cur:
+                await cur.execute(
+                    "UPDATE plan SET claimed=true "
+                    "WHERE id=%s AND session_ref=%s AND claimed=false AND expires_at>now() "
+                    "RETURNING id, action_name, action_args, sensitivity, session_ref, "
+                    "correlation_id, expires_at, claimed",
+                    (plan_id, session_ref),
+                )
+                row = await cur.fetchone()
+                if row is not None:
+                    return _row_to_plan(dict(zip([c.name for c in cur.description], row)))
+            # UPDATE claimed nothing: distinguish not-found from conflict.
+            not_found = await self._fetch(plan_id, session_ref, conn=conn) is None
+        if not_found:
+            raise PlanNotFound(plan_id)
+        raise PlanConflict(plan_id)
+
+    async def _fetch(
+        self, plan_id: str, session_ref: str, conn: Any = None
+    ) -> dict[str, Any] | None:
+        own_conn = conn is None
+        if own_conn:
+            conn = await db.connect_async(self._dsn)
+        try:
+            async with conn.cursor() as cur:
+                await cur.execute(
+                    "SELECT id, action_name, action_args, sensitivity, session_ref, "
+                    "correlation_id, expires_at, claimed FROM plan "
+                    "WHERE id=%s AND session_ref=%s",
+                    (plan_id, session_ref),
+                )
+                row = await cur.fetchone()
+                if row is None:
+                    return None
+                return dict(zip([c.name for c in cur.description], row))
+        finally:
+            if own_conn:
+                await conn.close()

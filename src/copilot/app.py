@@ -8,12 +8,14 @@ Auth gate: when COPILOT_SERVICE_TOKEN is set both action endpoints require
   loud startup WARNING is logged and requests are allowed through (dev mode).
 """
 
+import hmac
 import logging
 import uuid
 from contextlib import asynccontextmanager
 from typing import Any
 
 from fastapi import Depends, FastAPI, Header, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -23,6 +25,7 @@ from copilot.actions import close_shared_adapter, init_shared_adapter
 from copilot.config import load_config, validate_config
 from copilot.graph import run_chat, run_confirm
 from copilot.knowledge import init_knowledge_index
+from copilot.knowledge.embedder import FastEmbedEmbedder
 from copilot.result import STATUS_NEEDS_CONFIRMATION, STATUS_NEEDS_VERIFICATION
 from copilot.store import InMemoryPlanStore
 
@@ -54,6 +57,24 @@ async def verify_service_token(
         raise _AuthError("invalid_token")
 
 
+async def verify_admin_token(
+    authorization: str = Header("", alias="Authorization"),
+) -> None:
+    """Admin auth: a valid Bearer token is REQUIRED even in dev (unlike /v1/chat).
+
+    No header → 401; no service token configured → 401 (admin cannot be
+    authenticated on an unconfigured instance); token mismatch → 401.
+    """
+    cfg = load_config()
+    prefix = "Bearer "
+    if not authorization.startswith(prefix):
+        raise _AuthError("missing_token")
+    token = authorization[len(prefix):]
+    # Constant-time compare; empty configured token can never match (fail closed).
+    if not cfg.service_token or not hmac.compare_digest(token, cfg.service_token):
+        raise _AuthError("invalid_token")
+
+
 # ── Lifespan ──────────────────────────────────────────────────────────────────
 
 
@@ -67,15 +88,32 @@ async def lifespan(app: FastAPI):
             "Set a strong token before deploying to production."
         )
     init_shared_adapter(cfg.host_api_base_url)
+    # Build one embedder and reuse it for both retrieval and (Pg mode) the crawler.
+    app.state.embedder = None
     try:
-        init_knowledge_index(cfg)
+        embedder = FastEmbedEmbedder(cfg.embed_model)
+        init_knowledge_index(cfg, embedder=embedder)
+        app.state.embedder = embedder
     except Exception:
         logger.warning(
             "Knowledge index initialization failed (e.g. fastembed not installed); "
             "questions will abstain until it is available.",
             exc_info=True,
         )
-    app.state.store = InMemoryPlanStore()
+    # Plan store: Postgres when DATABASE_URL is set (survives restarts, atomic claim
+    # across workers), else the single-process in-memory store for dev/tests.
+    if cfg.database_url:
+        from copilot.db import ensure_schema
+        from copilot.store import PgPlanStore
+
+        try:
+            ensure_schema(cfg.database_url)
+        except Exception as exc:
+            # Log only the exception type — a psycopg error can embed the DSN (creds).
+            logger.warning("Schema ensure failed (%s); DB may be unreachable.", type(exc).__name__)
+        app.state.store = PgPlanStore(cfg.database_url)
+    else:
+        app.state.store = InMemoryPlanStore()
     yield
     await close_shared_adapter()
 
@@ -141,6 +179,10 @@ class ChatRequest(BaseModel):
 class ConfirmRequest(BaseModel):
     host_context: HostContextModel = HostContextModel()
     code: str = ""
+
+
+class CrawlRequest(BaseModel):
+    base_url: str
 
 
 # ── Endpoints ─────────────────────────────────────────────────────────────────
@@ -212,3 +254,43 @@ async def confirm(
         return _error("internal_error", "An internal error occurred", cid, 500)
 
     return JSONResponse(content=result.to_dict())
+
+
+@app.post("/v1/admin/crawl")
+async def admin_crawl(
+    req: CrawlRequest,
+    request: Request,
+    x_correlation_id: str = Header("", alias="X-Correlation-ID"),
+    _auth: None = Depends(verify_admin_token),
+) -> JSONResponse:
+    cid = x_correlation_id or str(uuid.uuid4())
+    cfg = load_config()
+    if not cfg.database_url:
+        return _error("db_unavailable", "Crawler requires DATABASE_URL", cid, 503)
+    embedder = getattr(request.app.state, "embedder", None)
+    if embedder is None:
+        return _error("embedder_unavailable", "Embedder is not available", cid, 503)
+
+    from copilot.crawl.crawler import PgCrawlSink, crawl_site
+    from copilot.crawl.fetcher import HttpFetcher
+    from copilot.crawl.ssrf import SsrfError
+
+    fetcher = HttpFetcher(cfg.crawl_timeout, cfg.crawl_user_agent)
+    try:
+        result = await run_in_threadpool(
+            crawl_site,
+            req.base_url,
+            fetch=fetcher,
+            sink=PgCrawlSink(cfg.database_url),
+            embedder=embedder,
+            max_pages=cfg.crawl_max_pages,
+            user_agent=cfg.crawl_user_agent,
+        )
+    except SsrfError as exc:
+        return _error("ssrf_rejected", str(exc), cid, 400)
+    except Exception:
+        return _error("crawl_failed", "Crawl failed", cid, 500)
+    finally:
+        await run_in_threadpool(fetcher.close)
+
+    return JSONResponse(content={"result": result.as_dict(), "correlation_id": cid})
