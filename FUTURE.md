@@ -15,17 +15,18 @@ merged to `main`. Worktree model: A = `widget/**`, B = backend, manager = glue/m
   (CLASSIFY_MODEL / COPILOT_MODEL / EVAL_MODEL); CORS allowlist; SSE contract
   pinned (`docs/contracts/streaming-v1.md`).
 
-## Round 3 — in flight (assigned via worktree TASK.md)
+## Round 3 — SHIPPED 2026-07-02 (merges `7a0bd0f` + `3617bd3`)
 
-- [ ] **B3 · crawler + per-site pgvector persistence** — docker-compose with
-  `pgvector/pg16`; `site/document/chunk/plan` schema; admin-triggered crawler
-  (robots.txt + sitemap, SSRF guard, `CRAWL_MAX_PAGES` cap, upsert by content
-  hash); `PgKnowledgeIndex` + `PgPlanStore` (single-use claim enforced in SQL);
-  in-memory fallback when `DATABASE_URL` unset. *The strategic slice: the copilot
-  crawls host content into its OWN independent database.*
-- [ ] **A3 · SSE streaming client + theming** — implement
-  `docs/contracts/streaming-v1.md` client-side with 404/405 → plain-POST fallback;
-  `data-accent` / `data-position` / `data-title` (injection-safe, Shadow-DOM only).
+- [x] **B3 · crawler + per-site pgvector persistence** — docker-compose with
+  `pgvector/pg16`; schema via initdb mount + idempotent `ensure_schema()`;
+  admin-triggered crawler (robots.txt → sitemap → BFS, SSRF fail-closed with
+  per-fetch re-resolve, redirects disabled, size caps, upsert by content hash);
+  `PgKnowledgeIndex` (HNSW) + `PgPlanStore` (single-use claim atomic in SQL);
+  in-memory fallback when `DATABASE_URL` unset. 188 tests vs live pgvector.
+- [x] **A3 · SSE streaming client + theming** — `docs/contracts/streaming-v1.md`
+  client with session-scoped 404/405 → plain-POST fallback; `data-accent` /
+  `data-position` / `data-title` via `safeColor` allowlist + CSS custom
+  properties. 112 widget tests; iife 74.3 kB raw / 25.1 kB gzip.
 
 ## Round 4 — next up
 
