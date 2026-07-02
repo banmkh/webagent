@@ -1,17 +1,7 @@
 import type { JSX } from 'react'
 import type { AgentResult, Citation } from './types'
-
-export function safeHref(url: string): string | null {
-  try {
-    const parsed = new URL(url)
-    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
-      return parsed.toString()
-    }
-    return null
-  } catch {
-    return null
-  }
-}
+import { safeHref } from './url'
+import { Markdown } from './markdown'
 
 function CitationLink({ citation }: { citation: Citation }): JSX.Element {
   const href = citation.url ? safeHref(citation.url) : null
@@ -26,13 +16,32 @@ function CitationLink({ citation }: { citation: Citation }): JSX.Element {
   )
 }
 
+// First-occurrence-wins de-dupe by `source`; citations without a `source` have no dedup key
+// and are always kept.
+function dedupeCitations(citations: Citation[]): Citation[] {
+  const seen = new Map<string, Citation>()
+  const deduped: Citation[] = []
+  for (const citation of citations) {
+    if (citation.source === undefined) {
+      deduped.push(citation)
+      continue
+    }
+    if (!seen.has(citation.source)) {
+      seen.set(citation.source, citation)
+      deduped.push(citation)
+    }
+  }
+  return deduped
+}
+
 function Answered({ result }: { result: Extract<AgentResult, { status: 'answered' }> }): JSX.Element {
+  const citations = result.citations ? dedupeCitations(result.citations) : []
   return (
     <div>
-      <p style={{ whiteSpace: 'pre-wrap' }}>{result.answer}</p>
-      {result.citations && result.citations.length > 0 && (
+      <Markdown text={result.answer} />
+      {citations.length > 0 && (
         <ul>
-          {result.citations.map((citation, i) => (
+          {citations.map((citation, i) => (
             <li key={i}>
               <CitationLink citation={citation} />
             </li>
