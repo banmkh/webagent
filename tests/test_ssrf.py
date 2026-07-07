@@ -53,3 +53,17 @@ def test_assert_url_rejects_if_any_resolved_ip_is_private(monkeypatch):
 def test_assert_url_allows_public_host(monkeypatch):
     monkeypatch.setattr(ssrf, "resolve_host", lambda host: ["93.184.216.34"])
     ssrf.assert_url_allowed("https://example.com/page")  # no raise
+
+
+def test_allow_private_opt_in_permits_loopback(monkeypatch):
+    # DEV opt-in: a loopback host is allowed only when allow_private=True.
+    monkeypatch.setattr(ssrf, "resolve_host", lambda host: ["127.0.0.1"])
+    with pytest.raises(ssrf.SsrfError):
+        ssrf.assert_url_allowed("http://localhost:8080/")  # default still fails closed
+    ssrf.assert_url_allowed("http://localhost:8080/", allow_private=True)  # no raise
+
+
+def test_allow_private_still_requires_http_scheme():
+    # Even with the dev opt-in, non-http/https schemes are rejected.
+    with pytest.raises(ssrf.SsrfError):
+        ssrf.assert_url_allowed("file:///etc/passwd", allow_private=True)

@@ -307,7 +307,12 @@ async def admin_crawl(
         if run_id:
             observability.update_run(dsn, run_id, **counters)
 
-    fetcher = HttpFetcher(cfg.crawl_timeout, cfg.crawl_user_agent)
+    if cfg.crawl_allow_private:
+        logger.warning(
+            "CRAWL_ALLOW_PRIVATE is on: SSRF guard relaxed for %s — private/loopback "
+            "hosts are reachable. Development only.", domain,
+        )
+    fetcher = HttpFetcher(cfg.crawl_timeout, cfg.crawl_user_agent, allow_private=cfg.crawl_allow_private)
     try:
         result = await run_in_threadpool(
             crawl_site,
@@ -318,6 +323,7 @@ async def admin_crawl(
             max_pages=cfg.crawl_max_pages,
             user_agent=cfg.crawl_user_agent,
             progress=on_progress,
+            allow_private=cfg.crawl_allow_private,
         )
     except SsrfError as exc:
         if run_id:

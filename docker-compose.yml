@@ -18,9 +18,16 @@ services:
       # Set → Postgres plan store + pgvector retrieval; unset → in-memory (dev).
       DATABASE_URL: "postgresql://copilot:copilot@db:5432/copilot"
       CRAWL_MAX_PAGES: "${CRAWL_MAX_PAGES:-50}"
+      # DEV ONLY: let the crawler reach private/localhost hosts (SSRF guard relaxed).
+      # Blocked in production (COPILOT_DEV_MODE=false) by validate_config.
+      CRAWL_ALLOW_PRIVATE: "${CRAWL_ALLOW_PRIVATE:-}"
     depends_on:
       db:
         condition: service_healthy
+    # Resolve host.docker.internal to the host on Linux so the container can reach
+    # host-served dev sites / APIs (crawl + host actions). No-op on Docker Desktop.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8095/healthz')"]

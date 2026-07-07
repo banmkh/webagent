@@ -74,6 +74,7 @@ def crawl_site(
     max_pages: int,
     user_agent: str,
     progress: Callable[..., None] | None = None,
+    allow_private: bool = False,
 ) -> CrawlResult:
     """Crawl public content from base_url and upsert it into `sink`.
 
@@ -93,7 +94,7 @@ def crawl_site(
             pass
 
     result = CrawlResult()
-    assert_url_allowed(base_url)  # fail closed before any discovery/fetch
+    assert_url_allowed(base_url, allow_private=allow_private)  # fail closed before any discovery/fetch
 
     domain = urlsplit(base_url).netloc.lower()
     site_id = sink.ensure_site(domain)

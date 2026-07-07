@@ -48,14 +48,24 @@ def resolve_host(host: str) -> list[str]:
     return [info[4][0] for info in infos]
 
 
-def assert_url_allowed(url: str) -> None:
-    """Raise SsrfError unless `url` is http/https and resolves only to public IPs."""
+def assert_url_allowed(url: str, allow_private: bool = False) -> None:
+    """Raise SsrfError unless `url` is http/https and resolves only to public IPs.
+
+    `allow_private=True` is a LOCAL-DEVELOPMENT opt-in (CRAWL_ALLOW_PRIVATE) that
+    permits private/loopback hosts so a dev site on localhost can be crawled. It
+    still requires an http/https scheme and a resolvable host, but skips the
+    non-public-IP rejection — DO NOT enable it in production (validate_config blocks
+    it there); it re-opens the SSRF surface (cloud metadata, internal services).
+    """
     parts = urlsplit(url)
     if parts.scheme not in ALLOWED_SCHEMES:
         raise SsrfError(f"scheme not allowed: {parts.scheme!r}")
     host = parts.hostname
     if not host:
         raise SsrfError("url has no host")
-    for ip in resolve_host(host):
+    ips = resolve_host(host)  # still require the host to resolve, even in dev
+    if allow_private:
+        return
+    for ip in ips:
         if is_blocked_ip(ip):
             raise SsrfError(f"host {host!r} resolves to non-public address {ip}")

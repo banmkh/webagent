@@ -39,6 +39,7 @@ class Config:
     crawl_max_pages: int = 50                     # Hard cap on pages fetched per crawl
     crawl_timeout: float = 10.0                   # Per-fetch timeout (seconds) for the crawler
     crawl_user_agent: str = "copilot-crawler/0.1" # User-Agent sent by the crawler + used for robots.txt rules
+    crawl_allow_private: bool = False             # DEV ONLY: allow crawling private/loopback hosts (SSRF guard off)
 
 
 def load_config() -> Config:
@@ -74,6 +75,7 @@ def load_config() -> Config:
         crawl_max_pages=max(1, int(os.environ.get("CRAWL_MAX_PAGES", "50"))),
         crawl_timeout=float(os.environ.get("CRAWL_TIMEOUT", "10.0")),
         crawl_user_agent=os.environ.get("CRAWL_USER_AGENT", "copilot-crawler/0.1"),
+        crawl_allow_private=os.environ.get("CRAWL_ALLOW_PRIVATE", "").strip().lower() in ("true", "1", "yes"),
     )
 
 
@@ -89,4 +91,10 @@ def validate_config(cfg: Config) -> None:
                 "COPILOT_DEV_MODE=false requires a strong DEV_VERIFY_CODE "
                 "(at least 6 characters, not the default '000000'). "
                 "Set a strong code or wire a real 2FA verifier before deploying."
+            )
+        if cfg.crawl_allow_private:
+            raise RuntimeError(
+                "CRAWL_ALLOW_PRIVATE cannot be enabled in production (COPILOT_DEV_MODE=false): "
+                "it disables the crawler's SSRF guard and would allow fetching internal/cloud-"
+                "metadata addresses. It is a local-development convenience only."
             )

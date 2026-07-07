@@ -33,9 +33,10 @@ Fetcher = Callable[[str], "Fetched"]
 class HttpFetcher:
     """Real network fetcher over httpx. SSRF-guarded, redirects disabled, timeout-capped."""
 
-    def __init__(self, timeout: float, user_agent: str) -> None:
+    def __init__(self, timeout: float, user_agent: str, allow_private: bool = False) -> None:
         import httpx  # module-level dep, imported here to keep this file cheap to import
 
+        self._allow_private = allow_private
         self._client: Any = httpx.Client(
             timeout=timeout,
             follow_redirects=False,
@@ -43,7 +44,8 @@ class HttpFetcher:
         )
 
     def __call__(self, url: str) -> Fetched:
-        assert_url_allowed(url)  # re-resolve + reject non-public on EVERY fetch
+        # re-resolve + reject non-public on EVERY fetch (unless dev allow_private)
+        assert_url_allowed(url, allow_private=self._allow_private)
         # Stream so we can stop reading once the byte cap is hit.
         with self._client.stream("GET", url) as resp:
             ctype = resp.headers.get("content-type", "")
