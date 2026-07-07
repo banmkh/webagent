@@ -28,19 +28,37 @@ merged to `main`. Worktree model: A = `widget/**`, B = backend, manager = glue/m
   `data-position` / `data-title` via `safeColor` allowlist + CSS custom
   properties. 112 widget tests; iife 74.3 kB raw / 25.1 kB gzip.
 
-## Round 4 — next up
+## Round 4 — in flight (B4 spec issued 2026-07-07)
 
-- [ ] **SSE backend endpoint** — `POST /v1/chat/stream` per the pinned contract
+Manager-shipped mid-round: `/dashboard` monitor + `crawl_run` tracking (`c9c190f`),
+direct-ingest API (`ede4e45`), `CRAWL_ALLOW_PRIVATE` (`b9f0d3f`), crawl-scope
+globs + {id}-template collapse (`0cb921a`), `COPILOT_MAX_TOKENS` (`615ee74`).
+
+- [ ] **B4 · SSE backend endpoint** — `POST /v1/chat/stream` per the pinned contract
   (stream generate tokens; critic runs on full text; `result` event authoritative).
-- [ ] **Signed host identity → RBAC** — per-site signing secret (registered in the
-  B3 site table); host sends JWT-style `{user_ref, roles}`; backend verifies
-  signature; add static `allowed_roles: frozenset` to `Action`, checked in
-  `plan_node` + `run_confirm` next to the sensitivity read. LLM never touches roles.
-- [ ] **Golden-set eval harness** — ~20 fixed cases (grounded / out-of-corpus /
+- [ ] **B4 · crawl intelligence** — 3-agent design-review consensus: default URL
+  lexicon (pre-fetch), main-content + text-density quality gate (post-fetch),
+  embedding-centroid knowledge gate (fastembed, zero API cost). All drop-only,
+  fail-neutral to Layer-1, reasons logged. LLM URL-triage deliberately deferred;
+  llms.txt / schema.org / sitemap priority rejected (low adoption / spoofable / dead).
+- [ ] **B4 · fixes** — classify-node silent-exception logging (hid a live 402);
+  chunker max-size split (7.5 KB FAQ chunk); crawled-corpus citation URLs
+  (`url: None` → `document.url`); `force` re-index flag.
+- [ ] **A4 · golden-set eval harness** — ~20 fixed cases (grounded / out-of-corpus /
   L2 / L3) run against the live graph; asserts status + citations; catches
-  regressions when swapping models.
+  regressions when swapping models. (Spec not yet issued.)
 - [ ] **GitHub Actions CI** — Docker build (pytest in builder) + widget vitest+build
   on PR; mirrors the local docker-first gate.
+
+## Round 5 — queued
+
+- [ ] **Signed host identity → RBAC** (moved from round 4 to keep B4 shippable) —
+  per-site signing secret (site table exists since B3); host sends JWT-style
+  `{user_ref, roles}`; backend verifies signature; static
+  `allowed_roles: frozenset` on `Action`, checked in `plan_node` + `run_confirm`
+  next to the sensitivity read. LLM never touches roles.
+- [ ] **LLM batched URL triage** — one batched call over borderline URLs/titles,
+  narrowing-only, fail-neutral; needs a funded key.
 
 ## Round 5+ — backlog (rough priority order)
 
