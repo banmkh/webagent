@@ -168,7 +168,7 @@ function renderRuns(runs){
     const pct = disc? Math.min(100,Math.round(done/disc*100)) : (r.status==='done'?100:0);
     return `<tr>
       <td><span class="pill ${r.status}">${r.status}</span></td>
-      <td class="mono">${esc(r.domain||r.base_url)}</td>
+      <td class="mono">${esc(r.domain||r.base_url)}${r.kind==='ingest'?' <span class="pill" style="background:rgba(137,87,229,.18);color:#b083f0;font-size:9px">ingest</span>':''}</td>
       <td><div class="bar"><i style="width:${pct}%"></i></div><span class="muted" style="font-size:11px">${done}/${disc||'?'} pages</span></td>
       <td>${r.pages_fetched||0} fetched · ${r.pages_skipped||0} skipped</td>
       <td>${r.chunks_indexed||0} chunks</td>

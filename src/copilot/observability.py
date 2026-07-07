@@ -35,15 +35,15 @@ def _rows(cur: Any) -> list[dict[str, Any]]:
 # ── Crawl-run tracking (writes) ────────────────────────────────────────────────
 
 
-def create_run(dsn: str, base_url: str, domain: str) -> str:
-    """Insert a `running` crawl_run row and return its id."""
+def create_run(dsn: str, base_url: str, domain: str, kind: str = "crawl") -> str:
+    """Insert a `running` crawl_run row and return its id. `kind` is crawl | ingest."""
     run_id = str(uuid.uuid4())
     with db.connect(dsn) as conn:
         with conn.cursor() as cur:
             cur.execute(
-                "INSERT INTO crawl_run (id, base_url, domain, status) "
-                "VALUES (%s, %s, %s, 'running')",
-                (run_id, base_url, domain),
+                "INSERT INTO crawl_run (id, base_url, domain, kind, status) "
+                "VALUES (%s, %s, %s, %s, 'running')",
+                (run_id, base_url, domain, kind),
             )
         conn.commit()
     return run_id
@@ -173,7 +173,7 @@ def list_runs(dsn: str, limit: int = 50) -> list[dict[str, Any]]:
     with db.connect(dsn) as conn:
         with conn.cursor() as cur:
             cur.execute(
-                "SELECT id, base_url, domain, status, urls_discovered, pages_fetched, "
+                "SELECT id, base_url, domain, kind, status, urls_discovered, pages_fetched, "
                 "  pages_skipped, chunks_indexed, error, started_at, finished_at "
                 "FROM crawl_run ORDER BY started_at DESC LIMIT %s",
                 (limit,),

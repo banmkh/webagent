@@ -187,6 +187,20 @@ class CrawlRequest(BaseModel):
     base_url: str
 
 
+class IngestDocument(BaseModel):
+    url: str
+    title: str = ""
+    content: str
+    content_format: str = "text"  # "text" / "markdown" (as-is) or "html" (converted)
+
+
+class IngestRequest(BaseModel):
+    # Logical site/domain for this batch; when empty it is derived from the first
+    # document's URL host. Ingest never fetches, so a private/localhost host is fine.
+    site: str = ""
+    documents: list[IngestDocument]
+
+
 # ── Endpoints ─────────────────────────────────────────────────────────────────
 
 
@@ -324,6 +338,80 @@ async def admin_crawl(
             run_id,
             # discovered = fetched + errored (skipped is a subset of fetched, not separate)
             urls_discovered=result.pages_fetched + len(result.errors),
+            pages_fetched=result.pages_fetched,
+            pages_skipped=result.pages_skipped,
+            chunks_indexed=result.chunks_indexed,
+            errors=list(d["errors"]),
+        )
+
+    return JSONResponse(content={"result": result.as_dict(), "correlation_id": cid})
+
+
+@app.post("/v1/admin/ingest")
+async def admin_ingest(
+    req: IngestRequest,
+    request: Request,
+    x_correlation_id: str = Header("", alias="X-Correlation-ID"),
+    _auth: None = Depends(verify_admin_token),
+) -> JSONResponse:
+    """Push host-provided documents directly into the corpus (no crawl, no fetch).
+
+    The right path for SPA / private / localhost sites the crawler can't reach.
+    Stored through the same sink/hash/chunk pipeline as crawled content.
+    """
+    cid = x_correlation_id or str(uuid.uuid4())
+    cfg = load_config()
+    if not cfg.database_url:
+        return _error("db_unavailable", "Ingest requires DATABASE_URL", cid, 503)
+    embedder = getattr(request.app.state, "embedder", None)
+    if embedder is None:
+        return _error("embedder_unavailable", "Embedder is not available", cid, 503)
+    if not req.documents:
+        return _error("empty_ingest", "No documents provided", cid, 400)
+
+    from urllib.parse import urlsplit
+
+    domain = req.site.strip().lower() or urlsplit(req.documents[0].url).netloc.lower()
+    if not domain:
+        return _error("invalid_site", "Could not determine a site (pass `site` or absolute URLs)", cid, 400)
+
+    from copilot.crawl.crawler import PgCrawlSink
+    from copilot.ingest import ingest_documents
+
+    dsn = cfg.database_url
+    docs = [d.model_dump() for d in req.documents]
+
+    run_id = ""
+    try:
+        run_id = await run_in_threadpool(observability.create_run, dsn, domain, domain, "ingest")
+    except Exception:
+        logger.warning("ingest run bookkeeping unavailable; ingest proceeds untracked.")
+
+    def on_progress(**counters: int) -> None:
+        if run_id:
+            observability.update_run(dsn, run_id, **counters)
+
+    try:
+        result = await run_in_threadpool(
+            ingest_documents,
+            domain,
+            docs,
+            sink=PgCrawlSink(dsn),
+            embedder=embedder,
+            progress=on_progress,
+        )
+    except Exception:
+        if run_id:
+            await run_in_threadpool(observability.fail_run, dsn, run_id, "ingest_failed")
+        return _error("ingest_failed", "Ingest failed", cid, 500)
+
+    if run_id:
+        d = result.as_dict()
+        await run_in_threadpool(
+            observability.finish_run,
+            dsn,
+            run_id,
+            urls_discovered=len(docs),
             pages_fetched=result.pages_fetched,
             pages_skipped=result.pages_skipped,
             chunks_indexed=result.chunks_indexed,

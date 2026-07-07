@@ -60,6 +60,7 @@ CREATE TABLE IF NOT EXISTS crawl_run (
     id              UUID PRIMARY KEY,
     base_url        TEXT NOT NULL,
     domain          TEXT NOT NULL DEFAULT '',
+    kind            TEXT NOT NULL DEFAULT 'crawl',    -- crawl | ingest
     status          TEXT NOT NULL DEFAULT 'running',  -- running | done | failed
     urls_discovered INT NOT NULL DEFAULT 0,
     pages_fetched   INT NOT NULL DEFAULT 0,
@@ -69,5 +70,7 @@ CREATE TABLE IF NOT EXISTS crawl_run (
     started_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
     finished_at     TIMESTAMPTZ
 );
+
+ALTER TABLE crawl_run ADD COLUMN IF NOT EXISTS kind TEXT NOT NULL DEFAULT 'crawl';
 
 CREATE INDEX IF NOT EXISTS crawl_run_started_idx ON crawl_run (started_at DESC);
