@@ -6,6 +6,8 @@ services:
     environment:
       OPENROUTER_API_KEY: "${OPENROUTER_API_KEY:-}"
       COPILOT_MODEL: "${COPILOT_MODEL:-openai/gpt-4o-mini}"
+      # Per-request output cap — keep under the free-tier OpenRouter per-request ceiling.
+      COPILOT_MAX_TOKENS: "${COPILOT_MAX_TOKENS:-768}"
       HOST_API_BASE_URL: "${HOST_API_BASE_URL:-http://host.docker.internal:8000}"
       DEV_VERIFY_CODE: "${DEV_VERIFY_CODE:-000000}"
       PLAN_TTL_SECONDS: "${PLAN_TTL_SECONDS:-900}"
