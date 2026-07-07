@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass, field
-from typing import Protocol
+from typing import Callable, Protocol
 from urllib.parse import urlsplit
 
 from copilot.crawl.discovery import discover_urls
@@ -73,8 +73,25 @@ def crawl_site(
     embedder: Embedder,
     max_pages: int,
     user_agent: str,
+    progress: Callable[..., None] | None = None,
 ) -> CrawlResult:
-    """Crawl public content from base_url and upsert it into `sink`."""
+    """Crawl public content from base_url and upsert it into `sink`.
+
+    `progress`, when given, is called with keyword counters as the crawl advances
+    (`urls_discovered=` once after discovery, then the running `pages_fetched=` /
+    `pages_skipped=` / `chunks_indexed=` totals as each page is processed). It lets
+    a monitoring layer observe the run live; it never affects crawl behavior, and
+    any exception it raises is swallowed so tracking can't break a crawl.
+    """
+
+    def report(**counters: int) -> None:
+        if progress is None:
+            return
+        try:
+            progress(**counters)
+        except Exception:  # observability must never break the crawl
+            pass
+
     result = CrawlResult()
     assert_url_allowed(base_url)  # fail closed before any discovery/fetch
 
@@ -82,6 +99,7 @@ def crawl_site(
     site_id = sink.ensure_site(domain)
 
     urls = discover_urls(base_url, fetch, max_pages, user_agent)
+    report(urls_discovered=len(urls))
 
     for url in urls:
         try:
@@ -98,6 +116,11 @@ def crawl_site(
         chash = content_hash(text)
         if not should_reindex(sink.get_document_hash(site_id, url), chash):
             result.pages_skipped += 1
+            report(
+                pages_fetched=result.pages_fetched,
+                pages_skipped=result.pages_skipped,
+                chunks_indexed=result.chunks_indexed,
+            )
             continue
 
         source = urlsplit(url).path or "/"
@@ -105,11 +128,21 @@ def crawl_site(
         chunks = chunk_markdown(text, source)
         if not chunks:
             sink.replace_document(site_id, url, title, chash, [])
+            report(
+                pages_fetched=result.pages_fetched,
+                pages_skipped=result.pages_skipped,
+                chunks_indexed=result.chunks_indexed,
+            )
             continue
         vectors = embedder.embed([c.text for c in chunks])
         paired = list(zip(chunks, vectors))
         sink.replace_document(site_id, url, title, chash, paired)
         result.chunks_indexed += len(paired)
+        report(
+            pages_fetched=result.pages_fetched,
+            pages_skipped=result.pages_skipped,
+            chunks_indexed=result.chunks_indexed,
+        )
 
     return result
 

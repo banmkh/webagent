@@ -53,3 +53,21 @@ CREATE TABLE IF NOT EXISTS plan (
     claimed         BOOLEAN NOT NULL DEFAULT false,
     created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- Observability: one row per crawl invocation, updated live during the crawl so a
+-- monitoring dashboard can watch discovery/fetch/embed counts climb in real time.
+CREATE TABLE IF NOT EXISTS crawl_run (
+    id              UUID PRIMARY KEY,
+    base_url        TEXT NOT NULL,
+    domain          TEXT NOT NULL DEFAULT '',
+    status          TEXT NOT NULL DEFAULT 'running',  -- running | done | failed
+    urls_discovered INT NOT NULL DEFAULT 0,
+    pages_fetched   INT NOT NULL DEFAULT 0,
+    pages_skipped   INT NOT NULL DEFAULT 0,
+    chunks_indexed  INT NOT NULL DEFAULT 0,
+    error           TEXT NOT NULL DEFAULT '',
+    started_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+    finished_at     TIMESTAMPTZ
+);
+
+CREATE INDEX IF NOT EXISTS crawl_run_started_idx ON crawl_run (started_at DESC);

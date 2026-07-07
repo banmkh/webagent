@@ -18,11 +18,13 @@ from fastapi import Depends, FastAPI, Header, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel
 
+from copilot import observability
 from copilot.actions import close_shared_adapter, init_shared_adapter
 from copilot.config import load_config, validate_config
+from copilot.dashboard import DASHBOARD_HTML
 from copilot.graph import run_chat, run_confirm
 from copilot.knowledge import init_knowledge_index
 from copilot.knowledge.embedder import FastEmbedEmbedder
@@ -271,9 +273,25 @@ async def admin_crawl(
     if embedder is None:
         return _error("embedder_unavailable", "Embedder is not available", cid, 503)
 
+    from urllib.parse import urlsplit
+
     from copilot.crawl.crawler import PgCrawlSink, crawl_site
     from copilot.crawl.fetcher import HttpFetcher
     from copilot.crawl.ssrf import SsrfError
+
+    dsn = cfg.database_url
+    domain = urlsplit(req.base_url).netloc.lower()
+    # Record a live run row so the monitoring dashboard can watch this crawl progress
+    # (the crawl runs in a threadpool, so concurrent GET /v1/admin/runs polls see it).
+    run_id = ""
+    try:
+        run_id = await run_in_threadpool(observability.create_run, dsn, req.base_url, domain)
+    except Exception:
+        logger.warning("crawl_run bookkeeping unavailable; crawl proceeds untracked.")
+
+    def on_progress(**counters: int) -> None:
+        if run_id:
+            observability.update_run(dsn, run_id, **counters)
 
     fetcher = HttpFetcher(cfg.crawl_timeout, cfg.crawl_user_agent)
     try:
@@ -281,16 +299,101 @@ async def admin_crawl(
             crawl_site,
             req.base_url,
             fetch=fetcher,
-            sink=PgCrawlSink(cfg.database_url),
+            sink=PgCrawlSink(dsn),
             embedder=embedder,
             max_pages=cfg.crawl_max_pages,
             user_agent=cfg.crawl_user_agent,
+            progress=on_progress,
         )
     except SsrfError as exc:
+        if run_id:
+            await run_in_threadpool(observability.fail_run, dsn, run_id, f"ssrf_rejected: {exc}")
         return _error("ssrf_rejected", str(exc), cid, 400)
     except Exception:
+        if run_id:
+            await run_in_threadpool(observability.fail_run, dsn, run_id, "crawl_failed")
         return _error("crawl_failed", "Crawl failed", cid, 500)
     finally:
         await run_in_threadpool(fetcher.close)
 
+    if run_id:
+        d = result.as_dict()
+        await run_in_threadpool(
+            observability.finish_run,
+            dsn,
+            run_id,
+            # discovered = fetched + errored (skipped is a subset of fetched, not separate)
+            urls_discovered=result.pages_fetched + len(result.errors),
+            pages_fetched=result.pages_fetched,
+            pages_skipped=result.pages_skipped,
+            chunks_indexed=result.chunks_indexed,
+            errors=list(d["errors"]),
+        )
+
     return JSONResponse(content={"result": result.as_dict(), "correlation_id": cid})
+
+
+# ── Observability (read-only, admin-token) + dashboard ─────────────────────────
+
+
+def _require_db(cid: str) -> JSONResponse | None:
+    if not load_config().database_url:
+        return _error("db_unavailable", "Observability requires DATABASE_URL", cid, 503)
+    return None
+
+
+@app.get("/dashboard", response_class=HTMLResponse)
+async def dashboard() -> HTMLResponse:
+    """The monitoring web app. Public HTML; its data calls carry the admin token."""
+    return HTMLResponse(content=DASHBOARD_HTML)
+
+
+@app.get("/v1/admin/overview")
+async def admin_overview(
+    request: Request, _auth: None = Depends(verify_admin_token)
+) -> JSONResponse:
+    cid = str(uuid.uuid4())
+    if (err := _require_db(cid)) is not None:
+        return err
+    data = await run_in_threadpool(observability.overview, load_config().database_url)
+    return JSONResponse(content=data)
+
+
+@app.get("/v1/admin/runs")
+async def admin_runs(_auth: None = Depends(verify_admin_token)) -> JSONResponse:
+    cid = str(uuid.uuid4())
+    if (err := _require_db(cid)) is not None:
+        return err
+    data = await run_in_threadpool(observability.list_runs, load_config().database_url)
+    return JSONResponse(content=data)
+
+
+@app.get("/v1/admin/plans")
+async def admin_plans(_auth: None = Depends(verify_admin_token)) -> JSONResponse:
+    cid = str(uuid.uuid4())
+    if (err := _require_db(cid)) is not None:
+        return err
+    data = await run_in_threadpool(observability.list_plans, load_config().database_url)
+    return JSONResponse(content=data)
+
+
+@app.get("/v1/admin/sites/{site_id}/documents")
+async def admin_site_documents(
+    site_id: str, _auth: None = Depends(verify_admin_token)
+) -> JSONResponse:
+    cid = str(uuid.uuid4())
+    if (err := _require_db(cid)) is not None:
+        return err
+    data = await run_in_threadpool(observability.list_documents, load_config().database_url, site_id)
+    return JSONResponse(content=data)
+
+
+@app.get("/v1/admin/documents/{document_id}")
+async def admin_document(
+    document_id: str, _auth: None = Depends(verify_admin_token)
+) -> JSONResponse:
+    cid = str(uuid.uuid4())
+    if (err := _require_db(cid)) is not None:
+        return err
+    data = await run_in_threadpool(observability.get_document, load_config().database_url, document_id)
+    return JSONResponse(content=data)
