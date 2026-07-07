@@ -170,7 +170,7 @@ function renderRuns(runs){
       <td><span class="pill ${r.status}">${r.status}</span></td>
       <td class="mono">${esc(r.domain||r.base_url)}${r.kind==='ingest'?' <span class="pill" style="background:rgba(137,87,229,.18);color:#b083f0;font-size:9px">ingest</span>':''}</td>
       <td><div class="bar"><i style="width:${pct}%"></i></div><span class="muted" style="font-size:11px">${done}/${disc||'?'} pages</span></td>
-      <td>${r.pages_fetched||0} fetched · ${r.pages_skipped||0} skipped</td>
+      <td>${r.pages_fetched||0} fetched · ${r.pages_skipped||0} skipped${r.urls_filtered?` · <span class="muted">${r.urls_filtered} filtered</span>`:''}</td>
       <td>${r.chunks_indexed||0} chunks</td>
       <td class="muted mono">${fmtTime(r.started_at)} · ${dur(r.started_at,r.finished_at)}</td>
     </tr>${r.error?`<tr><td></td><td colspan="5" class="muted" style="font-size:11px">⚠ ${esc(r.error)}</td></tr>`:''}`;

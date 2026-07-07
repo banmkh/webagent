@@ -72,6 +72,7 @@ def finish_run(
     pages_skipped: int,
     chunks_indexed: int,
     errors: list[str],
+    urls_filtered: int = 0,
 ) -> None:
     """Mark a crawl_run done with final counts; per-URL errors joined into `error`."""
     err = "; ".join(errors[:10])
@@ -81,8 +82,10 @@ def finish_run(
         with conn.cursor() as cur:
             cur.execute(
                 "UPDATE crawl_run SET status='done', urls_discovered=%s, pages_fetched=%s, "
-                "pages_skipped=%s, chunks_indexed=%s, error=%s, finished_at=now() WHERE id=%s",
-                (urls_discovered, pages_fetched, pages_skipped, chunks_indexed, err, run_id),
+                "pages_skipped=%s, chunks_indexed=%s, urls_filtered=%s, error=%s, "
+                "finished_at=now() WHERE id=%s",
+                (urls_discovered, pages_fetched, pages_skipped, chunks_indexed,
+                 urls_filtered, err, run_id),
             )
         conn.commit()
 
@@ -174,7 +177,7 @@ def list_runs(dsn: str, limit: int = 50) -> list[dict[str, Any]]:
         with conn.cursor() as cur:
             cur.execute(
                 "SELECT id, base_url, domain, kind, status, urls_discovered, pages_fetched, "
-                "  pages_skipped, chunks_indexed, error, started_at, finished_at "
+                "  pages_skipped, chunks_indexed, urls_filtered, error, started_at, finished_at "
                 "FROM crawl_run ORDER BY started_at DESC LIMIT %s",
                 (limit,),
             )

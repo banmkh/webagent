@@ -66,11 +66,13 @@ CREATE TABLE IF NOT EXISTS crawl_run (
     pages_fetched   INT NOT NULL DEFAULT 0,
     pages_skipped   INT NOT NULL DEFAULT 0,
     chunks_indexed  INT NOT NULL DEFAULT 0,
+    urls_filtered   INT NOT NULL DEFAULT 0,
     error           TEXT NOT NULL DEFAULT '',
     started_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
     finished_at     TIMESTAMPTZ
 );
 
 ALTER TABLE crawl_run ADD COLUMN IF NOT EXISTS kind TEXT NOT NULL DEFAULT 'crawl';
+ALTER TABLE crawl_run ADD COLUMN IF NOT EXISTS urls_filtered INT NOT NULL DEFAULT 0;
 
 CREATE INDEX IF NOT EXISTS crawl_run_started_idx ON crawl_run (started_at DESC);

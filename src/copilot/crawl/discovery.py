@@ -82,11 +82,21 @@ def _sitemaps_from_robots(text: str) -> list[str]:
     ]
 
 
-def discover_urls(base_url: str, fetch: Fetcher, max_pages: int, user_agent: str) -> list[str]:
+def discover_urls(
+    base_url: str,
+    fetch: Fetcher,
+    max_pages: int,
+    user_agent: str,
+    url_filter=None,
+) -> list[str]:
     """Return an ordered, deduped, robots-allowed, same-domain URL list (≤ max_pages).
 
     robots.txt Disallow is respected; sitemap.xml URLs (from robots or /sitemap.xml)
     seed the list; a same-domain BFS from base_url fills any remainder.
+
+    `url_filter` (a `UrlFilter`-shaped object with .allow(url) -> bool) is applied
+    HERE, during discovery, so filtered-out urls never consume the max_pages budget.
+    It can only narrow the same-domain candidate set, never widen it.
     """
     base_url = _normalize(base_url)
     parts = urlsplit(base_url)
@@ -106,7 +116,11 @@ def discover_urls(base_url: str, fetch: Fetcher, max_pages: int, user_agent: str
         url = _normalize(url)
         if url in seen or not same_domain(base_url, url) or not allowed(url):
             return
-        seen.add(url)
+        seen.add(url)  # mark first so a filtered url is not re-judged on every re-link
+        # The base url is never filtered: with a narrow include scope ("/docs/*")
+        # the landing page must still be crawled or BFS has no link source at all.
+        if url_filter is not None and url != base_url and not url_filter.allow(url):
+            return
         ordered.append(url)
 
     add(base_url)

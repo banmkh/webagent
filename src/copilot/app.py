@@ -185,6 +185,10 @@ class ConfirmRequest(BaseModel):
 
 class CrawlRequest(BaseModel):
     base_url: str
+    # Optional crawl scopes (path globs). Exclude wins over include; empty include
+    # means "everywhere". Example: include ["/docs/*", "/faq*"], exclude ["/cart*"].
+    include_paths: list[str] = []
+    exclude_paths: list[str] = []
 
 
 class IngestDocument(BaseModel):
@@ -324,6 +328,8 @@ async def admin_crawl(
             user_agent=cfg.crawl_user_agent,
             progress=on_progress,
             allow_private=cfg.crawl_allow_private,
+            include_paths=tuple(req.include_paths),
+            exclude_paths=tuple(req.exclude_paths),
         )
     except SsrfError as exc:
         if run_id:
@@ -348,6 +354,7 @@ async def admin_crawl(
             pages_skipped=result.pages_skipped,
             chunks_indexed=result.chunks_indexed,
             errors=list(d["errors"]),
+            urls_filtered=result.urls_filtered,
         )
 
     return JSONResponse(content={"result": result.as_dict(), "correlation_id": cid})

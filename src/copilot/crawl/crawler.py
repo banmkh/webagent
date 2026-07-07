@@ -26,14 +26,18 @@ class CrawlResult:
     pages_fetched: int = 0
     pages_skipped: int = 0
     chunks_indexed: int = 0
+    urls_filtered: int = 0                            # dropped by scope/template filter
     errors: list[str] = field(default_factory=list)
+    filtered: list[str] = field(default_factory=list)  # "url: reason" samples
 
     def as_dict(self) -> dict[str, object]:
         return {
             "pages_fetched": self.pages_fetched,
             "pages_skipped": self.pages_skipped,
             "chunks_indexed": self.chunks_indexed,
+            "urls_filtered": self.urls_filtered,
             "errors": list(self.errors),
+            "filtered": list(self.filtered),
         }
 
 
@@ -75,6 +79,9 @@ def crawl_site(
     user_agent: str,
     progress: Callable[..., None] | None = None,
     allow_private: bool = False,
+    include_paths: tuple[str, ...] = (),
+    exclude_paths: tuple[str, ...] = (),
+    max_per_template: int = 3,
 ) -> CrawlResult:
     """Crawl public content from base_url and upsert it into `sink`.
 
@@ -99,7 +106,18 @@ def crawl_site(
     domain = urlsplit(base_url).netloc.lower()
     site_id = sink.ensure_site(domain)
 
-    urls = discover_urls(base_url, fetch, max_pages, user_agent)
+    # Scope/template filtering happens inside discovery so junk urls (catalog
+    # pages, excluded areas) never consume the max_pages budget.
+    from copilot.crawl.urlfilter import UrlFilter
+
+    flt = UrlFilter(
+        include_paths=tuple(include_paths),
+        exclude_paths=tuple(exclude_paths),
+        max_per_template=max_per_template,
+    )
+    urls = discover_urls(base_url, fetch, max_pages, user_agent, url_filter=flt)
+    result.urls_filtered = len(flt.skipped)
+    result.filtered = flt.skip_summary()
     report(urls_discovered=len(urls))
 
     for url in urls:
