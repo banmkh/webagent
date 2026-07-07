@@ -4,12 +4,16 @@ Temperature 0. Parse failure / low-confidence / unknown → outlier.
 The classify prompt NEVER asks the LLM for a sensitivity level or any *_id field.
 """
 
+import logging
+
 from copilot import llm
 from copilot.actions import catalog
 from copilot.config import load_config
 from copilot.jsonutil import extract_json
 from copilot.result import STATUS_NEEDS_CLARIFICATION
 from copilot.state import CopilotState
+
+logger = logging.getLogger(__name__)
 
 
 def _build_system_prompt() -> str:
@@ -69,7 +73,12 @@ async def classify_node(state: CopilotState) -> CopilotState:
         category = parsed.get("category", "outlier")
         if category not in ("action", "question", "outlier"):
             category = "outlier"
-    except Exception:
+    except Exception as exc:
+        # Log the exception TYPE only (never the message: it may embed prompt
+        # content or key fragments). A silent swallow here once hid a hard 402.
+        logger.warning(
+            "classify LLM call failed (%s); falling back to outlier", type(exc).__name__
+        )
         category = "outlier"
         parsed = {}
 

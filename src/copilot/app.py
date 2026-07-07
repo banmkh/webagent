@@ -9,7 +9,9 @@ Auth gate: when COPILOT_SERVICE_TOKEN is set both action endpoints require
 """
 
 import hmac
+import json
 import logging
+import re
 import uuid
 from contextlib import asynccontextmanager
 from typing import Any
@@ -18,7 +20,7 @@ from fastapi import Depends, FastAPI, Header, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel
 
 from copilot import observability
@@ -28,7 +30,12 @@ from copilot.dashboard import DASHBOARD_HTML
 from copilot.graph import run_chat, run_confirm
 from copilot.knowledge import init_knowledge_index
 from copilot.knowledge.embedder import FastEmbedEmbedder
-from copilot.result import STATUS_NEEDS_CONFIRMATION, STATUS_NEEDS_VERIFICATION
+from copilot.result import (
+    STATUS_ANSWERED,
+    STATUS_NEEDS_CONFIRMATION,
+    STATUS_NEEDS_VERIFICATION,
+    AgentResult,
+)
 from copilot.store import InMemoryPlanStore
 
 logger = logging.getLogger(__name__)
@@ -189,6 +196,12 @@ class CrawlRequest(BaseModel):
     # means "everywhere". Example: include ["/docs/*", "/faq*"], exclude ["/cart*"].
     include_paths: list[str] = []
     exclude_paths: list[str] = []
+    # Merge the built-in DEFAULT_EXCLUDE_PATHS lexicon (cart/login/search/…) into
+    # the excludes. Opt out for a site whose real docs live under those paths.
+    use_default_scopes: bool = True
+    # Bypass the content-hash short-circuit and re-chunk/re-embed every fetched page.
+    # Needed to re-apply gate/chunker changes to an already-crawled corpus.
+    force: bool = False
 
 
 class IngestDocument(BaseModel):
@@ -205,28 +218,36 @@ class IngestRequest(BaseModel):
     documents: list[IngestDocument]
 
 
-# ── Endpoints ─────────────────────────────────────────────────────────────────
+# ── Chat core (shared by /v1/chat and /v1/chat/stream) ─────────────────────────
 
 
-@app.post("/v1/chat")
-async def chat(
-    req: ChatRequest,
-    request: Request,
-    x_correlation_id: str = Header("", alias="X-Correlation-ID"),
-    _auth: None = Depends(verify_service_token),
-) -> JSONResponse:
-    cid = x_correlation_id or str(uuid.uuid4())
+class _ChatError(Exception):
+    """A chat-pipeline failure carrying the client-facing (code, message)."""
 
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(code)
+        self.code = code
+        self.message = message
+
+
+async def _run_chat_and_persist(
+    req: ChatRequest, request: Request, cid: str
+) -> AgentResult:
+    """Run the chat graph and, for L2/L3, persist the plan and stamp its plan_id.
+
+    Identical logic behind the plain and streaming endpoints so the `result`
+    payload is byte-for-byte the same shape (contract streaming-v1). Raises
+    `_ChatError` on failure; the caller maps it to a JSON 500 or an SSE `error`.
+    """
     state: dict[str, Any] = {
         "message": req.message,
         "host_context": req.host_context.model_dump(),
         "correlation_id": cid,
     }
-
     try:
         result, final_state = await run_chat(state)
-    except Exception:
-        return _error("internal_error", "An internal error occurred", cid, 500)
+    except Exception as exc:
+        raise _ChatError("internal_error", "An internal error occurred") from exc
 
     if result.status in (STATUS_NEEDS_CONFIRMATION, STATUS_NEEDS_VERIFICATION):
         store = request.app.state.store
@@ -241,13 +262,92 @@ async def chat(
                 correlation_id=cid,
                 ttl_seconds=cfg.plan_ttl_seconds,
             )
-        except Exception:
-            return _error("internal_error", "Failed to persist plan", cid, 500)
+        except Exception as exc:
+            raise _ChatError("internal_error", "Failed to persist plan") from exc
         if result.plan is None:
             result.plan = {}
         result.plan["plan_id"] = plan_id
 
+    return result
+
+
+def _sse(event: str, data: dict[str, Any]) -> str:
+    """Format one SSE message: an explicit event name + single-line JSON data."""
+    return f"event: {event}\ndata: {json.dumps(data)}\n\n"
+
+
+def _token_pieces(text: str, group: int = 8) -> list[str]:
+    """Split the final answer into a few delta strings that re-concatenate exactly.
+
+    KNOWN v1 DEVIATION from streaming-v1 server rule 1 ("stream tokens from the
+    answerer as they arrive from the LLM"): the LLM client is non-streaming and the
+    critic loop must complete before the answer is authoritative, so the graph runs
+    to completion and its final answer is chunked here instead. Client-observable
+    behavior stays compliant — `token` deltas then an authoritative `result`. A
+    contract amendment describing this v1 chunking is RAISED TO THE MANAGER (the
+    contract is pinned/manager-owned; not edited here). Leading AND trailing
+    whitespace ride with each word so `"".join(pieces)` reproduces `text` verbatim
+    for any input (not only the pre-stripped answers generate_node produces today).
+    """
+    words = re.findall(r"\s*\S+\s*", text)
+    if not words:
+        return [text] if text else []
+    return ["".join(words[i:i + group]) for i in range(0, len(words), group)]
+
+
+# ── Endpoints ─────────────────────────────────────────────────────────────────
+
+
+@app.post("/v1/chat")
+async def chat(
+    req: ChatRequest,
+    request: Request,
+    x_correlation_id: str = Header("", alias="X-Correlation-ID"),
+    _auth: None = Depends(verify_service_token),
+) -> JSONResponse:
+    cid = x_correlation_id or str(uuid.uuid4())
+    try:
+        result = await _run_chat_and_persist(req, request, cid)
+    except _ChatError as exc:
+        return _error(exc.code, exc.message, cid, 500)
     return JSONResponse(content=result.to_dict())
+
+
+@app.post("/v1/chat/stream")
+async def chat_stream(
+    req: ChatRequest,
+    request: Request,
+    x_correlation_id: str = Header("", alias="X-Correlation-ID"),
+    _auth: None = Depends(verify_service_token),
+) -> StreamingResponse:
+    """SSE server side of contract streaming-v1.
+
+    Emits `token` deltas for the L1 question path, then exactly one terminal
+    `result` (the AUTHORITATIVE post-critic AgentResult, same shape as /v1/chat)
+    — or a terminal `error` on failure. Action/other intents emit no tokens
+    (confirm cards are not streamable text). Same auth + request model as /v1/chat.
+    """
+    cid = x_correlation_id or str(uuid.uuid4())
+
+    async def event_stream() -> Any:
+        # The WHOLE body is guarded so server rule 3 (never leave a stream open
+        # without a terminal event) holds structurally — token streaming and
+        # result.to_dict() are deterministic today, but a future change to either
+        # can't silently drop the terminal event.
+        try:
+            result = await _run_chat_and_persist(req, request, cid)
+            # Tokens only for the answered (L1 question) path; the client discards
+            # them once `result` arrives, so an abstain that contradicts them is fine.
+            if result.status == STATUS_ANSWERED and result.answer:
+                for piece in _token_pieces(result.answer):
+                    yield _sse("token", {"text": piece})
+            yield _sse("result", result.to_dict())
+        except _ChatError as exc:
+            yield _sse("error", {"error": {"code": exc.code, "message": exc.message}, "correlation_id": cid})
+        except Exception:
+            yield _sse("error", {"error": {"code": "internal_error", "message": "An internal error occurred"}, "correlation_id": cid})
+
+    return StreamingResponse(event_stream(), media_type="text/event-stream")
 
 
 @app.post("/v1/confirm/{plan_id}")
@@ -330,6 +430,10 @@ async def admin_crawl(
             allow_private=cfg.crawl_allow_private,
             include_paths=tuple(req.include_paths),
             exclude_paths=tuple(req.exclude_paths),
+            use_default_scopes=req.use_default_scopes,
+            knowledge_gate=cfg.crawl_knowledge_gate,
+            knowledge_margin=cfg.crawl_knowledge_margin,
+            force=req.force,
         )
     except SsrfError as exc:
         if run_id:

@@ -60,6 +60,60 @@ def test_chunk_markdown_skips_empty_sections():
     assert chunks[0].title == "Filled"
 
 
+def test_chunk_markdown_splits_oversized_section():
+    from copilot.knowledge.chunker import MAX_CHUNK_CHARS
+
+    long_body = "\n\n".join(f"Paragraph {i}. " + "word " * 60 for i in range(20))
+    text = "## Big\n\n" + long_body + "\n"
+    chunks = chunk_markdown(text, "big.md")
+
+    assert len(chunks) >= 2                                      # oversized section split
+    assert all(len(c.text) <= MAX_CHUNK_CHARS for c in chunks)   # each piece within the cap
+    assert all(c.title == "Big" for c in chunks)                 # title preserved across pieces
+    assert chunks[0].id == "big.md#big"
+    assert chunks[1].id == "big.md#big-2"                        # split pieces disambiguated
+
+
+def test_chunk_markdown_heading_less_long_text_splits():
+    from copilot.knowledge.chunker import MAX_CHUNK_CHARS
+
+    # No `##` headings at all — the whole page is one intro section (the round-3
+    # faq.html case). It must still split rather than become one oversized chunk.
+    body = "\n\n".join(f"Question {i}. " + "answer " * 40 for i in range(15))
+    chunks = chunk_markdown(body, "faq.txt")
+
+    assert len(chunks) >= 2
+    assert all(len(c.text) <= MAX_CHUNK_CHARS for c in chunks)
+    assert all(c.title == "faq.txt" for c in chunks)             # intro title falls back to filename
+
+
+def test_chunk_markdown_splits_single_oversized_paragraph():
+    from copilot.knowledge.chunker import MAX_CHUNK_CHARS
+
+    # One paragraph with NO blank-line break, larger than the cap. It must still be
+    # sub-split (on whitespace) rather than emitted whole.
+    para = "word " * 900  # ~4500 chars, single paragraph
+    text = "## Big\n\n" + para + "\n"
+    chunks = chunk_markdown(text, "big.md")
+
+    assert len(chunks) >= 2
+    assert all(len(c.text) <= MAX_CHUNK_CHARS for c in chunks)
+
+
+def test_chunk_markdown_merges_tiny_tail():
+    from copilot.knowledge.chunker import MIN_TAIL_CHARS
+
+    # Three raw pieces where the last is a tiny dangling paragraph; it is folded
+    # into the previous piece rather than emitted as its own sub-200-char chunk.
+    p1, p2, tail = "a" * 2400, "b" * 2490, "c" * 30
+    text = "## S\n\n" + p1 + "\n\n" + p2 + "\n\n" + tail + "\n"
+    chunks = chunk_markdown(text, "s.md")
+
+    assert len(chunks) == 2
+    assert chunks[-1].text.endswith(tail)                        # tail merged into 2nd piece
+    assert len(chunks[-1].text) > MIN_TAIL_CHARS
+
+
 # ── loader ───────────────────────────────────────────────────────────────────
 
 
@@ -173,6 +227,24 @@ def test_retrieve_node_citation_url_from_base(kb_index, monkeypatch):
     assert result["citations"], "expected at least one citation"
     for c in result["citations"]:
         assert c["url"] == "https://help.example.com/" + c["source"].lstrip("/")
+
+
+def test_retrieve_node_citation_prefers_chunk_url(monkeypatch):
+    # A crawled/ingested chunk carries its own page url (document.url). The citation
+    # builder must prefer it over the KB_SOURCE_BASE_URL + source derivation.
+    class _FakeIndex:
+        def retrieve(self, query):
+            return [(
+                Chunk(id="c1", text="body", source="/faq", title="FAQ",
+                      url="https://host.example/faq"),
+                0.9,
+            )]
+
+    monkeypatch.setattr("copilot.nodes.retrieve.get_knowledge_index", lambda: _FakeIndex())
+    monkeypatch.setenv("KB_SOURCE_BASE_URL", "https://base.example")  # would-be fallback
+    result = retrieve_node({"message": "faq", "host_context": {}})
+
+    assert result["citations"][0]["url"] == "https://host.example/faq"
 
 
 def test_retrieve_node_no_absolute_path_in_citations(kb_index):

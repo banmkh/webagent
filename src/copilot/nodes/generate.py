@@ -10,12 +10,15 @@ so the critic's (untrusted) text can only steer tone, not act as an
 instruction injected as if from the user.
 """
 
+import logging
 import re
 
 from copilot import llm
 from copilot.knowledge import ABSTAIN_ANSWER
 from copilot.result import STATUS_ANSWERED
 from copilot.state import CopilotState
+
+logger = logging.getLogger(__name__)
 
 _ABSTAIN_SENTINEL = "<ABSTAIN>"
 _MAX_REASON_LEN = 300
@@ -68,7 +71,12 @@ async def generate_node(state: CopilotState) -> CopilotState:
     messages = _build_messages(message, rag_results, repair_reason)
     try:
         raw = await llm.chat_completion(messages, temperature=0.0)
-    except Exception:
+    except Exception as exc:
+        # Log the exception TYPE only (never the message: it may embed CONTEXT/
+        # prompt text or key fragments). Abstaining silently once hid a hard 402.
+        logger.warning(
+            "generate LLM call failed (%s); abstaining", type(exc).__name__
+        )
         return {
             **state,
             "status": STATUS_ANSWERED,

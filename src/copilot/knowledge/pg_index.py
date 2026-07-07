@@ -35,16 +35,20 @@ class PgKnowledgeIndex:
             return []
         query_vec = db.format_vector(self._embedder.embed([query])[0])
 
-        where = ""
+        # Always JOIN document so the true page URL travels with each chunk (used by
+        # the citation builder for crawled/ingested corpora, where chunk.source is a
+        # relative path). Optional site scoping adds a WHERE on the same join.
         params: list[object] = [query_vec]
+        where = ""
         if self._site_id is not None:
-            where = "JOIN document d ON d.id = c.document_id WHERE d.site_id = %s"
+            where = "WHERE d.site_id = %s"
             params.append(self._site_id)
         # cosine similarity = 1 - cosine distance (<=>). Order by distance asc = score desc.
         sql = (
-            "SELECT c.id, c.text, c.source, c.title, "
+            "SELECT c.id, c.text, c.source, c.title, d.url, "
             "1 - (c.embedding <=> %s::vector) AS score "
             "FROM chunk c "
+            "JOIN document d ON d.id = c.document_id "
             f"{where} "
             "ORDER BY c.embedding <=> %s::vector "
             "LIMIT %s"
@@ -59,11 +63,11 @@ class PgKnowledgeIndex:
 
         results: list[tuple[Chunk, float]] = []
         for row in rows:
-            chunk_id, text, source, title, score = row
+            chunk_id, text, source, title, url, score = row
             score = float(score)
             if score < self._min_score:
                 continue
             results.append(
-                (Chunk(id=str(chunk_id), text=text, source=source, title=title), score)
+                (Chunk(id=str(chunk_id), text=text, source=source, title=title, url=url or ""), score)
             )
         return results

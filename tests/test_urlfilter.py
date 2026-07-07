@@ -28,10 +28,28 @@ def test_template_of_collapses_ids():
 
 
 def test_exclude_wins_and_records_reason():
-    flt = UrlFilter(exclude_paths=("/cart*",))
+    # A non-default path so this exercises the explicit-exclude branch, not the
+    # built-in lexicon (which owns /cart* — see test_default_scopes_* below).
+    flt = UrlFilter(exclude_paths=("/reports*",))
     assert flt.allow("http://s.test/docs/a") is True
-    assert flt.allow("http://s.test/cart/checkout") is False
-    assert flt.skipped == [("http://s.test/cart/checkout", "excluded by scope")]
+    assert flt.allow("http://s.test/reports/q3") is False
+    assert flt.skipped == [("http://s.test/reports/q3", "excluded by scope")]
+
+
+def test_default_scopes_drop_transactional_paths_with_reason():
+    flt = UrlFilter()  # defaults on
+    assert flt.allow("http://s.test/docs/guide") is True
+    assert flt.allow("http://s.test/cart") is False
+    assert flt.allow("http://s.test/login?next=/x") is False
+    assert flt.allow("http://s.test/account/settings") is False
+    assert [r for _, r in flt.skipped] == ["default scope", "default scope", "default scope"]
+
+
+def test_default_scopes_can_be_disabled():
+    flt = UrlFilter(use_default_scopes=False)
+    assert flt.allow("http://s.test/cart") is True     # no lexicon → crawled
+    assert flt.allow("http://s.test/login") is True
+    assert flt.skipped == []
 
 
 def test_include_scope_restricts():

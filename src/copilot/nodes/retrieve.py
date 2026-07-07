@@ -39,13 +39,18 @@ def retrieve_node(state: CopilotState) -> CopilotState:
         for chunk, score in results
     ]
 
-    # Citations always carry source + title. A resolvable url is added ONLY when
-    # KB_SOURCE_BASE_URL is configured — never fabricate a link for a local corpus.
+    # Citations always carry source + title. The url is resolved by preference:
+    #   1. the chunk's own page url (crawled/ingested corpus — document.url), else
+    #   2. KB_SOURCE_BASE_URL + chunk.source (the local file-corpus convention).
+    # Never fabricate a link when neither is available.
     base = load_config().source_base_url
     citations = []
     for chunk, _ in results:
         citation = {"source": chunk.source, "title": chunk.title}
-        if base:
+        chunk_url = getattr(chunk, "url", "") or ""
+        if chunk_url:
+            citation["url"] = chunk_url
+        elif base:
             citation["url"] = base.rstrip("/") + "/" + chunk.source.lstrip("/")
         citations.append(citation)
 

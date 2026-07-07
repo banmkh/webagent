@@ -27,6 +27,25 @@ _UUID_RE = re.compile(
 )
 _HEX_RE = re.compile(r"^[0-9a-f]{16,}$", re.IGNORECASE)
 
+# Paths that are almost never knowledge content: transactional / auth / per-user /
+# search surfaces. Merged into every crawl's excludes unless a request opts out
+# (use_default_scopes=False). Conservative — when in doubt, a path is left off this
+# list rather than risk dropping real documentation.
+DEFAULT_EXCLUDE_PATHS: tuple[str, ...] = (
+    "/cart*",
+    "/checkout*",
+    "/basket*",
+    "/login*",
+    "/logout*",
+    "/signin*",
+    "/signup*",
+    "/register*",
+    "/account*",
+    "/search*",
+    "/wishlist*",
+    "/session*",
+)
+
 
 def is_id_segment(segment: str) -> bool:
     """True for path segments that look like record identifiers, not content names.
@@ -61,15 +80,22 @@ class UrlFilter:
         include_paths: tuple[str, ...] = (),
         exclude_paths: tuple[str, ...] = (),
         max_per_template: int = 3,
+        use_default_scopes: bool = True,
     ) -> None:
         self._include = tuple(include_paths)
         self._exclude = tuple(exclude_paths)
+        # Default lexicon kept separate from user excludes so its drops get their
+        # own "default scope" reason (distinct from an explicit "excluded by scope").
+        self._default_exclude = DEFAULT_EXCLUDE_PATHS if use_default_scopes else ()
         self._max_per_template = max(1, max_per_template)
         self._template_counts: dict[str, int] = {}
         self.skipped: list[tuple[str, str]] = []  # (url, reason)
 
     def allow(self, url: str) -> bool:
         path = urlsplit(url).path or "/"
+        if any(fnmatchcase(path, pat) for pat in self._default_exclude):
+            self.skipped.append((url, "default scope"))
+            return False
         if any(fnmatchcase(path, pat) for pat in self._exclude):
             self.skipped.append((url, "excluded by scope"))
             return False

@@ -137,6 +137,8 @@ def test_should_reindex():
 
 
 def _site_pages():
+    # Bodies are real prose (>200 chars, few links) so they clear the post-fetch
+    # quality gate; the single nav link keeps the anchor-text ratio low.
     base = "http://site.test/"
     return base, {
         "http://site.test/robots.txt": (404, "text/plain", ""),
@@ -145,14 +147,21 @@ def _site_pages():
             200,
             HTML,
             "<html><head><title>Home</title></head><body>"
-            "<h2>Returns</h2><p>Return within 30 days.</p>"
+            "<h2>Returns</h2><p>You can return most items within 30 days of "
+            "delivery for a full refund to your original payment method. Items "
+            "must be unused and in their original packaging. Start a return from "
+            "your order history and print the prepaid label we email you.</p>"
             '<a href="/faq">faq</a></body></html>',
         ),
         "http://site.test/faq": (
             200,
             HTML,
             "<html><head><title>FAQ</title></head><body>"
-            "<h2>Shipping</h2><p>Ships in 3 to 5 days.</p></body></html>",
+            "<h2>Shipping</h2><p>Standard shipping takes three to five business "
+            "days after your order is processed. Expedited shipping arrives in "
+            "one to two business days. We ship to most countries; delivery times "
+            "and customs fees vary by destination and are shown at checkout.</p>"
+            "</body></html>",
         ),
     }
 

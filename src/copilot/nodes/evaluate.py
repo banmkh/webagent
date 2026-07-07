@@ -69,10 +69,13 @@ async def evaluate_node(state: CopilotState) -> CopilotState:
         # extract_json enforces a JSON object; a non-dict verdict raises here and
         # is caught below → fail-open (a malformed critic must not crash the graph).
         verdict = extract_json(raw)
-    except Exception:
+    except Exception as exc:
+        # Exception TYPE only (never the message: it may embed evidence/prompt
+        # text or key fragments). Distinguishes an infra/parse fail-open from a
+        # genuine critic pass so fail-opens can be alarmed operationally.
         logger.warning(
-            "eval_error reason=critic_parse_or_infra_error correlation_id=%s",
-            correlation_id,
+            "eval_error reason=critic_parse_or_infra_error (%s) correlation_id=%s",
+            type(exc).__name__, correlation_id,
         )
         return {**state, "eval": _FAIL_OPEN_VERDICT}
 

@@ -55,7 +55,10 @@ def ingest_documents(
 
         raw = doc.get("content") or ""
         fmt = (doc.get("content_format") or "text").lower()
-        text = (html_to_text(raw) if fmt == "html" else raw).strip()
+        # Ingest is trusted host-provided content: convert the whole document
+        # (main_only=False) rather than isolating a <main> region, and apply no
+        # crawl quality/knowledge gates — the host chose to send exactly this.
+        text = (html_to_text(raw, main_only=False) if fmt == "html" else raw).strip()
         if not text:
             result.errors.append(f"{url}: empty content")
             continue
