@@ -63,8 +63,12 @@ async def evaluate_node(state: CopilotState) -> CopilotState:
 
     messages = _build_messages(message, rag_results, answer)
     try:
+        # max_tokens deliberately NOT pinned low: the verdict JSON is small, but
+        # verbose critics (long "reason" sentences, reasoning-model routes) blew
+        # through a hardcoded 120 and truncated mid-string → constant fail-open.
+        # The env-tunable default (COPILOT_MAX_TOKENS) gives ample headroom.
         raw = await llm.chat_completion(
-            messages, temperature=0.0, max_tokens=120, model=cfg.eval_model or None
+            messages, temperature=0.0, model=cfg.eval_model or None
         )
         # extract_json enforces a JSON object; a non-dict verdict raises here and
         # is caught below → fail-open (a malformed critic must not crash the graph).
