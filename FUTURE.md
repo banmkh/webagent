@@ -55,6 +55,16 @@ globs + {id}-template collapse (`0cb921a`), `COPILOT_MAX_TOKENS` (`615ee74`).
 
 ## Round 5 — queued
 
+- [ ] **LLM call resilience** (live findings, steam-clone integration test
+  2026-07-08): retry-once with short backoff on 429/5xx and on critic parse
+  failure; OpenRouter `reasoning: exclude` request param (free nemotron routes
+  intermittently return reasoning-wrapped/empty content → eval fail-open);
+  log safe response-shape metadata (len, first-byte) on parse failure.
+- [ ] **Classify prompt: capability questions** — "Can I X?" / "Is it possible
+  to X?" must classify as `question`, not failed-action → outlier (gemini
+  misrouted "Can I sign up as an admin?" live; nemotron got it right).
+  Golden-set case for A4 either way.
+
 - [ ] **Signed host identity → RBAC** (moved from round 4 to keep B4 shippable) —
   per-site signing secret (site table exists since B3); host sends JWT-style
   `{user_ref, roles}`; backend verifies signature; static
