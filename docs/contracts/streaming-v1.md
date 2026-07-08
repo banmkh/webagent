@@ -38,7 +38,14 @@ Each SSE message has an explicit `event:` name and a single-line JSON `data:`.
 
 ## Server rules
 
-1. Stream tokens from the answerer (`generate`) as they arrive from the LLM.
+1. Emit `token` deltas for the answered path, then exactly one authoritative
+   `result`. **v1 note:** the reference backend's LLM client is non-streaming and
+   the critic must complete before the answer is authoritative, so the graph runs
+   to completion and the final answer is chunked into a few `token` events
+   (re-concatenating to the answer verbatim) rather than streamed live from the
+   LLM. This is client-transparent — deltas then an authoritative `result`, per
+   client rules — and a future streaming LLM client may emit true live tokens
+   without any client change. Action/other intents emit no `token` events.
 2. Run the critic loop on the complete text as usual; the `result` event
    carries the post-critic outcome (which may be an abstain that contradicts
    the streamed tokens — that is expected, see client rule 2).
