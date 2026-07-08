@@ -28,22 +28,25 @@ merged to `main`. Worktree model: A = `widget/**`, B = backend, manager = glue/m
   `data-position` / `data-title` via `safeColor` allowlist + CSS custom
   properties. 112 widget tests; iife 74.3 kB raw / 25.1 kB gzip.
 
-## Round 4 — in flight (B4 spec issued 2026-07-07)
+## Round 4 — B4 SHIPPED 2026-07-08 (merge `95791f1`); A4 pending
 
 Manager-shipped mid-round: `/dashboard` monitor + `crawl_run` tracking (`c9c190f`),
 direct-ingest API (`ede4e45`), `CRAWL_ALLOW_PRIVATE` (`b9f0d3f`), crawl-scope
 globs + {id}-template collapse (`0cb921a`), `COPILOT_MAX_TOKENS` (`615ee74`).
 
-- [ ] **B4 · SSE backend endpoint** — `POST /v1/chat/stream` per the pinned contract
-  (stream generate tokens; critic runs on full text; `result` event authoritative).
-- [ ] **B4 · crawl intelligence** — 3-agent design-review consensus: default URL
-  lexicon (pre-fetch), main-content + text-density quality gate (post-fetch),
-  embedding-centroid knowledge gate (fastembed, zero API cost). All drop-only,
-  fail-neutral to Layer-1, reasons logged. LLM URL-triage deliberately deferred;
-  llms.txt / schema.org / sitemap priority rejected (low adoption / spoofable / dead).
-- [ ] **B4 · fixes** — classify-node silent-exception logging (hid a live 402);
-  chunker max-size split (7.5 KB FAQ chunk); crawled-corpus citation URLs
-  (`url: None` → `document.url`); `force` re-index flag.
+- [x] **B4 · SSE backend endpoint** — `POST /v1/chat/stream`; shares
+  `_run_chat_and_persist` with `/v1/chat` so the `result` event is byte-identical.
+  v1 chunks the final (post-critic) answer into `token` events — contract server
+  rule 1 amended to document this (`efaf7a0`); client-transparent.
+- [x] **B4 · crawl intelligence** — default URL lexicon (pre-fetch), main-content +
+  anchor-ratio quality gate (post-fetch), embedding-centroid knowledge gate
+  (`knowledge_score.py`, fastembed, zero API cost). All drop-only, fail-neutral to
+  Layer-1, reasons logged. LLM URL-triage deferred; llms.txt / schema.org / sitemap
+  priority rejected (low adoption / spoofable / dead).
+- [x] **B4 · fixes** — classify/generate/evaluate exception logging (type-only, no
+  message leak; hid a live 402); chunker max-size split; crawled-corpus citation
+  URLs (`url: None` → `document.url` JOIN); `force` re-index flag; nested
+  sitemap-index recursion (capped, same-domain).
 - [ ] **A4 · golden-set eval harness** — ~20 fixed cases (grounded / out-of-corpus /
   L2 / L3) run against the live graph; asserts status + citations; catches
   regressions when swapping models. (Spec not yet issued.)
