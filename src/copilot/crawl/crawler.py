@@ -14,7 +14,13 @@ from typing import Callable, Protocol
 from urllib.parse import urlsplit
 
 from copilot.crawl.discovery import discover_urls
-from copilot.crawl.extract import content_hash, extract_title, html_to_text
+from copilot.crawl.extract import (
+    content_hash,
+    extract_main_html,
+    extract_title,
+    html_to_text,
+    passes_quality_gate,
+)
 from copilot.crawl.fetcher import Fetcher
 from copilot.crawl.ssrf import assert_url_allowed
 from copilot.knowledge.chunker import Chunk, chunk_markdown
@@ -82,6 +88,11 @@ def crawl_site(
     include_paths: tuple[str, ...] = (),
     exclude_paths: tuple[str, ...] = (),
     max_per_template: int = 3,
+    use_default_scopes: bool = True,
+    quality_gate: bool = True,
+    knowledge_gate: bool = False,
+    knowledge_margin: float = 0.05,
+    force: bool = False,
 ) -> CrawlResult:
     """Crawl public content from base_url and upsert it into `sink`.
 
@@ -90,6 +101,15 @@ def crawl_site(
     `pages_skipped=` / `chunks_indexed=` totals as each page is processed). It lets
     a monitoring layer observe the run live; it never affects crawl behavior, and
     any exception it raises is swallowed so tracking can't break a crawl.
+
+    Content gates (each only ever NARROWS the discovered, same-domain, SSRF-checked,
+    urlfilter-passed set; every drop is recorded in `result.filtered`/`urls_filtered`):
+      - `use_default_scopes` merges DEFAULT_EXCLUDE_PATHS into the pre-fetch filter.
+      - `quality_gate` drops post-fetch navigation shells / thin pages.
+      - `knowledge_gate` drops pages a keep/drop embedding centroid scores as clearly
+        catalog-side (needs `embedder`; borderline pages are kept).
+    A gate that raises fails NEUTRAL — the page keeps its Layer-1 verdict and is
+    indexed. `force` bypasses the content-hash short-circuit (re-embed every page).
     """
 
     def report(**counters: int) -> None:
@@ -99,6 +119,12 @@ def crawl_site(
             progress(**counters)
         except Exception:  # observability must never break the crawl
             pass
+
+    def drop(url: str, reason: str) -> None:
+        """Record a post-fetch gate drop through the same plumbing as pre-fetch skips."""
+        result.urls_filtered += 1
+        if len(result.filtered) < 20:
+            result.filtered.append(f"{url}: {reason}")
 
     result = CrawlResult()
     assert_url_allowed(base_url, allow_private=allow_private)  # fail closed before any discovery/fetch
@@ -114,11 +140,23 @@ def crawl_site(
         include_paths=tuple(include_paths),
         exclude_paths=tuple(exclude_paths),
         max_per_template=max_per_template,
+        use_default_scopes=use_default_scopes,
     )
     urls = discover_urls(base_url, fetch, max_pages, user_agent, url_filter=flt)
     result.urls_filtered = len(flt.skipped)
     result.filtered = flt.skip_summary()
     report(urls_discovered=len(urls))
+
+    # The knowledge classifier embeds its prototypes ONCE here; a construction
+    # failure disables the gate (fail neutral) rather than aborting the crawl.
+    classifier = None
+    if knowledge_gate:
+        try:
+            from copilot.crawl.knowledge_score import KnowledgeClassifier
+
+            classifier = KnowledgeClassifier(embedder, margin=knowledge_margin)
+        except Exception:
+            classifier = None
 
     for url in urls:
         try:
@@ -131,9 +169,48 @@ def crawl_site(
             continue
 
         result.pages_fetched += 1
-        text = html_to_text(res.text)
+        # Isolate the main-content region ONCE so both the extracted text and the
+        # quality gate's anchor-ratio measure the SAME fragment. Measuring the ratio
+        # over the whole page would let a heavy sitewide <nav> outside <main> sink a
+        # clean article — the exact layout main-extraction exists to rescue.
+        main_html = extract_main_html(res.text) or res.text
+        text = html_to_text(main_html, main_only=False)
+        source = urlsplit(url).path or "/"
+        title = extract_title(res.text, fallback=source)  # <title> lives in <head>, not <main>
+
+        # Gate 2b: post-fetch quality. A gate exception fails neutral (page kept).
+        if quality_gate:
+            try:
+                keep, reason = passes_quality_gate(main_html, text)
+            except Exception:
+                keep, reason = True, ""
+            if not keep:
+                drop(url, f"quality gate: {reason}")
+                report(
+                    pages_fetched=result.pages_fetched,
+                    pages_skipped=result.pages_skipped,
+                    chunks_indexed=result.chunks_indexed,
+                )
+                continue
+
+        # Gate 2c: knowledge-centroid. Drops only clearly catalog-side pages;
+        # borderline pages are kept, and any scoring error fails neutral.
+        if classifier is not None:
+            try:
+                is_knowledge, score = classifier.is_knowledge(title, text)
+            except Exception:
+                is_knowledge, score = True, 0.0
+            if not is_knowledge:
+                drop(url, f"low knowledge score {score:.2f}")
+                report(
+                    pages_fetched=result.pages_fetched,
+                    pages_skipped=result.pages_skipped,
+                    chunks_indexed=result.chunks_indexed,
+                )
+                continue
+
         chash = content_hash(text)
-        if not should_reindex(sink.get_document_hash(site_id, url), chash):
+        if not force and not should_reindex(sink.get_document_hash(site_id, url), chash):
             result.pages_skipped += 1
             report(
                 pages_fetched=result.pages_fetched,
@@ -142,8 +219,6 @@ def crawl_site(
             )
             continue
 
-        source = urlsplit(url).path or "/"
-        title = extract_title(res.text, fallback=source)
         chunks = chunk_markdown(text, source)
         if not chunks:
             sink.replace_document(site_id, url, title, chash, [])

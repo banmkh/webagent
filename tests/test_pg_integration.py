@@ -86,6 +86,16 @@ def test_vector_search_returns_seeded_chunk():
     assert score > 0.9
 
 
+def test_vector_search_surfaces_document_url():
+    # Citations for crawled content resolve their url from document.url (joined at
+    # query time), not the KB_SOURCE_BASE_URL derivation used for the file corpus.
+    target = [1.0] + [0.0] * (db.EMBED_DIM - 1)
+    _seed_chunk(target, "the answer you want", "match")
+    index = PgKnowledgeIndex(DATABASE_URL, _StubEmbedder(target), top_k=1, min_score=0.5)
+    chunk, _score = index.retrieve("query")[0]
+    assert chunk.url == "/match"      # _seed_chunk stored document.url = "/" + source
+
+
 async def test_plan_claim_single_use():
     store = PgPlanStore(DATABASE_URL)
     plan_id = await store.create_plan("checkout", {"quantity": 1}, 3, "sess-1", "cid-1", 900)

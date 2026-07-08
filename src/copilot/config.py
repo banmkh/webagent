@@ -5,7 +5,8 @@ Keys: OPENROUTER_API_KEY, COPILOT_MODEL, CLASSIFY_MODEL, HOST_API_BASE_URL,
       KNOWLEDGE_DIR, KB_TOP_K, KB_MIN_SCORE, EMBED_MODEL, KB_SOURCE_BASE_URL,
       EVAL_ENABLED, EVAL_MODEL, EVAL_MIN, EVAL_MAX_ATTEMPTS, EVAL_STRONG_SCORE,
       COPILOT_CORS_ORIGINS, DATABASE_URL, CRAWL_MAX_PAGES, CRAWL_TIMEOUT,
-      CRAWL_USER_AGENT.
+      CRAWL_USER_AGENT, CRAWL_ALLOW_PRIVATE, CRAWL_KNOWLEDGE_GATE,
+      CRAWL_KNOWLEDGE_MARGIN.
 Never log the API key or service_token.
 """
 
@@ -40,6 +41,8 @@ class Config:
     crawl_timeout: float = 10.0                   # Per-fetch timeout (seconds) for the crawler
     crawl_user_agent: str = "copilot-crawler/0.1" # User-Agent sent by the crawler + used for robots.txt rules
     crawl_allow_private: bool = False             # DEV ONLY: allow crawling private/loopback hosts (SSRF guard off)
+    crawl_knowledge_gate: bool = True             # Embedding-centroid gate: drop clearly catalog-side pages during crawl
+    crawl_knowledge_margin: float = 0.05          # Drop only when keep-vs-drop score < -margin (borderline pages kept)
 
 
 def load_config() -> Config:
@@ -76,6 +79,8 @@ def load_config() -> Config:
         crawl_timeout=float(os.environ.get("CRAWL_TIMEOUT", "10.0")),
         crawl_user_agent=os.environ.get("CRAWL_USER_AGENT", "copilot-crawler/0.1"),
         crawl_allow_private=os.environ.get("CRAWL_ALLOW_PRIVATE", "").strip().lower() in ("true", "1", "yes"),
+        crawl_knowledge_gate=os.environ.get("CRAWL_KNOWLEDGE_GATE", "true").strip().lower() not in ("false", "0", "no"),
+        crawl_knowledge_margin=float(os.environ.get("CRAWL_KNOWLEDGE_MARGIN", "0.05")),
     )
 
 

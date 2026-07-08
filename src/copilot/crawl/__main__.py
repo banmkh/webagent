@@ -35,6 +35,8 @@ def main(argv: list[str]) -> int:
             embedder=FastEmbedEmbedder(cfg.embed_model),
             max_pages=cfg.crawl_max_pages,
             user_agent=cfg.crawl_user_agent,
+            knowledge_gate=cfg.crawl_knowledge_gate,
+            knowledge_margin=cfg.crawl_knowledge_margin,
         )
     finally:
         fetcher.close()

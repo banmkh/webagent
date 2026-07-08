@@ -16,6 +16,11 @@ from copilot.crawl.fetcher import Fetcher
 
 _HREF_RE = re.compile(r"""<a\b[^>]*\bhref\s*=\s*["']([^"'#]+)["']""", re.IGNORECASE)
 
+# A <sitemapindex> points at child sitemaps rather than pages. We follow it ONE
+# level deep and cap total sitemap fetches so a pathological nest can't blow the
+# fetch budget (each child is still same-domain-gated).
+MAX_SITEMAP_FETCHES = 10
+
 
 def same_domain(base_url: str, url: str) -> bool:
     return urlsplit(base_url).netloc.lower() == urlsplit(url).netloc.lower()
@@ -55,6 +60,15 @@ def parse_sitemap(xml_text: str) -> list[str]:
         if el.tag.rsplit("}", 1)[-1] == "loc" and el.text:
             locs.append(el.text.strip())
     return locs
+
+
+def is_sitemap_index(xml_text: str) -> bool:
+    """True when the document is a <sitemapindex> (its <loc>s are child sitemaps)."""
+    try:
+        root = ElementTree.fromstring(xml_text)
+    except ElementTree.ParseError:
+        return False
+    return root.tag.rsplit("}", 1)[-1].lower() == "sitemapindex"
 
 
 def _load_robots(base_url: str, fetch: Fetcher) -> tuple[robotparser.RobotFileParser, str]:
@@ -128,16 +142,32 @@ def discover_urls(
     # Sitemaps: Sitemap: lines from the (already-fetched) robots text, then the
     # conventional /sitemap.xml. Restricted to same-domain so a hostile robots.txt
     # can't turn the crawler into a confused-deputy fetcher of arbitrary URLs.
-    sitemap_urls = _sitemaps_from_robots(robots_text)
-    sitemap_urls.append(f"{parts.scheme}://{parts.netloc}/sitemap.xml")
-    for sm in sitemap_urls:
-        if not same_domain(base_url, sm):
+    # A <sitemapindex> is followed ONE level deep (its children are fetched and
+    # their <loc>s added as pages); total sitemap fetches are capped.
+    seeds = _sitemaps_from_robots(robots_text)
+    seeds.append(f"{parts.scheme}://{parts.netloc}/sitemap.xml")
+    work: list[tuple[str, int]] = [(sm, 0) for sm in seeds]  # (url, depth)
+    seen_sitemaps: set[str] = set()
+    fetches = 0
+    while work and fetches < MAX_SITEMAP_FETCHES:
+        sm, depth = work.pop(0)
+        if sm in seen_sitemaps or not same_domain(base_url, sm):
             continue
+        seen_sitemaps.add(sm)
         try:
             res = fetch(sm)
         except Exception:
             continue
-        if res.status < 400 and res.text:
+        fetches += 1
+        if res.status >= 400 or not res.text:
+            continue
+        # Only recurse from the top level (depth 0). A child that is itself an index
+        # has its locs added as pages (fetched, then skipped as non-HTML) — the cap.
+        if depth == 0 and is_sitemap_index(res.text):
+            for child in parse_sitemap(res.text):
+                if same_domain(base_url, child):
+                    work.append((child, 1))
+        else:
             for loc in parse_sitemap(res.text):
                 add(loc)
 
