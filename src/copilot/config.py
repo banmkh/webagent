@@ -25,7 +25,7 @@ class Config:
     dev_mode: bool           # True = dev/test; False = production enforcement
     # Defaults preserve existing positional/keyword Config(...) call sites in tests.
     classify_model: str = ""                     # Classify model override; empty → fall back to `model`
-    knowledge_dir: str = "docs/knowledge"        # Directory of markdown/text docs for the RAG corpus
+    knowledge_dir: str = "helpdesk-vault/knowledge"  # Directory of markdown/text docs for the RAG corpus
     kb_top_k: int = 4                            # Retriever top-K
     kb_min_score: float = 0.3                    # Retriever min cosine-score threshold (below → abstain)
     embed_model: str = "BAAI/bge-small-en-v1.5"  # FastEmbedEmbedder model name
@@ -61,7 +61,7 @@ def load_config() -> Config:
         plan_ttl_seconds=int(os.environ.get("PLAN_TTL_SECONDS", "900")),
         service_token=os.environ.get("COPILOT_SERVICE_TOKEN", ""),
         dev_mode=dev_mode,
-        knowledge_dir=os.environ.get("KNOWLEDGE_DIR", "docs/knowledge"),
+        knowledge_dir=os.environ.get("KNOWLEDGE_DIR", "helpdesk-vault/knowledge"),
         kb_top_k=int(os.environ.get("KB_TOP_K", "4")),
         kb_min_score=float(os.environ.get("KB_MIN_SCORE", "0.3")),
         embed_model=os.environ.get("EMBED_MODEL", "BAAI/bge-small-en-v1.5"),

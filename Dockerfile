@@ -28,8 +28,10 @@ WORKDIR /app
 
 COPY pyproject.toml ./
 COPY src/ ./src/
-# KB corpus so the knowledge index is non-empty at runtime.
-COPY docs/knowledge/ ./docs/knowledge/
+# KB corpus so the knowledge index is non-empty at runtime. Lives in the
+# Obsidian vault (helpdesk-vault/) since the 2026-07-09 docs/ → vault move;
+# keep this path in sync with the config.py KNOWLEDGE_DIR default.
+COPY helpdesk-vault/knowledge/ ./helpdesk-vault/knowledge/
 
 # Runtime needs fastembed (the embeddings extra) so the KB actually works in the
 # container — without it, init_knowledge_index fails and every question abstains.

@@ -13,7 +13,7 @@ Turn the approved Task Template + explorer report into a concrete, sequenced pla
 ## Inputs you can rely on
 - The approved Task Template (scope, target files, acceptance criteria) — treat as binding.
 - The explorer's report (pages read, key facts, likely target files, gaps).
-- The wiki (`docs/wiki/`) and code, which you may read freely.
+- The wiki (`helpdesk-vault/wiki/`) and code, which you may read freely.
 
 ## Output format (inline markdown spec, ≤ 600 words)
 

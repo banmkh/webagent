@@ -13,7 +13,7 @@ merged to `main`. Worktree model: A = `widget/**`, B = backend, manager = glue/m
 - **Round 2** — one-line `<script>` drop-in; React→Preact (584 kB → 70 kB); safe
   markdown rendering; groundedness/relevance critic loop; per-role model routing
   (CLASSIFY_MODEL / COPILOT_MODEL / EVAL_MODEL); CORS allowlist; SSE contract
-  pinned (`docs/contracts/streaming-v1.md`).
+  pinned (`helpdesk-vault/contracts/streaming-v1.md`).
 
 ## Round 3 — SHIPPED 2026-07-02 (merges `7a0bd0f` + `3617bd3`)
 
@@ -23,7 +23,7 @@ merged to `main`. Worktree model: A = `widget/**`, B = backend, manager = glue/m
   per-fetch re-resolve, redirects disabled, size caps, upsert by content hash);
   `PgKnowledgeIndex` (HNSW) + `PgPlanStore` (single-use claim atomic in SQL);
   in-memory fallback when `DATABASE_URL` unset. 188 tests vs live pgvector.
-- [x] **A3 · SSE streaming client + theming** — `docs/contracts/streaming-v1.md`
+- [x] **A3 · SSE streaming client + theming** — `helpdesk-vault/contracts/streaming-v1.md`
   client with session-scoped 404/405 → plain-POST fallback; `data-accent` /
   `data-position` / `data-title` via `safeColor` allowlist + CSS custom
   properties. 112 widget tests; iife 74.3 kB raw / 25.1 kB gzip.
@@ -98,7 +98,7 @@ globs + {id}-template collapse (`0cb921a`), `COPILOT_MAX_TOKENS` (`615ee74`).
 - [ ] **Rotate the OpenRouter key** (exposed in chat; free-tier, expires 2026-07-31)
   and fund a real key before any public demo.
 - [ ] `docker-compose.yml` as the single "clone → run" story (lands with B3).
-- [ ] Keep `docs/contracts/` as the source of truth for any A↔B interface; contract
+- [ ] Keep `helpdesk-vault/contracts/` as the source of truth for any A↔B interface; contract
   changes merge to `main` before either side implements.
 
 ## Decision log (why-shaped, newest first)

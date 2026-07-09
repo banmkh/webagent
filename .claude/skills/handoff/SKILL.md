@@ -29,7 +29,7 @@ Before writing, identify what the handoff should **link to, not duplicate**:
 - Approved Task Template (in conversation or pinned).
 - Architect's plan (inline in conversation or persisted by the orchestrator).
 - Reviewer / QA / evaluator reports at `/tmp/design_pattern_review.md`, `/tmp/code_review.md`, `/tmp/security_review.md`, `/tmp/qa_report.md`, `/tmp/evaluation.md`.
-- New / changed wiki pages under `docs/wiki/` and the matching entry in `docs/log.md`.
+- New / changed wiki pages under `helpdesk-vault/wiki/` and the matching entry in `helpdesk-vault/log.md`.
 - Open PR / branch, if any.
 
 ### 3. Write the handoff doc
@@ -55,7 +55,7 @@ One paragraph: where the work is, what's done, what's next.
 - Plan: <path or "inline above">
 - Reviewer reports: <paths>
 - Changed files: <list>
-- Wiki updates: <pages> (logged at `docs/log.md`)
+- Wiki updates: <pages> (logged at `helpdesk-vault/log.md`)
 
 ## Open questions / blockers
 - <bullet> — what's needed to resolve
@@ -79,7 +79,7 @@ After writing, tell the user the path in one line. Don't paste the doc back into
 - **Don't dump the whole transcript.** Summary > transcript.
 - **Don't repeat plan content.** Reference it.
 - **Don't include secrets or tokens.** Sanitise any captured shell output.
-- **Don't write to git-tracked locations** (`docs/`, `.claude/`) unless the user wants the handoff committed. `/tmp/` is the default for ephemeral handoffs.
+- **Don't write to git-tracked locations** (`helpdesk-vault/`, `.claude/`) unless the user wants the handoff committed. `/tmp/` is the default for ephemeral handoffs.
 
 ## Related
 - `.claude/agents/*` — the subagent roster you may recommend in "Recommended next actions".

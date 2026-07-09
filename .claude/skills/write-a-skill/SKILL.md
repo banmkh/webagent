@@ -1,6 +1,6 @@
 ---
 name: write-a-skill
-description: Author a new on-demand skill at `.claude/skills/<name>/SKILL.md`, a feature skill-pack at `docs/wiki/skill-packs/<slug>.md`, or a user-invoked slash command at `.claude/commands/<name>.md`. Walks through requirements gathering, drafting with correct frontmatter (description-as-router, ≤1024 chars), and review. Use when the user asks to "add a skill", "write a skill-pack", "create a slash command", or when a recurring workflow should be promoted from ad-hoc to durable.
+description: Author a new on-demand skill at `.claude/skills/<name>/SKILL.md`, a feature skill-pack at `helpdesk-vault/wiki/skill-packs/<slug>.md`, or a user-invoked slash command at `.claude/commands/<name>.md`. Walks through requirements gathering, drafting with correct frontmatter (description-as-router, ≤1024 chars), and review. Use when the user asks to "add a skill", "write a skill-pack", "create a slash command", or when a recurring workflow should be promoted from ad-hoc to durable.
 ---
 
 # write-a-skill
@@ -12,7 +12,7 @@ Meta-skill. Invoke when adding to the project's skill / skill-pack / slash-comma
 | You're authoring | Home | Activation |
 |---|---|---|
 | **On-demand workflow** (debug method, alignment ritual, output transformer) | `.claude/skills/<name>/SKILL.md` | Claude auto-loads when the `description` matches the task |
-| **Per-feature domain bundle** (frontend conventions, DB migration rules, test framework setup) | `docs/wiki/skill-packs/<slug>.md` — or `<slug>/PACK.md` if >100 lines | Orchestrator injects via `REQUIRED READING` block per [[wiki/rules/feature-skill-packs]] |
+| **Per-feature domain bundle** (frontend conventions, DB migration rules, test framework setup) | `helpdesk-vault/wiki/skill-packs/<slug>.md` — or `<slug>/PACK.md` if >100 lines | Orchestrator injects via `REQUIRED READING` block per [[wiki/rules/feature-skill-packs]] |
 | **User-invoked slash command** with `$ARGUMENTS` (like `/orchestrate`) | `.claude/commands/<name>.md` | Invoked explicitly by `/<name>` |
 
 Rule of thumb: prefer skill > skill-pack > slash command, in order of how often the workflow should apply automatically.
@@ -21,7 +21,7 @@ Rule of thumb: prefer skill > skill-pack > slash command, in order of how often 
 
 ### 1. Gather requirements
 - Ask the user: what task domain? Who's the audience (orchestrator, subagent, user-typed)? Is this a recurring pattern or one-off?
-- Scan the existing library (`.claude/skills/`, `docs/wiki/skill-packs/index.md`, `.claude/commands/`). If something similar exists, extend it — don't create a near-duplicate.
+- Scan the existing library (`.claude/skills/`, `helpdesk-vault/wiki/skill-packs/index.md`, `.claude/commands/`). If something similar exists, extend it — don't create a near-duplicate.
 
 ### 2. Draft
 
@@ -39,9 +39,9 @@ Body: keep it focused, ≤ ~100 lines. Lead with the most important step. For sk
 
 ### 4. Register
 - **Skills**: no manual registration; Claude auto-discovers from `.claude/skills/*/SKILL.md`. Update `CLAUDE.md` §11 if it's a notable addition.
-- **Skill-packs**: add a line to `docs/wiki/skill-packs/index.md` under the appropriate category — copy the `description` field verbatim as the hint.
+- **Skill-packs**: add a line to `helpdesk-vault/wiki/skill-packs/index.md` under the appropriate category — copy the `description` field verbatim as the hint.
 - **Slash commands**: no manual registration; Claude auto-discovers from `.claude/commands/*.md`.
-- Append a short entry to `docs/log.md` for any of the above.
+- Append a short entry to `helpdesk-vault/log.md` for any of the above.
 
 ## Review checklist
 
@@ -51,7 +51,7 @@ Before declaring done:
 - [ ] Body ≤ ~100 lines (or promoted to directory with supporting files)
 - [ ] No duplicated content from sibling skills / packs / rules — link instead
 - [ ] Examples are concrete (real commands, real file paths) — not "do this thing"
-- [ ] Indexed (for packs) and logged in `docs/log.md`
+- [ ] Indexed (for packs) and logged in `helpdesk-vault/log.md`
 
 ## Related
 - [[wiki/rules/feature-skill-packs|Feature Skill Packs Protocol]]

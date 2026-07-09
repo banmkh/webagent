@@ -55,9 +55,9 @@ Output exactly this skeleton, filled with concrete content. Keep each bullet to 
    - **Moderately essential** — useful but narrower (a handy command flag, a one-off reference). **Save without asking.**
    - **Unnecessary** — marginal, transient, or likely-noise. **Do NOT save; list these and ask the user** whether to keep any.
    Saving means: write the memory file (update an existing file if it already covers the topic — never duplicate) + add a one-line index entry to `MEMORY.md`. List what was saved (file name + one-line summary + level) under "Saved this session"; list only the Unnecessary candidates under "Awaiting your call".
-   - **NOT a memory candidate — shipped-milestone records.** A milestone that shipped this session ("M5e.11 done, delivered X") is **not** saved to the auto-memory store. Its record is written directly to `docs/wiki/history/milestone-log.md` on the **same feature PR** during the DOCUMENT step (write-through), per [[wiki/rules/memory-vs-wiki]]. Do not create a `project_m<N>-shipped.md` memory and do not open a separate promotion PR. Under "Learnings Saved", note the milestone-log entry as a Doc Update, not a memory save.
-4. **New Skills / Rules** — anything added to `.claude/skills/`, `.claude/commands/`, `docs/wiki/rules/`, or `docs/wiki/skill-packs/` this session. Format: `skill-name — what it does, where it lives`.
-5. **Doc Updates** — every file under `docs/` and every `CLAUDE.md` edit. One line per file with the gist of the change. Reference the `docs/log.md` entry if one was appended.
+   - **NOT a memory candidate — shipped-milestone records.** A milestone that shipped this session ("M5e.11 done, delivered X") is **not** saved to the auto-memory store. Its record is written directly to `helpdesk-vault/wiki/history/milestone-log.md` on the **same feature PR** during the DOCUMENT step (write-through), per [[wiki/rules/memory-vs-wiki]]. Do not create a `project_m<N>-shipped.md` memory and do not open a separate promotion PR. Under "Learnings Saved", note the milestone-log entry as a Doc Update, not a memory save.
+4. **New Skills / Rules** — anything added to `.claude/skills/`, `.claude/commands/`, `helpdesk-vault/wiki/rules/`, or `helpdesk-vault/wiki/skill-packs/` this session. Format: `skill-name — what it does, where it lives`.
+5. **Doc Updates** — every file under `helpdesk-vault/` and every `CLAUDE.md` edit. One line per file with the gist of the change. Reference the `helpdesk-vault/log.md` entry if one was appended.
 6. **Worktree Status** — output of `git worktree list` filtered to the current worktree:
    - Path: absolute path
    - Branch: branch name
@@ -68,7 +68,7 @@ Output exactly this skeleton, filled with concrete content. Keep each bullet to 
 
 - **Cite, don't paraphrase.** Every Completed / Doc Updates entry should be verifiable from `git status` / `git log` / `git diff`.
 - **Triage, then auto-save the worthy.** Sort candidates into essential / moderately essential / unnecessary. Save essential + moderately essential WITHOUT asking (write the file + `MEMORY.md` line). Only **unnecessary** candidates need a user decision — list them and ask. Updating an existing memory beats creating a near-duplicate; delete memories proven wrong.
-- **Do not duplicate `docs/log.md`.** The log already captures durable doc work; the Session Report is a snapshot of *this* session and may overlap with log entries, which is fine — but link rather than re-narrate.
+- **Do not duplicate `helpdesk-vault/log.md`.** The log already captures durable doc work; the Session Report is a snapshot of *this* session and may overlap with log entries, which is fine — but link rather than re-narrate.
 - **Empty is honest.** If nothing changed in a section, write `- _none_`. Don't pad.
 - **Short.** Target ≤ 40 lines of output. If you're tempted to write paragraphs, you're doing it wrong.
 

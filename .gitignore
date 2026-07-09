@@ -11,3 +11,8 @@ widget/dist/
 
 # per-worktree task brief (manager-written scratch, not product)
 TASK.md
+
+# Obsidian workspace state + binary report exports (vault content itself IS tracked)
+helpdesk-vault/.obsidian/
+helpdesk-vault/PROGRESS_REPORT.pdf
+helpdesk-vault/PROGRESS_REPORT.txt

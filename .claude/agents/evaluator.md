@@ -17,7 +17,7 @@ Peer reports live under `REVIEW_DIR` (the directory the orchestrator passed). If
 2. **Reviewer reports** at `<REVIEW_DIR>/design_pattern_review.md`, `<REVIEW_DIR>/code_review.md`, `<REVIEW_DIR>/security_review.md` — are all CRITICAL findings resolved? Are all security MEDIUM+ findings resolved?
 3. **QA report** at `<REVIEW_DIR>/qa_report.md` — Status: PASS, with no unexplained failures.
 4. **Scope discipline** — did the diff stay within the Task Template's target files? Out-of-scope edits must have written justification.
-5. **Project rules** — `docs/raw/` untouched? CLAUDE.md still under 200 lines? Wiki + log updated (if DOCUMENT already ran)?
+5. **Project rules** — `helpdesk-vault/raw/` untouched? CLAUDE.md still under 200 lines? Wiki + log updated (if DOCUMENT already ran)?
 
 ## Verdict logic
 - **PASS** — every acceptance criterion met, every CRITICAL / security MEDIUM+ resolved, QA green, scope respected.

@@ -19,7 +19,7 @@ Escalate to `/orchestrate` instead if the scope is large enough to need parallel
 
 ### 1. Ground yourself first
 
-Before asking anything, do **light recon**: read `docs/index.md` and the 1–2 wiki pages most relevant to the brief. If the answer to a candidate question is **already in the wiki**, don't ask it — answer it yourself and cite the page.
+Before asking anything, do **light recon**: read `helpdesk-vault/index.md` and the 1–2 wiki pages most relevant to the brief. If the answer to a candidate question is **already in the wiki**, don't ask it — answer it yourself and cite the page.
 
 ### 2. Ask one question at a time
 

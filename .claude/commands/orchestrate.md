@@ -4,10 +4,10 @@ description: "Run a multi-agent pipeline for features, bugfixes, or refactors wi
 ---
 
 > **Adapted for the standalone `helpdesk` repo (ported from mavera).** This repo has no
-> `docs/wiki/`, no skill-packs, and no `dev` integration branch. Differences from the original:
+> `helpdesk-vault/wiki/`, no skill-packs, and no `dev` integration branch. Differences from the original:
 > worktrees branch off `origin/main`; the wiki-first exploration + skill-pack steps are optional —
-> explorers fall back to `docs/` and code; `docs/plans/<slug>.md` replaces the milestone
-> `docs/plans/m<N>/` convention; there is no `deploy` command. Pipeline stages, gates, agent
+> explorers fall back to `helpdesk-vault/` and code; `helpdesk-vault/plans/<slug>.md` replaces the milestone
+> `helpdesk-vault/plans/m<N>/` convention; there is no `deploy` command. Pipeline stages, gates, agent
 > roster, and the reviewer-report contract are unchanged.
 
 # Orchestrate Multi-Agent Pipeline
@@ -67,7 +67,7 @@ Purpose: lock scope, target files, and acceptance criteria before spending agent
 
 1. Parse `$ARGUMENTS` for the goal.
 2. **For `bugfix` only — wire-first triage** when applicable. If the report describes a downstream symptom (UI shows nothing, "X failed", wrong data displayed) AND a live system is reachable, inspect the actual response envelope (curl output, network tab paste, server logs) BEFORE proposing target files. The visible symptom is downstream; the envelope tells you which layer the bug lives in. Skip only when the system is unreachable, the bug is purely static rendering, or the user already pasted the response.
-3. Do **light recon only** — read `docs/index.md` + at most 2–3 relevant wiki pages to propose realistic target files. Also skim `docs/wiki/skill-packs/index.md` to propose a `📚 Required Skill Packs` list. Do **not** launch the explorer subagent yet.
+3. Do **light recon only** — read `helpdesk-vault/index.md` + at most 2–3 relevant wiki pages to propose realistic target files. Also skim `helpdesk-vault/wiki/skill-packs/index.md` to propose a `📚 Required Skill Packs` list. Do **not** launch the explorer subagent yet.
 4. Fill every section. If unknown, write `TBD — needs user input` rather than guessing silently.
 5. **If the resulting template has ≥3 `TBD` sections** OR the user explicitly asks to "grill" / "stress-test" the scope, invoke the **`grill-me` skill** before presenting — sequential single-question prompts via `AskUserQuestion` close the gaps efficiently. Skip when the brief is already concrete.
 6. Present the template in a code block. End with: `Reply "approved" to proceed, or edit any section.`
@@ -92,8 +92,8 @@ Purpose: lock scope, target files, and acceptance criteria before spending agent
   - Note: touching files outside this list requires a written justification in the final Change Log.
 
 ## 📚 Required Skill Packs
-Wiki packs to inject into each subagent's prompt for this task — pick from `docs/wiki/skill-packs/index.md`. Protocol: [[wiki/rules/feature-skill-packs]].
-- `docs/wiki/skill-packs/<pack>.md` — why it applies
+Wiki packs to inject into each subagent's prompt for this task — pick from `helpdesk-vault/wiki/skill-packs/index.md`. Protocol: [[wiki/rules/feature-skill-packs]].
+- `helpdesk-vault/wiki/skill-packs/<pack>.md` — why it applies
 - (or) `none` — for wiki/docs-only changes or genuinely cross-cutting work
 - **Missing-but-needed packs:** list them here; the architect's plan will include a bootstrap step (or queue them as a follow-up).
 
@@ -122,7 +122,7 @@ After the Task Template is approved, isolate the run in a git worktree so parall
 ### How to set up
 
 1. **Pick a slug** matching the architect plan filename — e.g., `m1.3-page-console`, `bug-token-refresh`. Lowercase, kebab-case, ≤32 chars. Reuse the slug for the branch, the worktree path, and the plan file so they cross-reference cleanly.
-2. **Fetch, then branch from `origin/main`** (project's integration branch per CLAUDE.md §8) using an explicit `git worktree add` so the base ref is unambiguous. **Fetch first** — branching off the local `dev` ref instead of `origin/main` is the #1 cause of avoidable merge conflicts at COMMIT time: another `/orchestrate` run's PR may have merged into `origin/main` since this checkout last pulled, and if it touched the same shared files (workspace `package.json`, lockfile, `docs/index.md`, `docs/log.md`) your branch base is stale and will conflict. Branching from `origin/main` (not local `dev`, not `worktree.baseRef` which defaults to `origin/main`) eliminates this:
+2. **Fetch, then branch from `origin/main`** (project's integration branch per CLAUDE.md §8) using an explicit `git worktree add` so the base ref is unambiguous. **Fetch first** — branching off the local `dev` ref instead of `origin/main` is the #1 cause of avoidable merge conflicts at COMMIT time: another `/orchestrate` run's PR may have merged into `origin/main` since this checkout last pulled, and if it touched the same shared files (workspace `package.json`, lockfile, `helpdesk-vault/index.md`, `helpdesk-vault/log.md`) your branch base is stale and will conflict. Branching from `origin/main` (not local `dev`, not `worktree.baseRef` which defaults to `origin/main`) eliminates this:
    ```bash
    git fetch origin
    git worktree add .claude/worktrees/<slug> -b feature/<slug> origin/main
@@ -133,7 +133,7 @@ After the Task Template is approved, isolate the run in a git worktree so parall
    cp .claude/settings.local.json .claude/worktrees/<slug>/.claude/settings.local.json 2>/dev/null || true
    ```
    The `|| true` makes the line idempotent if the file doesn't exist yet. The worktree's copy is per-run and disposable — see [Penultimate step — Exit Worktree](#penultimate-step--exit-worktree-mandatory-when-step-05-ran) for why we never sync it back.
-4. **Enter the worktree** via the `EnterWorktree` tool with `path: .claude/worktrees/<slug>`. All subsequent pipeline steps run inside it — agent subprocesses inherit the new CWD *and* the copied `settings.local.json`, so subagents have the same permissions you do; `docs/plans/...`, `docs/wiki/...`, and code edits all resolve to the worktree's copy and land on the feature branch.
+4. **Enter the worktree** via the `EnterWorktree` tool with `path: .claude/worktrees/<slug>`. All subsequent pipeline steps run inside it — agent subprocesses inherit the new CWD *and* the copied `settings.local.json`, so subagents have the same permissions you do; `helpdesk-vault/plans/...`, `helpdesk-vault/wiki/...`, and code edits all resolve to the worktree's copy and land on the feature branch.
 5. **Create the per-run reports directory** so reviewer / QA / evaluator outputs do not collide with any other `/orchestrate` run on the same host:
    ```bash
    mkdir -p /tmp/orchestrate/<slug>
@@ -290,13 +290,13 @@ This project ships specialized subagent definitions under `.claude/agents/`. Use
 |---|---|---|---|
 | 1. EXPLORE | [`wiki-explorer`](../agents/wiki-explorer.md) — wiki-first read-only research | sonnet | — |
 | 2. DISCUSS | launch 2–3 of `architect` / `security-reviewer` / `wiki-explorer` in parallel as perspectives | varies | inline |
-| 3. PLAN | [`architect`](../agents/architect.md) — implementation spec, no Write | opus | inline → orchestrator saves to `docs/plans/m<N>/<step>-<slug>.md` |
+| 3. PLAN | [`architect`](../agents/architect.md) — implementation spec, no Write | opus | inline → orchestrator saves to `helpdesk-vault/plans/m<N>/<step>-<slug>.md` |
 | 4. IMPLEMENT | [`developer`](../agents/developer.md) — surgical edits within plan boundary | sonnet | — |
 | 5. PARALLEL REVIEW | [`design-pattern-reviewer`](../agents/design-pattern-reviewer.md) + [`code-reviewer`](../agents/code-reviewer.md) (in parallel) | sonnet | `${REVIEW_DIR}/design_pattern_review.md`, `${REVIEW_DIR}/code_review.md` (persisted in step 9) |
 | 6. SECURITY | [`security-reviewer`](../agents/security-reviewer.md) | sonnet | `${REVIEW_DIR}/security_review.md` (persisted in step 9) |
 | 7. QA | [`qa-analyst`](../agents/qa-analyst.md) — runs tests, classifies failures, no fixes | sonnet | `${REVIEW_DIR}/qa_report.md` (persisted in step 9) |
 | 8. EVALUATE | [`evaluator`](../agents/evaluator.md) — hard PASS/FAIL gate | sonnet | `${REVIEW_DIR}/evaluation.md` (persisted in step 9) |
-| 9. DOCUMENT | [`doc-specialist`](../agents/doc-specialist.md) — wiki + index + log + **persists `${REVIEW_DIR}/*.md` reports to `docs/plans/m<N>/<step>-reviews/`** | sonnet | — |
+| 9. DOCUMENT | [`doc-specialist`](../agents/doc-specialist.md) — wiki + index + log + **persists `${REVIEW_DIR}/*.md` reports to `helpdesk-vault/plans/m<N>/<step>-reviews/`** | sonnet | — |
 
 `REVIEW_DIR` is `/tmp/orchestrate/<slug>/` for any `feature`/`bugfix`/`refactor` run (set at Step 0.5). The slug isolates per-run state so two `/orchestrate` invocations can run concurrently on the same host.
 
@@ -306,17 +306,17 @@ Launching: pass the agent's name as the `subagent_type` to the Agent tool. Each 
 
 ## Wiki-first exploration
 
-Every explorer launch starts at `docs/index.md`, follows `[[wiki-links]]` into concept / source / analysis / rule pages, and drops into `docs/raw/` or code only for gaps. This is already canonical in CLAUDE.md — the pipeline just enforces it.
+Every explorer launch starts at `helpdesk-vault/index.md`, follows `[[wiki-links]]` into concept / source / analysis / rule pages, and drops into `helpdesk-vault/raw/` or code only for gaps. This is already canonical in CLAUDE.md — the pipeline just enforces it.
 
 Template prompt:
 
 ```
 Explore <topic> for a <feature|bugfix|refactor>.
 
-Start at docs/index.md. Read the most relevant wiki pages (sources, concepts,
-analyses, rules) and follow [[wiki-links]] as needed. Drop into docs/raw/ only
+Start at helpdesk-vault/index.md. Read the most relevant wiki pages (sources, concepts,
+analyses, rules) and follow [[wiki-links]] as needed. Drop into helpdesk-vault/raw/ only
 when the wiki doesn't cover what's needed. Also skim
-docs/wiki/skill-packs/index.md and identify which packs apply to this task —
+helpdesk-vault/wiki/skill-packs/index.md and identify which packs apply to this task —
 flag missing-but-needed packs under "Gaps in the wiki". Report a compact
 exploration summary covering: relevant pages read, key facts/constraints,
 applicable + missing skill packs, gaps in the wiki.
@@ -324,14 +324,14 @@ applicable + missing skill packs, gaps in the wiki.
 
 ## Skill packs (equipping subagents)
 
-Feature work often needs domain-specific skills / rules / testing patterns (e.g., React conventions, Postgres migration safety, Playwright vs unit-test idioms) that don't belong in the base agent system prompts. These live as **skill packs** under `docs/wiki/skill-packs/` and are injected per-task by the orchestrator. Full protocol: [[wiki/rules/feature-skill-packs]].
+Feature work often needs domain-specific skills / rules / testing patterns (e.g., React conventions, Postgres migration safety, Playwright vs unit-test idioms) that don't belong in the base agent system prompts. These live as **skill packs** under `helpdesk-vault/wiki/skill-packs/` and are injected per-task by the orchestrator. Full protocol: [[wiki/rules/feature-skill-packs]].
 
 **Prompt convention (mandatory).** When launching ANY subagent on a task with non-empty `📚 Required Skill Packs`, prepend this block to the prompt — fill `<pack-paths>` from the approved Task Template:
 
 ```
 REQUIRED READING — read these wiki skill packs FIRST, before any other action:
-- docs/wiki/skill-packs/<pack>.md
-- docs/wiki/skill-packs/<pack>.md
+- helpdesk-vault/wiki/skill-packs/<pack>.md
+- helpdesk-vault/wiki/skill-packs/<pack>.md
 
 Apply the rules and conventions therein throughout this task.
 ```
@@ -352,8 +352,8 @@ Four on-demand skills under `.claude/skills/` extend the pipeline at specific se
 |---|---|---|---|
 | **[`grill-me`](../skills/grill-me/SKILL.md)** | Step 0 — Task Template (step 5 of "How to fill the template") | Template has ≥3 `TBD` sections after recon, OR user says "grill me" / "stress-test the plan" | Sequential single-question `AskUserQuestion` prompts close ambiguity before the template is locked. Cheaper than burning architect cycles on an under-specified brief. |
 | **[`diagnose`](../skills/diagnose/SKILL.md)** | Reactive DISCUSS — invoked when QA FAIL, evaluator FAIL on a non-obvious issue, developer hits an unexpected error, OR a wiki/code contradiction surfaces | Bug / regression / contradiction without a fast reproduction signal | Phase-1 feedback loop construction (failing test / curl mavera / replay) **before** hypothesizing; 3–5 ranked falsifiable hypotheses; targeted instrumentation; regression test at the correct seam. Returns root cause + fix recommendation to the orchestrator for routing to developer. |
-| **[`write-a-skill`](../skills/write-a-skill/SKILL.md)** | Inside the architect's plan (as a bootstrap step) when the explorer flagged "Missing-but-needed packs", OR step 9 DOCUMENT when a recurring workflow surfaces | New pack genuinely needed and not a trivial extension of an existing one | Authors `docs/wiki/skill-packs/<slug>.md` with required frontmatter (`name` + `description: "<capability>. Use when <context>."` ≤1024 chars, third-person) per [[wiki/rules/feature-skill-packs]]; registers in `skill-packs/index.md`; appends to `docs/log.md`. |
-| **[`handoff`](../skills/handoff/SKILL.md)** | Anytime — typically before context compaction or when the user pauses mid-flight (e.g., after PLAN approval but before IMPLEMENT) | Conversation approaching the compaction window, OR session resuming in a new context window | Writes `/tmp/handoff-<id>.md` referencing existing artifacts (Task Template, architect plan at `docs/plans/<milestone>/<step>.md`, reviewer reports at `docs/plans/<milestone>/<step>-reviews/`) — does NOT duplicate content, links to it. Use instead of `session-cleanup` when the work is mid-flight rather than wrapping up. |
+| **[`write-a-skill`](../skills/write-a-skill/SKILL.md)** | Inside the architect's plan (as a bootstrap step) when the explorer flagged "Missing-but-needed packs", OR step 9 DOCUMENT when a recurring workflow surfaces | New pack genuinely needed and not a trivial extension of an existing one | Authors `helpdesk-vault/wiki/skill-packs/<slug>.md` with required frontmatter (`name` + `description: "<capability>. Use when <context>."` ≤1024 chars, third-person) per [[wiki/rules/feature-skill-packs]]; registers in `skill-packs/index.md`; appends to `helpdesk-vault/log.md`. |
+| **[`handoff`](../skills/handoff/SKILL.md)** | Anytime — typically before context compaction or when the user pauses mid-flight (e.g., after PLAN approval but before IMPLEMENT) | Conversation approaching the compaction window, OR session resuming in a new context window | Writes `/tmp/handoff-<id>.md` referencing existing artifacts (Task Template, architect plan at `helpdesk-vault/plans/<milestone>/<step>.md`, reviewer reports at `helpdesk-vault/plans/<milestone>/<step>-reviews/`) — does NOT duplicate content, links to it. Use instead of `session-cleanup` when the work is mid-flight rather than wrapping up. |
 
 `session-cleanup` (local, not mattpocock) remains the final pipeline step.
 
@@ -361,15 +361,15 @@ Four on-demand skills under `.claude/skills/` extend the pipeline at specific se
 
 Plans and reviewer outputs are durable — they live in the repo, not `/tmp/`.
 
-- **Ultraplan / milestone roadmap** — `~/.claude/plans/<auto-named>.md` is the landing zone for Ultraplan-pasted content per [[user_ultraplan-workflow]]. Mirror to `docs/plans/m<N>/ultraplan.md` (with a Progress checklist at the top) before launching the milestone's first `/orchestrate` run. The repo copy is the source of truth for status; both files are updated on plan revisions.
-- **Per-sub-step architect plan** — the architect produces an inline plan; the orchestrator saves it as `docs/plans/m<N>/m<N>.<n>-<slug>.md` (replacing the old `/tmp/m<N>.<n>_plan.md` convention). Lead with a Completion checklist linking to reviewer reports.
-- **Reviewer / QA / evaluator outputs** — subagents write at runtime to the path the orchestrator passes as `REPORT_PATH` in their prompt. For `/orchestrate` runs that path is `/tmp/orchestrate/<slug>/<role>.md` (see Step 0.5 and the "Reviewer report files" table). The doc-specialist (step 9) **copies** the whole directory to `docs/plans/m<N>/m<N>.<n>-reviews/<role>.md` before COMMIT, so each milestone's audit trail lives in the repo.
+- **Ultraplan / milestone roadmap** — `~/.claude/plans/<auto-named>.md` is the landing zone for Ultraplan-pasted content per [[user_ultraplan-workflow]]. Mirror to `helpdesk-vault/plans/m<N>/ultraplan.md` (with a Progress checklist at the top) before launching the milestone's first `/orchestrate` run. The repo copy is the source of truth for status; both files are updated on plan revisions.
+- **Per-sub-step architect plan** — the architect produces an inline plan; the orchestrator saves it as `helpdesk-vault/plans/m<N>/m<N>.<n>-<slug>.md` (replacing the old `/tmp/m<N>.<n>_plan.md` convention). Lead with a Completion checklist linking to reviewer reports.
+- **Reviewer / QA / evaluator outputs** — subagents write at runtime to the path the orchestrator passes as `REPORT_PATH` in their prompt. For `/orchestrate` runs that path is `/tmp/orchestrate/<slug>/<role>.md` (see Step 0.5 and the "Reviewer report files" table). The doc-specialist (step 9) **copies** the whole directory to `helpdesk-vault/plans/m<N>/m<N>.<n>-reviews/<role>.md` before COMMIT, so each milestone's audit trail lives in the repo.
 
-Convention details: see [[plans/README|docs/plans/README.md]].
+Convention details: see [[plans/README|helpdesk-vault/plans/README.md]].
 
 ## Pipeline rules
 
-1. **Always start at the wiki** — `docs/index.md` is the entry point.
+1. **Always start at the wiki** — `helpdesk-vault/index.md` is the entry point.
 2. **Step 0 task template is a hard gate** — no subagent runs until the filled template is approved (by the user, or by the Opus 4.8 decision agent in [autonomous mode](#autonomous-mode-agent-gated-reviews)).
 3. **Worktree isolation is the default** — every `feature` / `bugfix` / `refactor` runs inside `.claude/worktrees/<slug>` per Step 0.5; the main checkout stays free for parallel review. Skip only for tiny changes (with the user's acknowledgement) or when explicitly waived for `custom`.
 4. **Always run DISCUSS** for non-trivial work — skip only for trivial changes.
@@ -378,7 +378,7 @@ Convention details: see [[plans/README|docs/plans/README.md]].
 7. **Reviewers write reports to files** — see the next section.
 8. **Bounded evaluator loop** — max 3 evaluate→fix cycles before escalating to a human.
 9. **Security gate** is mandatory whenever a change touches: user input, auth, external APIs, or data with isolation requirements.
-10. The doc-specialist step updates the wiki: a durable analysis should be filed under `docs/wiki/analyses/`, the index updated, and `docs/log.md` appended. It **also marks status**: tick the per-step plan's `## Completion checklist` (and set `status: shipped` if the plan has that frontmatter), tick the milestone roadmap/ultraplan Progress row if one exists, and close/open the matching live tracker (`docs/TODO.md` / `docs/BUGS.md`). Saving the plan file alone is not enough — see `doc-specialist.md` *What to update* #7.
+10. The doc-specialist step updates the wiki: a durable analysis should be filed under `helpdesk-vault/wiki/analyses/`, the index updated, and `helpdesk-vault/log.md` appended. It **also marks status**: tick the per-step plan's `## Completion checklist` (and set `status: shipped` if the plan has that frontmatter), tick the milestone roadmap/ultraplan Progress row if one exists, and close/open the matching live tracker (`helpdesk-vault/TODO.md` / `helpdesk-vault/BUGS.md`). Saving the plan file alone is not enough — see `doc-specialist.md` *What to update* #7.
 
 ## Reviewer report files (truncation workaround + parallel-safety)
 
@@ -394,7 +394,7 @@ Let `REVIEW_DIR=/tmp/orchestrate/<slug>/` (created at Step 0.5). The per-role pa
 | qa | `${REVIEW_DIR}/qa_report.md` |
 | evaluator | `${REVIEW_DIR}/evaluation.md` |
 
-The evaluator and doc-specialist additionally receive `REVIEW_DIR` so they can read peer reports and persist the whole directory to `docs/plans/m<N>/m<N>.<n>-reviews/` respectively.
+The evaluator and doc-specialist additionally receive `REVIEW_DIR` so they can read peer reports and persist the whole directory to `helpdesk-vault/plans/m<N>/m<N>.<n>-reviews/` respectively.
 
 Required addition to every such prompt (write-stub-FIRST is the part that actually fixes the truncation — naive "write at end" prompts still truncate):
 

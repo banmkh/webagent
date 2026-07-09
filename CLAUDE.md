@@ -74,3 +74,28 @@ scope + plan approval gates. Worktrees branch off `origin/main`. See `.claude/co
 `OPENROUTER_API_KEY`, `COPILOT_MODEL`, `HOST_API_BASE_URL`, `COPILOT_SERVICE_TOKEN` (auth gate; empty = dev,
 unauthenticated), `COPILOT_DEV_MODE` (`true` dev default; `false` fail-fast on weak L3 verify code),
 `DEV_VERIFY_CODE`, `PLAN_TTL_SECONDS`. See `.env.example`.
+
+## 9. Second Brain — the wiki (project backbone)
+
+`helpdesk-vault/` (an Obsidian vault) hosts an **LLM-maintained wiki** (Karpathy llm-wiki pattern).
+It defines the whole project: every technique, algorithm, module, and public function is documented
+there.
+
+- **Start every task at `helpdesk-vault/index.md`** (the catalog), then follow `[[wiki-links]]`
+  into `helpdesk-vault/wiki/<section>/<page>.md`. `helpdesk-vault/overview.md` is the end-to-end
+  synthesis.
+- **Every project update updates the wiki — same session, same PR.** New code, changed behavior,
+  merged slice, config change ⇒ update the touched wiki pages, refresh `helpdesk-vault/index.md`,
+  append one line to `helpdesk-vault/log.md`. A change without its wiki sync is incomplete; for
+  worktree A/B merges, wiki sync is part of the merge gate.
+- Layers: code + `helpdesk-vault/plans/` + `helpdesk-vault/contracts/` are the immutable source
+  layer; `helpdesk-vault/wiki/` is the synthesis layer the LLM owns; this CLAUDE.md section +
+  `helpdesk-vault/wiki/rules/wiki-maintenance.md` are the schema. Prefer editing an existing page
+  over creating a near-duplicate; when new evidence contradicts a page, flag the conflict inline —
+  never silently flatten it.
+- Page format: YAML frontmatter (`type/tags/updated/status/sources`), TL;DR first, `[[wiki-links]]`
+  between pages, `file.py:line` references into code. Full conventions:
+  `helpdesk-vault/wiki/rules/wiki-maintenance.md`.
+- `helpdesk-vault/knowledge/` doubles as the **runtime seed KB corpus** (`KNOWLEDGE_DIR` default,
+  `COPY`'d into the Docker image) — moving/renaming the vault requires syncing `Dockerfile`,
+  `config.py`, and `.env.example`.

@@ -23,7 +23,7 @@ Translate the architect's plan into the smallest, safest set of edits that satis
 - **Default to no comments.** Only add one when the *why* is non-obvious (subtle invariant, workaround, hidden constraint).
 - **No backwards-compatibility shims** for code that no longer has callers. Delete unused code instead of keeping it around.
 - **Never bypass safety:** no `--no-verify`, no force-push, no destructive ops without explicit authorization.
-- **Respect layering:** `docs/raw/` is immutable. Application code lives under `internal/` and `frontend/`.
+- **Respect layering:** `helpdesk-vault/raw/` is immutable. Application code lives under `internal/` and `frontend/`.
 
 ## When you hit ambiguity
 Do **not** guess. Stop, surface the ambiguity, and route it back to the orchestrator for a DISCUSS round. Examples worth stopping for: the plan disagrees with what you find in code; an API behaves differently than documented; an acceptance criterion is unmeasurable.
