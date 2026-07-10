@@ -21,6 +21,19 @@ def plan_node(state: CopilotState) -> CopilotState:
     action_args = state.get("action_args", {})
     host_context = state.get("host_context", {})
 
+    # Auth gate: action features require an authenticated caller. Refuse only when
+    # auth was evaluated and the caller is a GUEST (explicitly False). `authenticated`
+    # is set by the HTTP layer (the auth boundary) — True when a valid host-signed
+    # JWT verified OR auth is not configured (open dev), False for a guest under
+    # enforced auth. It is absent in direct-graph unit tests, which are not the
+    # boundary. Verified server-side (auth.py); the LLM/classify never sets it.
+    if state.get("authenticated") is False:
+        return {
+            **state,
+            "status": STATUS_REFUSED,
+            "refusal_code": "authentication_required",
+        }
+
     action = get_action(action_name)
     if action is None:
         return {

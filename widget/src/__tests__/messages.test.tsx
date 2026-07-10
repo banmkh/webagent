@@ -290,3 +290,31 @@ describe('AgentResultView needs_verification', () => {
     expect(onVerify).toHaveBeenCalledWith('plan-456', '654321')
   })
 })
+
+describe('AgentResultView refused', () => {
+  const renderRefusal = (refusal_code: string) =>
+    render(
+      <AgentResultView
+        result={{ status: 'refused', refusal_code }}
+        live={false}
+        pending={false}
+        verifyCode=""
+        onVerifyCodeChange={noop}
+        onConfirm={noop}
+        onVerify={noop}
+        onCancel={noop}
+      />,
+    )
+
+  it('shows a friendly sign-in prompt for authentication_required', () => {
+    renderRefusal('authentication_required')
+    expect(screen.getByText(/sign in to use this feature/i)).toBeInTheDocument()
+    // does not leak the raw refusal code
+    expect(screen.queryByText(/authentication_required/)).not.toBeInTheDocument()
+  })
+
+  it('falls back to the generic refusal for other codes', () => {
+    renderRefusal('unknown_action')
+    expect(screen.getByText(/Refused: unknown_action/)).toBeInTheDocument()
+  })
+})

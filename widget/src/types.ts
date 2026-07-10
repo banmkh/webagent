@@ -2,6 +2,9 @@ export interface HostContext {
   session_ref: string
   user_ref: string
   page_url: string
+  // Short-lived host-signed user JWT, merged in per request by the API client
+  // (never built into the static mount context). Absent for a guest.
+  auth_token?: string
 }
 
 export interface Citation {

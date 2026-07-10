@@ -4,6 +4,10 @@ import { createSSEParser, type SSEMessage } from './sse'
 export interface ApiClientConfig {
   apiBase: string
   serviceToken?: string
+  // Returns a fresh short-lived host-signed user JWT (CDP-style) per request, or
+  // null/undefined for a guest. Called before every request so an expired token
+  // is refreshed. The backend verifies the signature; features require a valid one.
+  getAuthToken?: () => string | null | undefined | Promise<string | null | undefined>
 }
 
 export interface StreamHandlers {
@@ -139,15 +143,27 @@ async function consumeStream(body: ReadableStream<Uint8Array>, handlers: StreamH
 }
 
 export function createApiClient(fetchImpl: FetchImpl, config: ApiClientConfig): ApiClient {
-  const { apiBase, serviceToken } = config
+  const { apiBase, serviceToken, getAuthToken } = config
   const headers = buildHeaders(serviceToken)
   let streamingUnsupported = false
+
+  // Merge a fresh user JWT into host_context for each request. Guarded: a throwing
+  // or absent getter degrades to a guest request rather than failing the send.
+  async function withAuth(hostContext: HostContext): Promise<HostContext> {
+    if (!getAuthToken) return hostContext
+    try {
+      const token = await getAuthToken()
+      return token ? { ...hostContext, auth_token: token } : hostContext
+    } catch {
+      return hostContext
+    }
+  }
 
   async function chat(message: string, hostContext: HostContext): Promise<AgentResult> {
     const res = await doFetch(fetchImpl, `${apiBase}/v1/chat`, {
       method: 'POST',
       headers,
-      body: JSON.stringify({ message, host_context: hostContext }),
+      body: JSON.stringify({ message, host_context: await withAuth(hostContext) }),
     })
     return parseResponse(res)
   }
@@ -164,7 +180,7 @@ export function createApiClient(fetchImpl: FetchImpl, config: ApiClientConfig): 
     chat,
 
     async confirm(planId: string, hostContext: HostContext, code?: string): Promise<AgentResult> {
-      const body: { host_context: HostContext; code?: string } = { host_context: hostContext }
+      const body: { host_context: HostContext; code?: string } = { host_context: await withAuth(hostContext) }
       if (code !== undefined) body.code = code
       const res = await doFetch(fetchImpl, `${apiBase}/v1/confirm/${encodeURIComponent(planId)}`, {
         method: 'POST',
@@ -180,12 +196,13 @@ export function createApiClient(fetchImpl: FetchImpl, config: ApiClientConfig): 
         return
       }
 
+      const authedContext = await withAuth(hostContext)
       let res: Response
       try {
         res = await fetchImpl(`${apiBase}${STREAM_PATH}`, {
           method: 'POST',
           headers,
-          body: JSON.stringify({ message, host_context: hostContext }),
+          body: JSON.stringify({ message, host_context: authedContext }),
           signal,
         })
       } catch (err) {

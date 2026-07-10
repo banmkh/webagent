@@ -136,6 +136,29 @@ implementations — `PgPlanStore` for durable, multi-worker-safe, atomic claims,
 `InMemoryPlanStore` for single-process dev. The app picks `PgPlanStore` when `DATABASE_URL` is set,
 else `InMemoryPlanStore` ([[wiki/architecture/http-api]], [[wiki/knowledge/database]]).
 
+## User authentication — guest vs authenticated (CDP-style)
+
+Distinct from the shared `COPILOT_SERVICE_TOKEN` service-to-service gate, the co-pilot gates its
+**action features** behind a verified per-user identity, modeled on the [Coinbase CDP JWT
+flow](https://docs.cdp.coinbase.com/get-started/authentication/jwt-authentication):
+
+- The host mints a **short-lived signed JWT** (`EdDSA`/`ES256`, `exp`/`nbf`/`iss`/`aud`, `sub`=user,
+  `roles`), the widget forwards it per request (a `getAuthToken` callback merged into
+  `host_context.auth_token`), and `src/copilot/auth.py` `verify_user_token` checks the **signature**
+  against the configured public key. The signature is the only trust anchor — identity and roles
+  come **only from verified claims**, never from the untrusted `host_context.user_ref`, which is
+  overridden with the verified `sub` so action identifiers can't be spoofed.
+- **Capability split:** a guest (no/invalid/expired token) may use the question/RAG (docs) path
+  only; `plan_node` refuses any action with `refusal_code=authentication_required`
+  (`src/copilot/nodes/plan.py`), and `/v1/confirm` 401s a guest.
+- **Fail-closed + opt-in:** any verification failure → guest. Gating is enforced only once
+  `COPILOT_AUTH_PUBLIC_KEY` is configured (open dev otherwise), mirroring the service-token default.
+  The LLM/classify never sets `authenticated` — it is set by the HTTP layer, the auth boundary.
+
+Config keys: [[wiki/ops/configuration]] (`COPILOT_AUTH_PUBLIC_KEY` / `_PATH`, `COPILOT_AUTH_ISSUER`,
+`COPILOT_AUTH_AUDIENCE`, `COPILOT_AUTH_ALGORITHMS`). This is the first slice of the "Signed host
+identity → RBAC" roadmap item; role-based action allow-lists build on the verified `roles`.
+
 ## See also
 
 - [[wiki/security/sensitivity-model]] — the L1/L2/L3 tiers, verifier, and fail-fast config

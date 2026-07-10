@@ -25,6 +25,15 @@ services:
       # DEV ONLY: let the crawler reach private/localhost hosts (SSRF guard relaxed).
       # Blocked in production (COPILOT_DEV_MODE=false) by validate_config.
       CRAWL_ALLOW_PRIVATE: "${CRAWL_ALLOW_PRIVATE:-}"
+      # User auth (CDP-style JWT). When a public key is present the action features
+      # require an authenticated caller; guests get the docs/question path only.
+      COPILOT_AUTH_PUBLIC_KEY_PATH: "${COPILOT_AUTH_PUBLIC_KEY_PATH:-}"
+      COPILOT_AUTH_ISSUER: "${COPILOT_AUTH_ISSUER:-}"
+      COPILOT_AUTH_AUDIENCE: "${COPILOT_AUTH_AUDIENCE:-}"
+      COPILOT_AUTH_ALGORITHMS: "${COPILOT_AUTH_ALGORITHMS:-EdDSA,ES256}"
+    volumes:
+      # Local dev auth demo: mount the host's public key so the JWT gate can verify.
+      - ./secrets:/run/secrets/copilot:ro
     depends_on:
       db:
         condition: service_healthy

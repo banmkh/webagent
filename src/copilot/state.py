@@ -10,6 +10,12 @@ class CopilotState(TypedDict, total=False):
     # Host application context (session_ref, user_ref, page_url)
     host_context: dict[str, str]
 
+    # Auth (from a VERIFIED host-signed JWT — never from host_context). A guest
+    # (authenticated=False) is limited to the question/docs path; actions refuse.
+    authenticated: bool
+    auth_user_ref: str
+    auth_roles: list[str]
+
     # Request tracing
     correlation_id: str
 
