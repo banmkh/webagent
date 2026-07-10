@@ -8,6 +8,9 @@ export interface AutoConfig {
   accent?: string
   position?: string
   title?: string
+  // Per-request fresh host-signed user JWT (CDP-style). Only settable via
+  // window.Copilot.init({ getAuthToken }) — a data-* attribute can't carry a function.
+  getAuthToken?: () => string | null | undefined | Promise<string | null | undefined>
 }
 
 const HOST_ROOT_ID = 'copilot-host-root'
@@ -69,6 +72,7 @@ export function initFromConfig(cfg: AutoConfig): (() => void) | undefined {
     accent: cfg.accent,
     position: cfg.position,
     title: cfg.title,
+    getAuthToken: cfg.getAuthToken,
   })
 }
 

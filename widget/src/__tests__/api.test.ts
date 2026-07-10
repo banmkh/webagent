@@ -452,3 +452,62 @@ describe('createApiClient chatStream', () => {
     expect(handlers.errors).toEqual([])
   })
 })
+
+describe('createApiClient auth-token forwarding', () => {
+  const bodyOf = (init: RequestInit | undefined) => JSON.parse((init as RequestInit).body as string)
+
+  it('merges a fresh auth_token into host_context on chat when getAuthToken is set', async () => {
+    const fetchImpl = vi.fn(async (_u: RequestInfo | URL, _i?: RequestInit) =>
+      jsonResponse({ status: 'answered', answer: 'a' }, { ok: true }),
+    )
+    const client = createApiClient(fetchImpl as unknown as typeof fetch, {
+      apiBase: 'https://api',
+      getAuthToken: () => 'jwt-123',
+    })
+    await client.chat('hi', hostContext)
+    expect(bodyOf(fetchImpl.mock.calls[0][1]).host_context.auth_token).toBe('jwt-123')
+  })
+
+  it('omits auth_token for a guest (no getAuthToken, or getter returns null)', async () => {
+    const fetchImpl = vi.fn(async (_u: RequestInfo | URL, _i?: RequestInit) =>
+      jsonResponse({ status: 'answered', answer: 'a' }, { ok: true }),
+    )
+    const guest = createApiClient(fetchImpl as unknown as typeof fetch, { apiBase: 'https://api' })
+    await guest.chat('hi', hostContext)
+    expect(bodyOf(fetchImpl.mock.calls[0][1]).host_context.auth_token).toBeUndefined()
+
+    const nullToken = createApiClient(fetchImpl as unknown as typeof fetch, {
+      apiBase: 'https://api',
+      getAuthToken: () => null,
+    })
+    await nullToken.chat('hi', hostContext)
+    expect(bodyOf(fetchImpl.mock.calls[1][1]).host_context.auth_token).toBeUndefined()
+  })
+
+  it('degrades to a guest request when getAuthToken throws', async () => {
+    const fetchImpl = vi.fn(async (_u: RequestInfo | URL, _i?: RequestInit) =>
+      jsonResponse({ status: 'answered', answer: 'a' }, { ok: true }),
+    )
+    const client = createApiClient(fetchImpl as unknown as typeof fetch, {
+      apiBase: 'https://api',
+      getAuthToken: () => {
+        throw new Error('token backend down')
+      },
+    })
+    await expect(client.chat('hi', hostContext)).resolves.toBeDefined()
+    expect(bodyOf(fetchImpl.mock.calls[0][1]).host_context.auth_token).toBeUndefined()
+  })
+
+  it('forwards a fresh token on the streaming path too', async () => {
+    const fetchImpl = vi.fn(async (_u: RequestInfo | URL, _i?: RequestInit) =>
+      streamResponse(['event: result\ndata: {"status":"answered","answer":"a"}\n\n']),
+    )
+    const client = createApiClient(fetchImpl as unknown as typeof fetch, {
+      apiBase: 'https://api',
+      getAuthToken: async () => 'jwt-stream',
+    })
+    const handlers: StreamHandlers = { onToken: vi.fn(), onResult: vi.fn(), onError: vi.fn() }
+    await client.chatStream('hi', hostContext, handlers, new AbortController().signal)
+    expect(bodyOf(fetchImpl.mock.calls[0][1]).host_context.auth_token).toBe('jwt-stream')
+  })
+})

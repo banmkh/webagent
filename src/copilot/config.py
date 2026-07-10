@@ -43,6 +43,12 @@ class Config:
     crawl_allow_private: bool = False             # DEV ONLY: allow crawling private/loopback hosts (SSRF guard off)
     crawl_knowledge_gate: bool = True             # Embedding-centroid gate: drop clearly catalog-side pages during crawl
     crawl_knowledge_margin: float = 0.05          # Drop only when keep-vs-drop score < -margin (borderline pages kept)
+    # User auth (CDP-style signed JWT). Empty public key → auth disabled → every
+    # caller is a guest (docs Q&A only; action features refused). See auth.py.
+    auth_public_key: str = ""                     # Host's PEM public key that signs user JWTs; empty → guest-only
+    auth_issuer: str = ""                         # Expected `iss` claim (verified when set)
+    auth_audience: str = ""                       # Expected `aud` claim (verified when set)
+    auth_algorithms: tuple[str, ...] = ("EdDSA", "ES256")  # Accepted JWT signature algorithms
 
 
 def load_config() -> Config:
@@ -52,6 +58,20 @@ def load_config() -> Config:
     eval_enabled = eval_enabled_raw.strip().lower() not in ("false", "0")
     # Hard clamp: a misconfigured env var can't turn the regenerate loop into a cost-DoS.
     eval_max_attempts = max(0, min(3, int(os.environ.get("EVAL_MAX_ATTEMPTS", "1"))))
+    # Auth public key: a file path wins; else an inline PEM (env-friendly \n escapes unwrapped).
+    auth_public_key = os.environ.get("COPILOT_AUTH_PUBLIC_KEY", "")
+    auth_key_path = os.environ.get("COPILOT_AUTH_PUBLIC_KEY_PATH", "")
+    if auth_key_path:
+        try:
+            with open(auth_key_path, encoding="utf-8") as f:
+                auth_public_key = f.read()
+        except OSError:
+            auth_public_key = ""
+    elif "\\n" in auth_public_key:
+        auth_public_key = auth_public_key.replace("\\n", "\n")
+    auth_algorithms = tuple(
+        a.strip() for a in os.environ.get("COPILOT_AUTH_ALGORITHMS", "EdDSA,ES256").split(",") if a.strip()
+    ) or ("EdDSA", "ES256")
     return Config(
         openrouter_api_key=os.environ.get("OPENROUTER_API_KEY", ""),
         model=os.environ.get("COPILOT_MODEL", "openai/gpt-4o-mini"),
@@ -81,6 +101,10 @@ def load_config() -> Config:
         crawl_allow_private=os.environ.get("CRAWL_ALLOW_PRIVATE", "").strip().lower() in ("true", "1", "yes"),
         crawl_knowledge_gate=os.environ.get("CRAWL_KNOWLEDGE_GATE", "true").strip().lower() not in ("false", "0", "no"),
         crawl_knowledge_margin=float(os.environ.get("CRAWL_KNOWLEDGE_MARGIN", "0.05")),
+        auth_public_key=auth_public_key,
+        auth_issuer=os.environ.get("COPILOT_AUTH_ISSUER", ""),
+        auth_audience=os.environ.get("COPILOT_AUTH_AUDIENCE", ""),
+        auth_algorithms=auth_algorithms,
     )
 
 

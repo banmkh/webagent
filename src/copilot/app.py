@@ -25,6 +25,7 @@ from pydantic import BaseModel
 
 from copilot import observability
 from copilot.actions import close_shared_adapter, init_shared_adapter
+from copilot.auth import verify_user_token
 from copilot.config import load_config, validate_config
 from copilot.dashboard import DASHBOARD_HTML
 from copilot.graph import run_chat, run_confirm
@@ -178,6 +179,9 @@ class HostContextModel(BaseModel):
     session_ref: str = ""
     user_ref: str = ""
     page_url: str = ""
+    # Short-lived host-signed user JWT (CDP-style). Verified server-side (auth.py);
+    # its signature — not this field's presence — is what grants authenticated status.
+    auth_token: str = ""
 
 
 class ChatRequest(BaseModel):
@@ -239,9 +243,25 @@ async def _run_chat_and_persist(
     payload is byte-for-byte the same shape (contract streaming-v1). Raises
     `_ChatError` on failure; the caller maps it to a JSON 500 or an SSE `error`.
     """
+    # Verify the host-signed user JWT (fail-closed to guest). Authenticated identity
+    # comes from the VERIFIED claims — the untrusted host_context.user_ref is
+    # overridden so action identifiers can never be spoofed. The JWT itself is
+    # stripped from the state host_context (never carried into nodes/logs).
+    cfg_auth = load_config()
+    auth = verify_user_token(req.host_context.auth_token, cfg_auth)
+    # Gating is opt-in: enforced only once an auth public key is configured. Until
+    # then the service stays open (mirrors the COPILOT_SERVICE_TOKEN dev default).
+    authenticated = auth.authenticated or not cfg_auth.auth_public_key
+    hc = req.host_context.model_dump()
+    hc.pop("auth_token", None)
+    if auth.authenticated:
+        hc["user_ref"] = auth.user_ref
     state: dict[str, Any] = {
         "message": req.message,
-        "host_context": req.host_context.model_dump(),
+        "host_context": hc,
+        "authenticated": authenticated,
+        "auth_user_ref": auth.user_ref,
+        "auth_roles": list(auth.roles),
         "correlation_id": cid,
     }
     try:
@@ -360,12 +380,25 @@ async def confirm(
 ) -> JSONResponse:
     cid = x_correlation_id or str(uuid.uuid4())
 
+    # Confirming an action executes it — require an authenticated caller (defense in
+    # depth; a guest can never obtain a plan_id since plan_node refuses guests). The
+    # verified user_ref overrides host_context so the executed call is bound to the
+    # real identity, not a spoofable one.
+    cfg_auth = load_config()
+    auth = verify_user_token(req.host_context.auth_token, cfg_auth)
+    if cfg_auth.auth_public_key and not auth.authenticated:
+        return _error("authentication_required", "Sign in to use this feature", cid, 401)
+    hc = req.host_context.model_dump()
+    hc.pop("auth_token", None)
+    if auth.authenticated:
+        hc["user_ref"] = auth.user_ref
+
     store = request.app.state.store
 
     try:
         result = await run_confirm(
             plan_id=plan_id,
-            host_context=req.host_context.model_dump(),
+            host_context=hc,
             code=req.code or None,
             store=store,
             correlation_id=cid,
