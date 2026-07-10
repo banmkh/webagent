@@ -16,3 +16,6 @@ TASK.md
 helpdesk-vault/.obsidian/
 helpdesk-vault/PROGRESS_REPORT.pdf
 helpdesk-vault/PROGRESS_REPORT.txt
+
+# Local auth demo keys — never commit
+secrets/
