@@ -134,6 +134,15 @@ function Executed({ result }: { result: Extract<AgentResult, { status: 'executed
 }
 
 function RefusedOrBlocked({ result }: { result: Extract<AgentResult, { status: 'refused' | 'blocked' }> }): JSX.Element {
+  // Friendly, actionable message for the auth gate: guests can ask about the docs
+  // but must sign in to use the action features (see the CDP-style auth gate).
+  if (result.refusal_code === 'authentication_required') {
+    return (
+      <p role="note" style={{ padding: '8px 10px', background: '#fef3c7', borderRadius: 6, color: '#92400e' }}>
+        🔒 Please sign in to use this feature. You can still ask me questions about the docs.
+      </p>
+    )
+  }
   return <p>{result.status === 'refused' ? 'Refused' : 'Blocked'}: {result.refusal_code}</p>
 }
 
