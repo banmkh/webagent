@@ -1,11 +1,18 @@
 import '@testing-library/jest-dom/vitest'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/preact'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { CopilotWidget } from '../CopilotWidget'
+import { persistChat, rehydrateChat } from '../chat-store'
 import type { ApiClient, StreamHandlers } from '../api'
 import type { AgentResult, HostContext } from '../types'
 
 const hostContext: HostContext = { session_ref: 's', user_ref: 'u', page_url: 'https://host.example/page' }
+
+// The widget now persists to a cookie on every settle; clear it so a transcript
+// written by one test never rehydrates into the next test's fresh mount.
+beforeEach(() => {
+  document.cookie = '__copilot_chat__=; Path=/; Max-Age=0'
+})
 
 function renderWidget(api: ApiClient, props: { accent?: string; position?: string; title?: string } = {}) {
   render(<CopilotWidget api={api} hostContext={hostContext} {...props} />)
@@ -118,6 +125,38 @@ describe('CopilotWidget streaming', () => {
 
     act(() => handlers!.onResult({ status: 'answered', answer: 'done' }))
     await waitFor(() => expect(screen.getByText('done')).toBeInTheDocument())
+  })
+
+  it('rehydrates a prior conversation from the cookie on mount, idle and spinner-free', async () => {
+    persistChat('s', [
+      { role: 'user', text: 'earlier question' },
+      { role: 'assistant', result: { status: 'answered', answer: 'earlier answer' } },
+    ])
+    const api: ApiClient = { chat: vi.fn(), confirm: vi.fn(), chatStream: vi.fn() }
+
+    renderWidget(api)
+
+    // Prior transcript is on screen before any new send, with no pending spinner…
+    expect(screen.getByText('earlier answer')).toBeInTheDocument()
+    expect(screen.getByPlaceholderText('Ask something…')).not.toBeDisabled()
+    // …and mounting never issued a request (no auto-send).
+    expect(api.chatStream).not.toHaveBeenCalled()
+  })
+
+  it('persists the exchange to the cookie once it settles to idle', async () => {
+    const api: ApiClient = {
+      chat: vi.fn(),
+      confirm: vi.fn(),
+      chatStream: vi.fn(resultOnlyChatStream({ status: 'answered', answer: 'settled answer' })),
+    }
+
+    renderWidget(api)
+    sendMessage('a question')
+    await waitFor(() => expect(screen.getByText('settled answer')).toBeInTheDocument())
+
+    const saved = rehydrateChat('s')
+    expect(saved).not.toBeNull()
+    expect(JSON.stringify(saved)).toContain('settled answer')
   })
 
   it('aborts the in-flight stream signal when the widget unmounts mid-stream', async () => {

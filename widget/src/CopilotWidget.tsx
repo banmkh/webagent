@@ -6,6 +6,7 @@ import type { AgentResult, HostContext } from './types'
 import { initialState, reducer } from './reducer'
 import { AgentResultView, CancelledTurn, StreamingAnswer } from './messages'
 import { safeColor } from './color'
+import { clearChat, persistChat, rehydrateChat } from './chat-store'
 
 export interface CopilotWidgetProps {
   api: ApiClient
@@ -24,7 +25,13 @@ function ProgressDots(): JSX.Element {
 
 export function CopilotWidget({ api, hostContext, accent, position, title }: CopilotWidgetProps): JSX.Element {
   const [open, setOpen] = useState(false)
-  const [state, dispatch] = useReducer(reducer, initialState)
+  // Rehydrate the conversation from the persistence cookie on mount. Force idle +
+  // no error so a reload captured mid-stream never restores a stuck spinner or a
+  // half-typed streaming bubble.
+  const [state, dispatch] = useReducer(reducer, initialState, () => {
+    const turns = rehydrateChat(hostContext.session_ref)
+    return turns ? { turns, status: 'idle' as const } : initialState
+  })
   const [draft, setDraft] = useState('')
   const [verifyCode, setVerifyCode] = useState('')
   const wrapperRef = useRef<HTMLDivElement>(null)
@@ -46,6 +53,19 @@ export function CopilotWidget({ api, hostContext, accent, position, title }: Cop
   // Abort any in-flight stream if the widget unmounts mid-stream (host removes the widget /
   // navigates away).
   useEffect(() => () => abortRef.current?.abort(), [])
+
+  // Persist the conversation only once it has settled to idle. 'send' and
+  // 'streamToken' keep status 'pending', so this never fires per stream token.
+  // Empty+idle is exactly the post-'reset' state, so reset purges the cookie in
+  // the same branch. status 'error' neither writes nor clears.
+  useEffect(() => {
+    if (state.status !== 'idle') return
+    if (state.turns.length === 0) {
+      clearChat()
+    } else {
+      persistChat(hostContext.session_ref, state.turns)
+    }
+  }, [state.status, state.turns, hostContext.session_ref])
 
   async function runApiCall(fn: () => Promise<AgentResult>): Promise<void> {
     try {
