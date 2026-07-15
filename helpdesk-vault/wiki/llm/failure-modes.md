@@ -1,7 +1,7 @@
 ---
 type: llm
 tags: [openrouter, free-tier, failure-modes, retries, critic, classify, ops]
-updated: 2026-07-09
+updated: 2026-07-15
 status: current
 sources: ["src/copilot/llm.py", "src/copilot/nodes/classify.py", "src/copilot/nodes/evaluate.py", "src/copilot/nodes/generate.py"]
 ---
@@ -60,6 +60,13 @@ simply *empty*, retrieval abstains in code and the user gets an **answered absta
 clarification prompt (see [[wiki/knowledge/rag-pipeline]] / [[wiki/concepts/abstain-and-critic]]).
 So a clarification message points at classify, not at retrieval.
 
+> **Greeting caveat (shipped).** A message that is wholly a greeting or sign-off now
+> short-circuits **before** the classify LLM call to a friendly *answered* reply, so a bare "hi"
+> no longer yields the cold "I didn't understand" clarification. This also means greetings keep
+> working during a full classify outage (they never touch the LLM). When triaging, remember: only
+> a *non-greeting* that still returns `needs_clarification` implicates a classify failure — a
+> greeting returning the friendly reply is the healthy path, not a swallowed error.
+
 ## Two bugs worth remembering
 
 ### (e) The critic-truncation bug (fixed)
@@ -88,6 +95,14 @@ questions, not actions) is **queued for round 5**.
 - **Exception-type-only logging** — after a swallowed 402 hid an outage for hours, error logs carry
   the exception *type*, never message bodies or keys.
 - **`COPILOT_MAX_TOKENS`** — lets an operator sit under a low affordability ceiling.
+- **Dedicated classify token budget** — `COPILOT_CLASSIFY_MAX_TOKENS` (default 64) caps the
+  classify call *separately* from the answer budget. Because classify emits only a short JSON
+  verdict, it can afford to run under a much lower affordability ceiling than a full answer — so
+  routing keeps working after answers start hitting 402 (a). The cap is deliberately **64, not
+  ~10**: it must fit `category` + `action_name` + `action_args`, respecting lesson (e) — a
+  too-small cap on a JSON-producing call is a silent correctness bug, not a saving.
+- **Greeting short-circuit** — a wholly-greeting message returns a friendly *answered* reply
+  before any LLM call, so greetings cost zero tokens and survive a classify outage entirely.
 
 **Queued (round 5):**
 
