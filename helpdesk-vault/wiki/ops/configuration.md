@@ -24,6 +24,7 @@ Variables are read from the process environment (in local dev, from `.env`, copi
 | `COPILOT_MODEL` | `openai/gpt-4o-mini` | RAG answerer, and the fallback model for any other role left unset. |
 | `CLASSIFY_MODEL` | *(empty → `COPILOT_MODEL`)* | Model for the classify node. |
 | `EVAL_MODEL` | *(empty → `COPILOT_MODEL`)* | Model for the critic; a *different family* is recommended to decorrelate errors from the answerer. |
+| `COPILOT_LLM_BASE_URL` | *(empty → OpenRouter)* | OpenAI-compatible backend override. Local dev can point at `scripts/claude_llm_shim.py` (`http://host.docker.internal:8096/v1`) — headless Claude on the owner's own subscription, **dev only, never for serving other users**. |
 | `COPILOT_MAX_TOKENS` | `768` | Per-request output token cap (keeps within free-tier ceilings). |
 | `COPILOT_CLASSIFY_MAX_TOKENS` | `64` | Output cap for the classify call *only*, separate from the answer budget, so routing survives a lower affordability ceiling than a full answer. Small (classify emits a short JSON verdict) but sized to fit `action_args` without truncating — see [[wiki/llm/failure-modes]]. |
 
