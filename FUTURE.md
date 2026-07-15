@@ -73,6 +73,42 @@ globs + {id}-template collapse (`0cb921a`), `COPILOT_MAX_TOKENS` (`615ee74`).
 - [ ] **LLM batched URL triage** — one batched call over borderline URLs/titles,
   narrowing-only, fail-neutral; needs a funded key.
 
+## v2 — host-actions line (branch `v2`, integration of feature/host-actions + feature/assistant-ux)
+
+Landed on the branch (2026-07-15, gate 341 passed):
+
+- [x] **Host-declared action manifest** — operator-configured at deploy time
+  (`COPILOT_ACTIONS_MANIFEST_PATH`), never page-declared; generic IDOR guard;
+  `{ctx.*}` server-authoritative templates; demo catalog as fallback.
+- [x] **Manifest derived from the host's `ai-actions.json`** —
+  `scripts/derive_manifest.py` (confirm/side_effects → L1/L2/L3; 24/44 steam-clone
+  actions derived, loud skips).
+- [x] **Title→id resolve** — server-side lookup before build; LLM never supplies an
+  id; exact-match-or-refuse; overwrites any injected id.
+- [x] **User-token forwarding** — `host_context.api_token` (real host-session token)
+  preferred over the aud=copilot JWT; verified callers only; never logged/persisted.
+- [x] **Widget**: executed-action data rendering (`ResultData`); `getApiToken` hook;
+  greeting short-circuit + `COPILOT_CLASSIFY_MAX_TOKENS` (assistant-UX merge).
+
+Queued for the v2 line (execution-model hardening, staged — see
+`helpdesk-vault/wiki/concepts/host-actions.md`):
+
+- [ ] **Stage 0 · short-lived delegation token** — steam-clone `/api/copilot/api-token`
+  mints a 5-min HS256 session token (`scope: "copilot"`, existing `create_access_token`
+  helper, `get_current_user` unchanged); widget `getApiToken` fetches+caches it instead
+  of handing over the raw 60-min `access_token`. Kills credential reusability for ~1h
+  of work. The `scope` claim is a pre-planted ceiling: hosts can later reject
+  copilot-scoped tokens on ultra-sensitive endpoints.
+- [ ] **Stage 1 · client-side execution (`executeRequest`)** — invert the last hop:
+  widget declares `exec_mode: "client"`; copilot returns the *vetted* call
+  (new `execute_client` status) instead of executing; plan/guard/verify/claim stay
+  server-side. Sliced: (A) L1 reads without resolve → (B) L2/L3 writes post-claim →
+  (C) resolve actions as a 2-step client program. Dual-mode by design — headless
+  callers stay on server-exec with the Stage-0 token.
+- [ ] **Stage 2 · hardening** — regression test that the bearer never appears in log
+  output (discipline → test); keep resolve-overwrites-id as the model for anything
+  id-shaped.
+
 ## Round 5+ — backlog (rough priority order)
 
 - [ ] **Scheduled crawls** — cron re-crawl per site; delta detection via content hash.
@@ -103,6 +139,15 @@ globs + {id}-template collapse (`0cb921a`), `COPILOT_MAX_TOKENS` (`615ee74`).
 
 ## Decision log (why-shaped, newest first)
 
+- **2026-07-15** — v2 execution model staged, not big-banged: forwarding the raw
+  session token shipped as v1 (works today, never-log/never-persist discipline);
+  a short-lived scoped mint (Stage 0) removes ~90% of the credential-exposure risk
+  for ~1% of the effort because steam-clone already has the token-mint pattern;
+  the `executeRequest` client-execution inversion (Stage 1) is the designed
+  end-state but is a protocol change (new result status, resolve round-trip,
+  dual-mode), not the "one-line swap" it first appears to be.
+- **2026-07-15** — `v2` created as an integration branch merging the two parallel
+  feature lines (disjoint code files; only the append-only wiki log conflicted).
 - **2026-07-02** — RBAC sequenced *after* B3: role verification needs the per-site
   signing secret, which needs the site registry that B3 introduces.
 - **2026-07-02** — Round-3 models: Opus-tier for B3 (security-critical concurrency),

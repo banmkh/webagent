@@ -194,6 +194,23 @@ collide heavily would hit the "ambiguous → refuse" path often and want a riche
 (e.g. surfacing the candidates back to the user to pick). The security boundary in every case
 remains the host's own authorization on the forwarded token.
 
+### v2 direction — execution-model hardening (staged; FUTURE.md "v2")
+
+Forwarding the user's session token is sound v1 (never logged/persisted, ephemeral state), but the
+co-pilot still briefly holds a **reusable 60-minute credential**. The staged fix, recorded in
+FUTURE.md with a decision-log entry:
+
+- **Stage 0 — short-lived delegation token.** The host mints a 5-minute, `scope: "copilot"` session
+  token (steam-clone already has the mint pattern at `/api/copilot/token`); the widget's
+  `getApiToken` fetches that instead of handing over the raw `access_token`. Same protocol, ~90% of
+  the exposure gone.
+- **Stage 1 — client-side execution (`executeRequest`).** The widget executes the *server-vetted*
+  call in the host origin (new `execute_client` status); plan/guard/verify/claim stay
+  server-authoritative; the token never leaves the host at all. A protocol inversion, sliced
+  (reads → writes → resolve), dual-mode with server-exec for headless callers — deliberately NOT
+  the "one-line swap" it first appears to be.
+- **Stage 2 — hardening.** A regression test that the bearer never appears in logs.
+
 ## See also
 
 - [[wiki/concepts/actions-and-adapters]] — the registry data model, adapters, and the original
