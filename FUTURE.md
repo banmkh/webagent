@@ -107,9 +107,18 @@ Queued for the v2 line (execution-model hardening, staged — see
   server-side. Sliced: (A) L1 reads without resolve → (B) L2/L3 writes post-claim →
   (C) resolve actions as a 2-step client program. Dual-mode by design — headless
   callers stay on server-exec with the Stage-0 token.
-- [ ] **Stage 2 · hardening** — regression test that the bearer never appears in log
-  output (discipline → test); keep resolve-overwrites-id as the model for anything
-  id-shaped.
+- [x] **Stage 2 · hardening** — SHIPPED 2026-07-15 (`16c6242`).
+  `tests/test_no_bearer_logging.py`: a sentinel `api_token` driven through the L1
+  execute and L2 confirm HTTP paths must reach the adapter (non-vacuous) while
+  appearing in no DEBUG log line, not in the persisted plan, not in LLM calls, not
+  in the response.
+- [x] **RBAC-lite (role-aware actions)** — SHIPPED 2026-07-15 (`16c6242`); first
+  slice of the round-5 "Signed host identity → RBAC" item. Manifest carries
+  `roles` (derived from ai-actions.json); `Action.allowed_roles`; classify gets
+  the VERIFIED roles as a routing hint ("my games" → `list_owned` for a gamer,
+  not dev-only `list_my_games` — fixes a live 403); `plan_node` refuses
+  `role_not_permitted` for verified callers; `run_confirm` re-checks. Open/dev
+  deployments (no verified caller) skip the gate, mirroring opt-in auth.
 
 ## Round 5+ — backlog (rough priority order)
 
