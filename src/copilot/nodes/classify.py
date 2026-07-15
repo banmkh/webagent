@@ -78,7 +78,12 @@ def _build_system_prompt() -> str:
         "- NEVER include any *_id field (user_id, session_id, org_id, etc.) in action_args\n"
         "- NEVER include a sensitivity or risk field\n"
         "- Only choose \"action\" when the request clearly maps to ONE of the listed actions. "
-        "If the user wants something not covered by the listed actions, use \"outlier\"."
+        "If the user wants something not covered by the listed actions, use \"outlier\".\n"
+        "- Some actions say \"requires role: ...\". The user turn may start with a line "
+        "\"[verified user roles: ...]\" — when it does, never pick an action whose required "
+        "role the user lacks; pick the equivalent action available to their role instead "
+        "(e.g. for a gamer, \"my games\" means the games they own/purchased, not a "
+        "developer's uploaded games)."
     )
 
 
@@ -103,9 +108,15 @@ async def classify_node(state: CopilotState) -> CopilotState:
         }
 
     cfg = load_config()
+    # Prepend the VERIFIED roles (from the signed JWT — never client-claimed) so
+    # the model routes role-ambiguous phrasings to an action the user can actually
+    # run ("my games" → owned library for a gamer, uploads for a dev). Routing
+    # hint only: plan_node enforces the role gate server-side regardless.
+    roles = state.get("auth_roles") or []
+    user_content = f"[verified user roles: {', '.join(roles)}]\n{msg}" if roles else msg
     messages = [
         {"role": "system", "content": _SYSTEM_PROMPT},
-        {"role": "user", "content": msg},
+        {"role": "user", "content": user_content},
     ]
     try:
         raw = await llm.chat_completion(

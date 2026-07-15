@@ -207,6 +207,7 @@ async def run_confirm(
     store: Any,
     correlation_id: str,
     bearer: str | None = None,
+    roles: "tuple[str, ...] | None" = None,
 ) -> AgentResult:
     """Confirm pipeline: verify → claim → re-derive call → execute.
 
@@ -241,6 +242,15 @@ async def run_confirm(
 
     # Level non-downgrade: always read from the registry, not the stored int.
     registered_sensitivity = action.sensitivity
+
+    # Role gate (defense in depth — plan_node already refused before storing, but
+    # the registry may have changed between chat and confirm). `roles` are the
+    # VERIFIED JWT roles from the confirm request's own auth boundary; None means
+    # the caller was not role-verified (open/dev mode) and the gate is skipped,
+    # mirroring the opt-in auth model.
+    if action.allowed_roles and roles is not None:
+        if not (set(roles) & set(action.allowed_roles)):
+            return AgentResult(status=STATUS_REFUSED, refusal_code="role_not_permitted")
 
     # Step 2: L3 second-factor check BEFORE claiming.
     # A failed verify returns blocked without consuming the plan, so the user can

@@ -422,6 +422,9 @@ async def confirm(
             store=store,
             correlation_id=cid,
             bearer=bearer,
+            # Verified roles for the role gate; None when the caller isn't
+            # role-verified (open/dev mode) so the gate is skipped.
+            roles=auth.roles if auth.authenticated else None,
         )
     except Exception:
         return _error("internal_error", "An internal error occurred", cid, 500)

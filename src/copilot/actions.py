@@ -72,6 +72,10 @@ class Action:
     # the LLM never supplies an id. Declarative dict from the manifest; resolved by
     # action_manifest.resolve_action_args in the execute path. None → no lookup.
     resolve: "dict[str, Any] | None" = None
+    # Roles allowed to run this action (from the host manifest). None → no role
+    # restriction. Enforced server-side in plan_node / run_confirm against the
+    # VERIFIED roles from the signed JWT — the LLM never sets or sees this.
+    allowed_roles: "frozenset[str] | None" = None
 
 
 def _validate_args(

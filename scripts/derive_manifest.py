@@ -146,10 +146,11 @@ def _convert(action: dict) -> tuple[dict | None, str]:
         if not consequences:
             consequences.append(action.get("title", aid))
 
-    roles = ", ".join(action.get("role", []))
+    role_list = [r for r in action.get("role", []) if r != "public"]
+    roles = ", ".join(role_list)
     desc = action.get("description", action.get("title", aid))
-    if roles and roles != "public":
-        desc = f"{desc} (roles: {roles})"
+    if roles:
+        desc = f"{desc} (requires role: {roles})"
 
     out: dict = {
         "name": aid,
@@ -158,6 +159,9 @@ def _convert(action: dict) -> tuple[dict | None, str]:
         "method": action["method"],
         "path": out_path,
     }
+    # Enforced server-side (plan_node/run_confirm) against the verified JWT roles.
+    if role_list and action.get("auth_required"):
+        out["roles"] = role_list
     out["args"] = args
     if resolve:
         out["resolve"] = resolve

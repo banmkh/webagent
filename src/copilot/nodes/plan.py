@@ -42,6 +42,21 @@ def plan_node(state: CopilotState) -> CopilotState:
             "refusal_code": "unknown_action",
         }
 
+    # Role gate (server-authoritative): the manifest declares each action's
+    # allowed roles; the caller's roles come ONLY from the verified JWT claims
+    # (auth_roles, set at the auth boundary — the LLM never sets them). Enforced
+    # only for a VERIFIED caller (auth_user_ref non-empty): open/dev deployments
+    # without an auth key have no verified roles and skip the gate, mirroring the
+    # opt-in auth model.
+    if action.allowed_roles and state.get("auth_user_ref"):
+        user_roles = set(state.get("auth_roles") or [])
+        if not (user_roles & set(action.allowed_roles)):
+            return {
+                **state,
+                "status": STATUS_REFUSED,
+                "refusal_code": "role_not_permitted",
+            }
+
     # Check required args before attempting build.
     for spec in action.args:
         if spec.required and spec.name not in action_args:

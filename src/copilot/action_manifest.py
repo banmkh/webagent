@@ -229,6 +229,9 @@ def _build_action(spec: dict[str, Any]) -> Action:
     resolve = _validate_resolve(spec)
     resolved_keys = frozenset({resolve["into"]}) if resolve else frozenset()
 
+    raw_roles = spec.get("roles")
+    allowed_roles = frozenset(str(r) for r in raw_roles) if raw_roles else None
+
     return Action(
         name=spec["name"],
         description=spec["description"],
@@ -238,6 +241,7 @@ def _build_action(spec: dict[str, Any]) -> Action:
         consequences=_make_consequences(spec),
         adapter=spec.get("adapter", "api"),
         resolve=resolve,
+        allowed_roles=allowed_roles,
     )
 
 
