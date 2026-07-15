@@ -1,7 +1,7 @@
 ---
 type: widget
 tags: [widget, rendering, markdown, theming, xss, security]
-updated: 2026-07-09
+updated: 2026-07-15
 status: current
 sources: ["widget/src/CopilotWidget.tsx", "widget/src/messages.tsx", "widget/src/markdown.tsx", "widget/src/url.ts", "widget/src/color.ts"]
 ---
@@ -36,7 +36,12 @@ sources: ["widget/src/CopilotWidget.tsx", "widget/src/messages.tsx", "widget/src
 - **NeedsClarification** (`:55`) — the `question` in a `pre-wrap` block.
 - **NeedsConfirmation** (`:66`) — `action_name` plus `JSON.stringify(action_args)`, with Confirm/Cancel buttons; Confirm fires `onConfirm(plan.plan_id)`.
 - **NeedsVerification** (`:91`) — a `consequences` list, a code input, and Verify/Cancel buttons.
-- **Executed** (`:120`) — "Done." followed by the step list.
+- **Executed** (`:120`) — renders each step's **returned data**, not just its status. A successful
+  step with a body goes through the host-agnostic `ResultData` renderer (a list payload — array or
+  `{items|data|results|games}` — becomes titled rows with an optional genre/price detail; an object
+  becomes key/value lines; otherwise pretty JSON). A success with no body (writes like `topup`)
+  shows "Done."; a failed step shows its status code + error. This is what makes read actions
+  (`list_games`, `get_balance`, `list_owned`) usable — before, the caller saw only `action: ok`.
 - **RefusedOrBlocked** (`:136`).
 - **CancelledTurn** (`:140`).
 - **StreamingAnswer** (`:148`) — re-lexes the accumulated text on each render.
