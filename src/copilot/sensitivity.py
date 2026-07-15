@@ -17,6 +17,10 @@ _PARSE_MAP: dict[str, SensitivityLevel] = {
     "L1_AUTONOMOUS": SensitivityLevel.L1_AUTONOMOUS,
     "L2_CONFIRM": SensitivityLevel.L2_CONFIRM,
     "L3_CRITICAL": SensitivityLevel.L3_CRITICAL,
+    # Short forms accepted in host action manifests.
+    "L1": SensitivityLevel.L1_AUTONOMOUS,
+    "L2": SensitivityLevel.L2_CONFIRM,
+    "L3": SensitivityLevel.L3_CRITICAL,
     "1": SensitivityLevel.L1_AUTONOMOUS,
     "2": SensitivityLevel.L2_CONFIRM,
     "3": SensitivityLevel.L3_CRITICAL,

@@ -42,8 +42,12 @@ async def execute_node(state: CopilotState) -> CopilotState:
     except ValueError:
         return {**state, "status": STATUS_REFUSED, "refusal_code": "unknown_adapter"}
 
+    # Forward the verified user JWT so the host API authenticates the call as the
+    # user (empty → anonymous, e.g. dev-open mode). Read from the ephemeral state
+    # key, never from host_context.
+    bearer = state.get("auth_bearer") or None
     try:
-        exec_dict = await adapter.execute(call)
+        exec_dict = await adapter.execute(call, bearer=bearer)
         result_dict = {
             "steps": [
                 {

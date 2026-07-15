@@ -188,6 +188,89 @@ async def test_run_chat_l1_executes():
 
 
 @pytest.mark.asyncio
+async def test_run_chat_l1_forwards_auth_bearer_to_adapter():
+    """The verified JWT in state.auth_bearer is forwarded on the host API call."""
+    classify_resp = json.dumps({
+        "category": "action",
+        "intent": "search for products",
+        "action_name": "search_products",
+        "action_args": {"query": "shoes"},
+    })
+    with patch("copilot.nodes.classify.llm.chat_completion", new_callable=AsyncMock) as mock_llm, \
+         patch("copilot.actions.ApiExecutionAdapter.execute", new_callable=AsyncMock) as mock_exec:
+        mock_llm.return_value = classify_resp
+        mock_exec.return_value = {"status_code": 200, "ok": True, "body": []}
+
+        state = {
+            "message": "search for shoes",
+            "host_context": {"session_ref": "s1", "user_ref": "u1", "page_url": ""},
+            "auth_bearer": "user-jwt-xyz",
+            "correlation_id": "cid-1",
+        }
+        await run_chat(state)
+
+    mock_exec.assert_awaited_once()
+    assert mock_exec.await_args.kwargs.get("bearer") == "user-jwt-xyz"
+
+
+@pytest.mark.asyncio
+async def test_run_chat_l1_no_bearer_forwards_none():
+    """Absent auth_bearer → adapter called with bearer=None (anonymous host call)."""
+    classify_resp = json.dumps({
+        "category": "action",
+        "intent": "search for products",
+        "action_name": "search_products",
+        "action_args": {"query": "shoes"},
+    })
+    with patch("copilot.nodes.classify.llm.chat_completion", new_callable=AsyncMock) as mock_llm, \
+         patch("copilot.actions.ApiExecutionAdapter.execute", new_callable=AsyncMock) as mock_exec:
+        mock_llm.return_value = classify_resp
+        mock_exec.return_value = {"status_code": 200, "ok": True, "body": []}
+
+        state = {
+            "message": "search for shoes",
+            "host_context": {"session_ref": "s1", "user_ref": "u1", "page_url": ""},
+            "correlation_id": "cid-1",
+        }
+        await run_chat(state)
+
+    mock_exec.assert_awaited_once()
+    assert mock_exec.await_args.kwargs.get("bearer") is None
+
+
+@pytest.mark.asyncio
+async def test_run_confirm_forwards_auth_bearer_to_adapter():
+    """run_confirm forwards its bearer arg to the host API call (L2 path)."""
+    from copilot.graph import run_confirm
+    from copilot.store import InMemoryPlanStore
+
+    store = InMemoryPlanStore()
+    plan_id = await store.create_plan(
+        action_name="update_profile",
+        action_args={"display_name": "Alice"},
+        sensitivity_level=2,
+        session_ref="s1",
+        correlation_id="cid-1",
+        ttl_seconds=300,
+    )
+
+    with patch("copilot.actions.ApiExecutionAdapter.execute", new_callable=AsyncMock) as mock_exec:
+        mock_exec.return_value = {"status_code": 200, "ok": True, "body": {"updated": True}}
+        result = await run_confirm(
+            plan_id=plan_id,
+            host_context={"session_ref": "s1", "user_ref": "u1"},
+            code=None,
+            store=store,
+            correlation_id="cid-1",
+            bearer="user-jwt-xyz",
+        )
+
+    assert result.status == STATUS_EXECUTED
+    mock_exec.assert_awaited_once()
+    assert mock_exec.await_args.kwargs.get("bearer") == "user-jwt-xyz"
+
+
+@pytest.mark.asyncio
 async def test_run_chat_question_returns_answered(kb_index):
     classify_resp = json.dumps({
         "category": "question",

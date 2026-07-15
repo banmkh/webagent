@@ -1,0 +1,67 @@
+{
+  "version": 1,
+  "actions": [
+    {
+      "name": "topup_wallet",
+      "description": "Add funds to the signed-in user's wallet balance. Required: amount (a positive number of currency units).",
+      "sensitivity": "L2",
+      "method": "POST",
+      "path": "/api/wallet/topup",
+      "args": [
+        { "name": "amount", "required": true, "description": "Amount to add to the wallet (positive number)" }
+      ],
+      "body": { "amount": "{amount}" },
+      "consequences": ["Add {amount} to your wallet balance"]
+    },
+    {
+      "name": "redeem_key",
+      "description": "Redeem a game activation key and add the game to the user's library. Required: key_code.",
+      "sensitivity": "L2",
+      "method": "POST",
+      "path": "/api/keys/redeem",
+      "args": [
+        { "name": "key_code", "required": true, "description": "The activation key code to redeem" }
+      ],
+      "body": { "key_code": "{key_code}" },
+      "consequences": ["Redeem the activation key and add the game to your library"]
+    },
+    {
+      "name": "update_profile",
+      "description": "Update the signed-in user's public profile. Optional: display_name, bio.",
+      "sensitivity": "L2",
+      "method": "PUT",
+      "path": "/api/profiles/me",
+      "args": [
+        { "name": "display_name", "required": false, "description": "New display name (max 50 chars)" },
+        { "name": "bio", "required": false, "description": "New profile bio (max 500 chars)" }
+      ],
+      "body": { "display_name": "{display_name}", "bio": "{bio}" },
+      "consequences": ["Update your public profile"]
+    },
+    {
+      "name": "buy_game",
+      "description": "Purchase a specific game the user has already identified. Required: game_id (the id of the chosen game).",
+      "sensitivity": "L3",
+      "method": "POST",
+      "path": "/api/purchases/{game_id}",
+      "args": [
+        { "name": "game_id", "required": true, "resource": true, "description": "The id of the game to purchase" }
+      ],
+      "consequences": [
+        "Purchase the selected game",
+        "Charge the price to your wallet balance"
+      ]
+    },
+    {
+      "name": "get_download_link",
+      "description": "Get a download link for a game the user already owns. Required: game_id.",
+      "sensitivity": "L1",
+      "method": "GET",
+      "path": "/api/downloads/{game_id}/link",
+      "args": [
+        { "name": "game_id", "required": true, "resource": true, "description": "The id of an owned game to download" }
+      ],
+      "consequences": []
+    }
+  ]
+}

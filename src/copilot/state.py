@@ -16,6 +16,13 @@ class CopilotState(TypedDict, total=False):
     auth_user_ref: str
     auth_roles: list[str]
 
+    # The raw verified user JWT, forwarded on host API calls so the host sees the
+    # real user (execute_node → adapter Authorization header). SECRET + EPHEMERAL:
+    # set only for the in-memory request; the graph has no checkpointer so it is
+    # never persisted, and it is deliberately kept OUT of host_context (which is
+    # logged) — never add it to logs or the persisted plan.
+    auth_bearer: str
+
     # Request tracing
     correlation_id: str
 

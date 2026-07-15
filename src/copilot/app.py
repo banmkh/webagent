@@ -182,6 +182,11 @@ class HostContextModel(BaseModel):
     # Short-lived host-signed user JWT (CDP-style). Verified server-side (auth.py);
     # its signature — not this field's presence — is what grants authenticated status.
     auth_token: str = ""
+    # The user's REAL host-session token (e.g. the site's own login bearer). The
+    # aud=copilot JWT above authenticates the user TO the co-pilot, but the host's
+    # own API rejects it; api_token is the host-native token forwarded on action
+    # calls so the host API authenticates them as the user. Never logged/persisted.
+    api_token: str = ""
 
 
 class ChatRequest(BaseModel):
@@ -254,6 +259,7 @@ async def _run_chat_and_persist(
     authenticated = auth.authenticated or not cfg_auth.auth_public_key
     hc = req.host_context.model_dump()
     hc.pop("auth_token", None)
+    hc.pop("api_token", None)
     if auth.authenticated:
         hc["user_ref"] = auth.user_ref
     state: dict[str, Any] = {
@@ -262,6 +268,15 @@ async def _run_chat_and_persist(
         "authenticated": authenticated,
         "auth_user_ref": auth.user_ref,
         "auth_roles": list(auth.roles),
+        # Bearer forwarded on host API calls (execute_node) so the host authenticates
+        # the action AS THE USER. Prefer the host-native session token (api_token);
+        # fall back to the aud=copilot JWT for hosts not yet supplying one. Only a
+        # VERIFIED caller's token is forwarded; never logged or persisted.
+        "auth_bearer": (
+            req.host_context.api_token or req.host_context.auth_token
+            if auth.authenticated
+            else ""
+        ),
         "correlation_id": cid,
     }
     try:
@@ -390,8 +405,12 @@ async def confirm(
         return _error("authentication_required", "Sign in to use this feature", cid, 401)
     hc = req.host_context.model_dump()
     hc.pop("auth_token", None)
+    hc.pop("api_token", None)
     if auth.authenticated:
         hc["user_ref"] = auth.user_ref
+    # Forward the host-native session token (api_token) so the executed action hits
+    # the host API as the user; fall back to the aud=copilot JWT if none supplied.
+    bearer = (req.host_context.api_token or req.host_context.auth_token) if auth.authenticated else None
 
     store = request.app.state.store
 
@@ -402,6 +421,7 @@ async def confirm(
             code=req.code or None,
             store=store,
             correlation_id=cid,
+            bearer=bearer,
         )
     except Exception:
         return _error("internal_error", "An internal error occurred", cid, 500)

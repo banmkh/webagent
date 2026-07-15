@@ -205,6 +205,7 @@ async def run_confirm(
     code: str | None,
     store: Any,
     correlation_id: str,
+    bearer: str | None = None,
 ) -> AgentResult:
     """Confirm pipeline: verify → claim → re-derive call → execute.
 
@@ -269,10 +270,11 @@ async def run_confirm(
     except ActionError:
         return AgentResult(status=STATUS_REFUSED, refusal_code="action_build_error")
 
-    # Step 5: Execute via the shared API adapter.
+    # Step 5: Execute via the shared API adapter. Forward the verified user JWT so
+    # the host API authenticates the call as the user (None → anonymous).
     adapter = get_adapter("api")
     try:
-        exec_dict = await adapter.execute(call)
+        exec_dict = await adapter.execute(call, bearer=bearer)
     except Exception:
         return AgentResult(status=STATUS_REFUSED, refusal_code="execution_failed")
 
