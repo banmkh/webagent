@@ -106,6 +106,11 @@ To actually execute as the user, the co-pilot forwards a bearer to the host API.
 - So `host_context.api_token` carries the user's **real host-session token**, and the execute
   adapter forwards **that** as `Authorization: Bearer` (`api_token` preferred over the copilot JWT;
   the JWT is the fallback for hosts not yet supplying one).
+- **The widget supplies it** via a `getApiToken` hook (parallel to `getAuthToken`), merged into
+  `host_context` per request by the API client. The host wires
+  `getApiToken: () => localStorage.getItem('access_token')`. Without this the co-pilot only has the
+  aud=copilot JWT to forward, which the host API rejects — the concrete symptom is action calls
+  failing **401** (e.g. `list_owned failed (401)`).
 - Forwarded **only for a VERIFIED caller**, and **never logged or persisted**: it is kept out of
   `host_context` and threaded through the ephemeral `auth_bearer` state key into `execute_node`
   (L1) and `run_confirm` (L2/L3). The graph has no checkpointer, so state never survives the
