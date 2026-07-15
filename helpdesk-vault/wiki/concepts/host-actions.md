@@ -123,16 +123,49 @@ it:
 | `topup_wallet` | L2 | `POST /api/wallet/topup` | `{amount}` |
 | `redeem_key` | L2 | `POST /api/keys/redeem` | `{key_code}` |
 | `update_profile` | L2 | `PUT /api/profiles/me` | optional `display_name` / `bio` |
-| `buy_game` | L3 | `POST /api/purchases/{game_id}` | `game_id` declared `resource: true` |
-| `get_download_link` | L1 | `GET /api/downloads/{game_id}/link` | `game_id` declared `resource: true` |
+| `list_my_games` | L1 | `GET /api/purchases/` | no args — read the user's library |
+| `buy_game` | L3 | `POST /api/purchases/{game_id}` | takes a **`title`**; `game_id` resolved server-side (below) |
+| `get_download_link` | L1 | `GET /api/downloads/{game_id}/link` | takes a **`title`**; `game_id` resolved server-side |
+
+## Resolving a title to an id (the `resolve` block)
+
+Users say *"buy War Thunder"*, not *"buy game `a1b2…`"*. So an action may declare a **`resolve`**
+block: a read lookup that turns a user-supplied value into a resource id **before** the state-changing
+call, so **the LLM never has to supply an id at all** — the advertised arg is just `title`.
+
+```json
+"resolve": {
+  "from": "title",                       // the user arg to resolve
+  "into": "game_id",                     // the path/body key it fills
+  "method": "GET",
+  "path": "/api/games/?search={title}",  // read lookup on the host API
+  "list_key": "items",                   // array key in the response
+  "match_field": "title",                // exact (case-insensitive) match wins
+  "id_field": "id"                       // field to lift as the id
+}
+```
+
+`resolve_action_args` (in `action_manifest.py`) runs in the execute path — `execute_node` (L1) and
+`run_confirm` (L2/L3) — **before** `build`, using the **same forwarded user token**, so the lookup
+only sees what the user may see. Match rules, tuned for safety on an L3 purchase:
+
+- an **exact** case-insensitive match on `match_field` wins;
+- else a **single** result is used;
+- else (zero, or several with no exact match) it **raises** → the turn refuses (`resolve_failed`)
+  rather than guess a wrong id.
+
+This is **stronger** than a user-supplied `resource: true` id: the id is produced by a trusted
+server lookup and **overwrites** anything the args carried, so a crafted `game_id` can't smuggle a
+different purchase past the title the user actually named. The `resource: true` opt-in still exists
+for cases where the caller genuinely holds an id, but the resolve path is preferred for
+name-addressable resources.
 
 ## Known gap / future
 
-`buy_game` / `get_download_link` accept a `game_id` **resource** arg the LLM must supply from the
-user's own words — a hostile prompt could still name *some* id. A safer future step is a two-stage
-**resolve-by-title → id** lookup before the state-changing call (the current single-`HTTPCall`
-`build` cannot do a lookup). The security boundary today remains the host's own authorization on
-the forwarded token.
+Resolution matches on **one field** (a title) against the host's own search; a site whose titles
+collide heavily would hit the "ambiguous → refuse" path often and want a richer disambiguation
+(e.g. surfacing the candidates back to the user to pick). The security boundary in every case
+remains the host's own authorization on the forwarded token.
 
 ## See also
 
