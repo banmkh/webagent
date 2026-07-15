@@ -1,7 +1,7 @@
 ---
 type: ops
 tags: [ops, configuration, environment, secrets]
-updated: 2026-07-09
+updated: 2026-07-15
 status: current
 sources: [".env.example", "docker-compose.yml", "src/copilot/config.py"]
 ---
@@ -25,6 +25,7 @@ Variables are read from the process environment (in local dev, from `.env`, copi
 | `CLASSIFY_MODEL` | *(empty → `COPILOT_MODEL`)* | Model for the classify node. |
 | `EVAL_MODEL` | *(empty → `COPILOT_MODEL`)* | Model for the critic; a *different family* is recommended to decorrelate errors from the answerer. |
 | `COPILOT_MAX_TOKENS` | `768` | Per-request output token cap (keeps within free-tier ceilings). |
+| `COPILOT_CLASSIFY_MAX_TOKENS` | `64` | Output cap for the classify call *only*, separate from the answer budget, so routing survives a lower affordability ceiling than a full answer. Small (classify emits a short JSON verdict) but sized to fit `action_args` without truncating — see [[wiki/llm/failure-modes]]. |
 
 Model routing rationale is in [[wiki/llm/provider-and-models]]; the critic in [[wiki/concepts/abstain-and-critic]].
 
