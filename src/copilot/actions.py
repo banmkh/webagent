@@ -67,6 +67,11 @@ class Action:
     build: Callable[[dict[str, Any], "ActionBuildCtx"], HTTPCall]
     consequences: Callable[[dict[str, Any], "ActionBuildCtx"], list[str]]
     adapter: str = "api"
+    # Optional server-side lookup that turns a user-supplied value (e.g. a game
+    # title) into a resource id BEFORE build, via a read call on the host API — so
+    # the LLM never supplies an id. Declarative dict from the manifest; resolved by
+    # action_manifest.resolve_action_args in the execute path. None → no lookup.
+    resolve: "dict[str, Any] | None" = None
 
 
 def _validate_args(

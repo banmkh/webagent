@@ -39,28 +39,55 @@
       "consequences": ["Update your public profile"]
     },
     {
+      "name": "list_my_games",
+      "description": "List the games the signed-in user owns. No arguments.",
+      "sensitivity": "L1",
+      "method": "GET",
+      "path": "/api/purchases/",
+      "args": [],
+      "consequences": []
+    },
+    {
       "name": "buy_game",
-      "description": "Purchase a specific game the user has already identified. Required: game_id (the id of the chosen game).",
+      "description": "Purchase a game by its title (e.g. 'buy War Thunder'). Required: title. The server resolves the title to the exact game before charging.",
       "sensitivity": "L3",
       "method": "POST",
       "path": "/api/purchases/{game_id}",
       "args": [
-        { "name": "game_id", "required": true, "resource": true, "description": "The id of the game to purchase" }
+        { "name": "title", "required": true, "description": "The title of the game to purchase, e.g. \"War Thunder\"" }
       ],
+      "resolve": {
+        "from": "title",
+        "into": "game_id",
+        "method": "GET",
+        "path": "/api/games/?search={title}",
+        "list_key": "items",
+        "match_field": "title",
+        "id_field": "id"
+      },
       "consequences": [
-        "Purchase the selected game",
-        "Charge the price to your wallet balance"
+        "Purchase the game matching \"{title}\"",
+        "Charge the game's price to your wallet balance"
       ]
     },
     {
       "name": "get_download_link",
-      "description": "Get a download link for a game the user already owns. Required: game_id.",
+      "description": "Get a download link for a game the user owns, by its title. Required: title.",
       "sensitivity": "L1",
       "method": "GET",
       "path": "/api/downloads/{game_id}/link",
       "args": [
-        { "name": "game_id", "required": true, "resource": true, "description": "The id of an owned game to download" }
+        { "name": "title", "required": true, "description": "The title of an owned game to download" }
       ],
+      "resolve": {
+        "from": "title",
+        "into": "game_id",
+        "method": "GET",
+        "path": "/api/games/?search={title}",
+        "list_key": "items",
+        "match_field": "title",
+        "id_field": "id"
+      },
       "consequences": []
     }
   ]

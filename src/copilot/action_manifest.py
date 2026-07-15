@@ -145,29 +145,40 @@ def _validate_manifest_args(
     args: dict[str, Any],
     specs: list[ArgSpec],
     resource_args: frozenset[str],
+    resolved_keys: frozenset[str] = frozenset(),
 ) -> None:
-    """Reject unknown keys, identity ids, and undeclared *_id keys; enforce required."""
-    allowed = {s.name for s in specs}
+    """Reject unknown keys, identity ids, and undeclared *_id keys; enforce required.
+
+    `resolved_keys` are server-produced ids injected by resolve_action_args (never
+    LLM-supplied, and overwritten from a trusted lookup each call) — allowed as
+    known keys and permitted as *_id, but never advertised in the action's args.
+    """
+    allowed = {s.name for s in specs} | resolved_keys
     for key in args:
         if key not in allowed:
             raise ActionError(f"{action_name}: unexpected argument key: {key!r}")
         if key in _IDENTITY_DENYLIST:
             raise ActionError(f"{action_name}: IDOR-rejected identity key: {key!r}")
-        if _is_idor_key(key) and key not in resource_args:
+        if _is_idor_key(key) and key not in resource_args and key not in resolved_keys:
             raise ActionError(f"{action_name}: IDOR-rejected id key (not declared resource): {key!r}")
     for spec in specs:
         if spec.required and (spec.name not in args or args[spec.name] in (None, "")):
             raise ActionError(f"{action_name}: {spec.name} is required")
 
 
-def _make_build(spec: dict[str, Any], specs: list[ArgSpec], resource_args: frozenset[str]):
+def _make_build(
+    spec: dict[str, Any],
+    specs: list[ArgSpec],
+    resource_args: frozenset[str],
+    resolved_keys: frozenset[str] = frozenset(),
+):
     name = spec["name"]
     method = spec["method"].upper()
     path_tmpl = spec["path"]
     body_tmpl = spec.get("body")
 
     def build(args: dict[str, Any], ctx: ActionBuildCtx) -> HTTPCall:
-        _validate_manifest_args(name, args, specs, resource_args)
+        _validate_manifest_args(name, args, specs, resource_args, resolved_keys)
         path = _substitute_str(path_tmpl, args, ctx, url=True)
         body = _substitute_body(body_tmpl, args, ctx) if body_tmpl is not None else None
         if isinstance(body, dict) and not body:
@@ -215,15 +226,37 @@ def _build_action(spec: dict[str, Any]) -> Action:
             ArgSpec(name=aname, required=bool(a.get("required", False)), description=a.get("description", ""))
         )
 
+    resolve = _validate_resolve(spec)
+    resolved_keys = frozenset({resolve["into"]}) if resolve else frozenset()
+
     return Action(
         name=spec["name"],
         description=spec["description"],
         sensitivity=level,
         args=specs,
-        build=_make_build(spec, specs, frozenset(resource_args)),
+        build=_make_build(spec, specs, frozenset(resource_args), resolved_keys),
         consequences=_make_consequences(spec),
         adapter=spec.get("adapter", "api"),
+        resolve=resolve,
     )
+
+
+def _validate_resolve(spec: dict[str, Any]) -> dict[str, Any] | None:
+    """Validate an optional `resolve` block (title → id server-side lookup)."""
+    resolve = spec.get("resolve")
+    if resolve is None:
+        return None
+    name = spec["name"]
+    if not isinstance(resolve, dict):
+        raise ManifestError(f"action {name!r}: resolve must be an object")
+    for key in ("from", "into", "path"):
+        if key not in resolve:
+            raise ManifestError(f"action {name!r}: resolve missing {key!r}")
+    into = resolve["into"]
+    if into in _IDENTITY_DENYLIST:
+        raise ManifestError(f"action {name!r}: resolve 'into' cannot be an identity id ({into!r})")
+    # `into` is server-produced, so it may be a *_id (that is the whole point).
+    return resolve
 
 
 def parse_manifest(data: dict[str, Any]) -> list[Action]:
@@ -267,3 +300,68 @@ def load_manifest_actions() -> list[Action] | None:
             raise ManifestError(f"COPILOT_ACTIONS_MANIFEST is not valid JSON: {exc}") from exc
         return parse_manifest(data)
     return None
+
+
+async def resolve_action_args(
+    action: Action,
+    args: dict[str, Any],
+    ctx: ActionBuildCtx,
+    adapter: Any,
+    bearer: str | None = None,
+) -> dict[str, Any]:
+    """Run an action's `resolve` lookup (if any) and return args with the id injected.
+
+    A `resolve` block turns a user-supplied value (e.g. a game title) into a
+    resource id via a READ call on the host API, so the LLM never has to supply
+    the id. The lookup is done with the SAME forwarded user token, so it only sees
+    what the user may see. Returns args unchanged when the action has no resolve
+    block. Raises ActionError on a missing/failed lookup or an ambiguous match —
+    the caller maps that to a refusal so nothing is executed against a wrong id.
+    """
+    spec = action.resolve
+    if not spec:
+        return args
+
+    from_arg = spec["from"]
+    into = spec["into"]
+    query = args.get(from_arg)
+    if query in (None, ""):
+        raise ActionError(f"{action.name}: {from_arg!r} is required to resolve {into!r}")
+
+    path = _substitute_str(spec["path"], args, ctx, url=True)
+    call = HTTPCall(method=str(spec.get("method", "GET")).upper(), path=path)
+    result = await adapter.execute(call, bearer=bearer)
+    if not result.get("ok"):
+        raise ActionError(
+            f"{action.name}: lookup for {from_arg}={query!r} failed "
+            f"(status {result.get('status_code')})"
+        )
+
+    body = result.get("body")
+    items = body.get(spec["list_key"]) if spec.get("list_key") else body
+    if not isinstance(items, list) or not items:
+        raise ActionError(f"{action.name}: no match found for {from_arg}={query!r}")
+
+    id_field = spec.get("id_field", "id")
+    match_field = spec.get("match_field")
+    chosen: dict[str, Any] | None = None
+    if match_field:
+        q = str(query).strip().lower()
+        exact = [it for it in items if isinstance(it, dict) and str(it.get(match_field, "")).strip().lower() == q]
+        if len(exact) == 1:
+            chosen = exact[0]
+        elif len(exact) > 1:
+            raise ActionError(f"{action.name}: {query!r} matches more than one item — please be more specific")
+    if chosen is None:
+        if len(items) == 1 and isinstance(items[0], dict):
+            chosen = items[0]
+        else:
+            names = ", ".join(
+                str(it.get(match_field or id_field)) for it in items[:5] if isinstance(it, dict)
+            )
+            raise ActionError(f"{action.name}: {query!r} is ambiguous — did you mean one of: {names}?")
+
+    resolved_id = chosen.get(id_field)
+    if resolved_id in (None, ""):
+        raise ActionError(f"{action.name}: matched item has no {id_field!r}")
+    return {**args, into: str(resolved_id)}

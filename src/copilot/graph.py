@@ -23,6 +23,7 @@ from typing import Any
 
 from langgraph.graph import END, START, StateGraph
 
+from copilot.action_manifest import resolve_action_args
 from copilot.actions import (
     ActionBuildCtx,
     ActionError,
@@ -265,6 +266,15 @@ async def run_confirm(
 
     # Step 4: Re-derive the HTTPCall from (action_name, args) — never trust stored values.
     ctx = ActionBuildCtx(session_ref=session_ref, user_ref=user_ref)
+    adapter = get_adapter("api")
+
+    # Server-side resolve (e.g. game title → id) before building, using the same
+    # forwarded token so the lookup only sees what the user may see.
+    try:
+        action_args = await resolve_action_args(action, action_args, ctx, adapter, bearer)
+    except ActionError:
+        return AgentResult(status=STATUS_REFUSED, refusal_code="resolve_failed")
+
     try:
         call = action.build(action_args, ctx)
     except ActionError:
@@ -272,7 +282,6 @@ async def run_confirm(
 
     # Step 5: Execute via the shared API adapter. Forward the verified user JWT so
     # the host API authenticates the call as the user (None → anonymous).
-    adapter = get_adapter("api")
     try:
         exec_dict = await adapter.execute(call, bearer=bearer)
     except Exception:

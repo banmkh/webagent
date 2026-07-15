@@ -12,6 +12,7 @@ from copilot.action_manifest import (
     ManifestError,
     load_manifest_actions,
     parse_manifest,
+    resolve_action_args,
 )
 from copilot.actions import ActionBuildCtx, ActionError, get_action, reset_catalog
 from copilot.sensitivity import SensitivityLevel
@@ -229,3 +230,141 @@ def test_catalog_falls_back_to_demo(monkeypatch):
         assert get_action("search_products") is not None  # demo fallback present
     finally:
         reset_catalog()
+
+
+# ── resolve: server-side title → id lookup ────────────────────────────────────
+
+_RESOLVE_MANIFEST = {
+    "version": 1,
+    "actions": [{
+        "name": "buy_game",
+        "description": "Buy a game by title.",
+        "sensitivity": "L3",
+        "method": "POST",
+        "path": "/api/purchases/{game_id}",
+        "args": [{"name": "title", "required": True}],
+        "resolve": {
+            "from": "title", "into": "game_id", "method": "GET",
+            "path": "/api/games/?search={title}", "list_key": "items",
+            "match_field": "title", "id_field": "id",
+        },
+        "consequences": ["Buy {title}"],
+    }],
+}
+
+
+def _buy_game():
+    return {a.name: a for a in parse_manifest(_RESOLVE_MANIFEST)}["buy_game"]
+
+
+class _FakeAdapter:
+    """Minimal ExecutionAdapter stand-in returning a canned lookup response."""
+
+    def __init__(self, body, ok=True, status=200):
+        self._body, self._ok, self._status = body, ok, status
+        self.calls = []
+
+    async def execute(self, call, bearer=None):
+        self.calls.append((call, bearer))
+        return {"status_code": self._status, "ok": self._ok, "body": self._body}
+
+
+def test_resolve_block_parsed():
+    a = _buy_game()
+    assert a.resolve is not None and a.resolve["into"] == "game_id"
+    # title is the only advertised arg — game_id is NOT LLM-suppliable
+    assert [s.name for s in a.args] == ["title"]
+
+
+def test_resolve_into_cannot_be_identity_id():
+    bad = {"version": 1, "actions": [{
+        "name": "x", "description": "d", "sensitivity": "L1", "method": "POST", "path": "/x/{user_id}",
+        "resolve": {"from": "title", "into": "user_id", "path": "/s?q={title}"},
+    }]}
+    with pytest.raises(ManifestError, match="identity id"):
+        parse_manifest(bad)
+
+
+@pytest.mark.asyncio
+async def test_resolve_exact_match_wins_over_others():
+    adapter = _FakeAdapter({"items": [
+        {"id": "g1", "title": "War Thunder"},
+        {"id": "g2", "title": "War Thunder II"},
+    ]})
+    out = await resolve_action_args(_buy_game(), {"title": "war thunder"}, ActionBuildCtx(), adapter)
+    assert out["game_id"] == "g1"
+    # the lookup was issued with the search query, url-encoded
+    assert "search=war%20thunder" in adapter.calls[0][0].path
+
+
+@pytest.mark.asyncio
+async def test_resolve_single_result_used():
+    adapter = _FakeAdapter({"items": [{"id": "g9", "title": "Solitaire Deluxe"}]})
+    out = await resolve_action_args(_buy_game(), {"title": "solitaire"}, ActionBuildCtx(), adapter)
+    assert out["game_id"] == "g9"
+
+
+@pytest.mark.asyncio
+async def test_resolve_ambiguous_raises():
+    adapter = _FakeAdapter({"items": [
+        {"id": "g1", "title": "Halo"}, {"id": "g2", "title": "Halo 2"},
+    ]})
+    with pytest.raises(ActionError, match="ambiguous"):
+        await resolve_action_args(_buy_game(), {"title": "hal"}, ActionBuildCtx(), adapter)
+
+
+@pytest.mark.asyncio
+async def test_resolve_not_found_raises():
+    adapter = _FakeAdapter({"items": []})
+    with pytest.raises(ActionError, match="no match"):
+        await resolve_action_args(_buy_game(), {"title": "nope"}, ActionBuildCtx(), adapter)
+
+
+@pytest.mark.asyncio
+async def test_resolve_lookup_failure_raises():
+    adapter = _FakeAdapter({}, ok=False, status=500)
+    with pytest.raises(ActionError, match="failed"):
+        await resolve_action_args(_buy_game(), {"title": "x"}, ActionBuildCtx(), adapter)
+
+
+@pytest.mark.asyncio
+async def test_resolve_missing_from_arg_raises():
+    adapter = _FakeAdapter({"items": [{"id": "g1", "title": "x"}]})
+    with pytest.raises(ActionError, match="required to resolve"):
+        await resolve_action_args(_buy_game(), {}, ActionBuildCtx(), adapter)
+
+
+@pytest.mark.asyncio
+async def test_resolve_forwards_bearer():
+    adapter = _FakeAdapter({"items": [{"id": "g1", "title": "x"}]})
+    await resolve_action_args(_buy_game(), {"title": "x"}, ActionBuildCtx(), adapter, bearer="tok-1")
+    assert adapter.calls[0][1] == "tok-1"
+
+
+@pytest.mark.asyncio
+async def test_resolve_passthrough_when_no_resolve():
+    # topup_wallet has no resolve block → args returned unchanged, no adapter call
+    topup = {a.name: a for a in parse_manifest(_MANIFEST)}["topup_wallet"]
+    adapter = _FakeAdapter({})
+    out = await resolve_action_args(topup, {"amount": 5}, ActionBuildCtx(), adapter)
+    assert out == {"amount": 5} and adapter.calls == []
+
+
+@pytest.mark.asyncio
+async def test_resolve_then_build_produces_purchase_path():
+    action = _buy_game()
+    adapter = _FakeAdapter({"items": [{"id": "abc123", "title": "War Thunder"}]})
+    args = await resolve_action_args(action, {"title": "War Thunder"}, ActionBuildCtx(), adapter)
+    call = action.build(args, ActionBuildCtx())
+    assert call.method == "POST" and call.path == "/api/purchases/abc123"
+
+
+@pytest.mark.asyncio
+async def test_resolve_overwrites_any_injected_id():
+    """A crafted game_id in args is overwritten by the trusted lookup result."""
+    action = _buy_game()
+    adapter = _FakeAdapter({"items": [{"id": "cheap", "title": "Cheap Game"}]})
+    args = await resolve_action_args(
+        action, {"title": "Cheap Game", "game_id": "expensive-freebie"}, ActionBuildCtx(), adapter
+    )
+    assert args["game_id"] == "cheap"
