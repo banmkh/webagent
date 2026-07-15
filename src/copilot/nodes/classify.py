@@ -5,15 +5,43 @@ The classify prompt NEVER asks the LLM for a sensitivity level or any *_id field
 """
 
 import logging
+import re
 
 from copilot import llm
 from copilot.actions import catalog
 from copilot.config import load_config
 from copilot.jsonutil import extract_json
-from copilot.result import STATUS_NEEDS_CLARIFICATION
+from copilot.result import STATUS_ANSWERED, STATUS_NEEDS_CLARIFICATION
 from copilot.state import CopilotState
 
 logger = logging.getLogger(__name__)
+
+
+# A message that is ENTIRELY a greeting or sign-off (optionally addressed to the
+# bot) gets a friendly canned reply instead of the cold "I didn't understand"
+# outlier prompt. Matched deterministically BEFORE the LLM so it (1) reads warm,
+# (2) costs zero tokens, and (3) still works when the classify LLM is unreachable
+# (e.g. an upstream credit/rate error). Anchored ^…$ so "hi, how do I buy a game?"
+# does NOT match and falls through to real classification.
+_GREETING_RE = re.compile(
+    r"^\s*(?:hi+|hey+|hello+|heya|hiya|yo|sup|howdy|greetings|"
+    r"good\s+(?:morning|afternoon|evening|day)|"
+    r"thanks?|thank\s+you|thx|ty|cheers|bye|goodbye)"
+    r"[\s,.!?]*"
+    r"(?:there|assistant|bot|copilot|team)?"
+    r"[\s,.!?]*$",
+    re.IGNORECASE,
+)
+
+_GREETING_REPLY = (
+    "👋 Hi! I can answer questions from the docs and help you with supported "
+    "actions. What would you like to know or do?"
+)
+
+
+def _is_greeting(msg: str) -> bool:
+    """True only when the whole message is a bare greeting / pleasantry."""
+    return bool(msg) and _GREETING_RE.match(msg) is not None
 
 
 def _build_system_prompt() -> str:
@@ -58,8 +86,22 @@ _SYSTEM_PROMPT = _build_system_prompt()
 
 
 async def classify_node(state: CopilotState) -> CopilotState:
-    """Classify the user message. On LLM/parse failure → outlier."""
+    """Classify the user message.
+
+    A bare greeting short-circuits to a friendly canned reply (no LLM call).
+    Otherwise the LLM classifies; on LLM/parse failure → outlier.
+    """
     msg = state.get("message", "")
+
+    # Greeting short-circuit: warm reply, zero tokens, resilient to LLM outages.
+    if _is_greeting(msg):
+        return {
+            **state,
+            "category": "greeting",
+            "status": STATUS_ANSWERED,
+            "answer": _GREETING_REPLY,
+        }
+
     cfg = load_config()
     messages = [
         {"role": "system", "content": _SYSTEM_PROMPT},
@@ -67,7 +109,10 @@ async def classify_node(state: CopilotState) -> CopilotState:
     ]
     try:
         raw = await llm.chat_completion(
-            messages, temperature=0.0, model=cfg.classify_model or cfg.model
+            messages,
+            temperature=0.0,
+            max_tokens=cfg.classify_max_tokens,
+            model=cfg.classify_model or cfg.model,
         )
         parsed = extract_json(raw)
         category = parsed.get("category", "outlier")

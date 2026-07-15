@@ -1,6 +1,7 @@
 """Environment loading for the co-pilot agent.
 
-Keys: OPENROUTER_API_KEY, COPILOT_MODEL, CLASSIFY_MODEL, HOST_API_BASE_URL,
+Keys: OPENROUTER_API_KEY, COPILOT_MODEL, CLASSIFY_MODEL, COPILOT_CLASSIFY_MAX_TOKENS,
+      HOST_API_BASE_URL,
       DEV_VERIFY_CODE, PLAN_TTL_SECONDS, COPILOT_SERVICE_TOKEN, COPILOT_DEV_MODE,
       KNOWLEDGE_DIR, KB_TOP_K, KB_MIN_SCORE, EMBED_MODEL, KB_SOURCE_BASE_URL,
       EVAL_ENABLED, EVAL_MODEL, EVAL_MIN, EVAL_MAX_ATTEMPTS, EVAL_STRONG_SCORE,
@@ -25,6 +26,10 @@ class Config:
     dev_mode: bool           # True = dev/test; False = production enforcement
     # Defaults preserve existing positional/keyword Config(...) call sites in tests.
     classify_model: str = ""                     # Classify model override; empty → fall back to `model`
+    classify_max_tokens: int = 64                # Own (small) output cap for classify: it emits only a short JSON
+                                                 # verdict, so a tiny budget lets classification keep working when
+                                                 # credit is too low for a full answer. 64 (not ~10) leaves room for
+                                                 # an action verdict's action_args without truncating the JSON.
     knowledge_dir: str = "helpdesk-vault/knowledge"  # Directory of markdown/text docs for the RAG corpus
     kb_top_k: int = 4                            # Retriever top-K
     kb_min_score: float = 0.3                    # Retriever min cosine-score threshold (below → abstain)
@@ -76,6 +81,7 @@ def load_config() -> Config:
         openrouter_api_key=os.environ.get("OPENROUTER_API_KEY", ""),
         model=os.environ.get("COPILOT_MODEL", "openai/gpt-4o-mini"),
         classify_model=os.environ.get("CLASSIFY_MODEL", ""),
+        classify_max_tokens=int(os.environ.get("COPILOT_CLASSIFY_MAX_TOKENS", "64")),
         host_api_base_url=os.environ.get("HOST_API_BASE_URL", "http://localhost:8000"),
         dev_verify_code=os.environ.get("DEV_VERIFY_CODE", "000000"),
         plan_ttl_seconds=int(os.environ.get("PLAN_TTL_SECONDS", "900")),
