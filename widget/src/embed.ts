@@ -13,11 +13,13 @@ export interface MountCopilotOptions {
   title?: string
   // Per-request fresh host-signed user JWT (CDP-style). Omit for guest-only.
   getAuthToken?: () => string | null | undefined | Promise<string | null | undefined>
+  // Per-request real host-session token, forwarded so the host API accepts action calls.
+  getApiToken?: () => string | null | undefined | Promise<string | null | undefined>
 }
 
 export function mountCopilot(el: Element, options: MountCopilotOptions): () => void {
-  const { apiBase, serviceToken, hostContext, accent, position, title, getAuthToken } = options
-  const api = createApiClient(window.fetch.bind(window), { apiBase, serviceToken, getAuthToken })
+  const { apiBase, serviceToken, hostContext, accent, position, title, getAuthToken, getApiToken } = options
+  const api = createApiClient(window.fetch.bind(window), { apiBase, serviceToken, getAuthToken, getApiToken })
 
   const root: Root = createRoot(el)
   root.render(createElement(CopilotWidget, { api, hostContext, accent, position, title }))

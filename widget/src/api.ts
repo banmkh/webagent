@@ -8,6 +8,11 @@ export interface ApiClientConfig {
   // null/undefined for a guest. Called before every request so an expired token
   // is refreshed. The backend verifies the signature; features require a valid one.
   getAuthToken?: () => string | null | undefined | Promise<string | null | undefined>
+  // Returns the user's REAL host-session token per request (the site's own login
+  // bearer), forwarded so the host API authenticates action calls as the user.
+  // null/undefined for a guest. The aud=copilot getAuthToken above is for co-pilot
+  // gating; this is for downstream host-API auth.
+  getApiToken?: () => string | null | undefined | Promise<string | null | undefined>
 }
 
 export interface StreamHandlers {
@@ -143,20 +148,33 @@ async function consumeStream(body: ReadableStream<Uint8Array>, handlers: StreamH
 }
 
 export function createApiClient(fetchImpl: FetchImpl, config: ApiClientConfig): ApiClient {
-  const { apiBase, serviceToken, getAuthToken } = config
+  const { apiBase, serviceToken, getAuthToken, getApiToken } = config
   const headers = buildHeaders(serviceToken)
   let streamingUnsupported = false
 
-  // Merge a fresh user JWT into host_context for each request. Guarded: a throwing
-  // or absent getter degrades to a guest request rather than failing the send.
+  // Merge fresh tokens into host_context for each request. Guarded: a throwing or
+  // absent getter degrades to a guest request rather than failing the send.
+  // auth_token = the aud=copilot JWT (co-pilot gating); api_token = the real
+  // host-session token (forwarded so the host API accepts action calls).
   async function withAuth(hostContext: HostContext): Promise<HostContext> {
-    if (!getAuthToken) return hostContext
-    try {
-      const token = await getAuthToken()
-      return token ? { ...hostContext, auth_token: token } : hostContext
-    } catch {
-      return hostContext
+    let ctx = hostContext
+    if (getAuthToken) {
+      try {
+        const token = await getAuthToken()
+        if (token) ctx = { ...ctx, auth_token: token }
+      } catch {
+        // ignore — degrade to guest
+      }
     }
+    if (getApiToken) {
+      try {
+        const token = await getApiToken()
+        if (token) ctx = { ...ctx, api_token: token }
+      } catch {
+        // ignore — degrade without the api token
+      }
+    }
+    return ctx
   }
 
   async function chat(message: string, hostContext: HostContext): Promise<AgentResult> {
