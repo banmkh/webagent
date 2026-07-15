@@ -112,20 +112,42 @@ To actually execute as the user, the co-pilot forwards a bearer to the host API.
   request. The co-pilot introduces **no trust anchor of its own** — it can only do what the user's
   own token already permits, and the host API applies its own authorization (`require_role`, etc.).
 
-## The shipped steam-clone manifest
+## The shipped steam-clone manifest — DERIVED from `ai-actions.json`
 
-`manifests/steamclone.actions.json` is the concrete example, mounted into the container via
-docker-compose (`COPILOT_ACTIONS_MANIFEST_PATH`) and baked into the image so the suite validates
-it:
+steam-clone already publishes a complete, self-describing action catalog at
+`/help/ai-actions.json` (44 actions with `method`/`path`/`role`/`confirm`/`side_effects`/typed
+`body`). Rather than hand-maintain a parallel manifest, the **operator ingests that file at
+build/deploy time** via `scripts/derive_manifest.py`, which transforms it into the co-pilot's
+schema — `manifests/steamclone.actions.json`, mounted via docker-compose
+(`COPILOT_ACTIONS_MANIFEST_PATH`) and baked into the image so the suite validates it.
 
-| Action | Level | Endpoint | Notes |
-|---|---|---|---|
-| `topup_wallet` | L2 | `POST /api/wallet/topup` | `{amount}` |
-| `redeem_key` | L2 | `POST /api/keys/redeem` | `{key_code}` |
-| `update_profile` | L2 | `PUT /api/profiles/me` | optional `display_name` / `bio` |
-| `list_my_games` | L1 | `GET /api/purchases/` | no args — read the user's library |
-| `buy_game` | L3 | `POST /api/purchases/{game_id}` | takes a **`title`**; `game_id` resolved server-side (below) |
-| `get_download_link` | L1 | `GET /api/downloads/{game_id}/link` | takes a **`title`**; `game_id` resolved server-side |
+This is the security boundary in action: the manifest is **operator-vetted config generated from a
+snapshot**, never read live from the (spoofable) page. Regenerate with:
+
+```
+python scripts/derive_manifest.py <path-to>/ai-actions.json -o manifests/steamclone.actions.json
+```
+
+The transform's mapping:
+
+| `ai-actions.json` | co-pilot manifest |
+|---|---|
+| `confirm: true` (money/destructive) | **L3** |
+| write, `confirm: false` (`side_effects` non-empty) | **L2** |
+| read-only | **L1** |
+| `{game_id}` path param | a **`title`** arg + a `resolve` block (title→id) |
+| string query params (`genre`, `search`) | args → query string |
+| int query params (`page`/`size`/`limit`) | dropped → server defaults (empty `page=` would 422) |
+| `body` fields | args + body template |
+| `side_effects` | `consequences` lines |
+
+**24 of 44** actions are derived (e.g. `list_games` browse-by-genre, `purchase_game`,
+`topup_wallet`, `get_download_link`, `list_owned`, `get_balance`, dev `create_game`, admin
+read/approve). **20 are skipped, each with a logged reason**: auth/infra/telemetry/file-upload
+(not chat-actionable); anything carrying a `user_id`/`post_id`/`conversation_id` (no safe
+resolver — social/messaging/user-admin, future work); and `update_game` (its `title` resolve arg
+collides with the body's new-`title` field). Skips are **loud**, never silent — see the script's
+stdout summary.
 
 ## Resolving a title to an id (the `resolve` block)
 
