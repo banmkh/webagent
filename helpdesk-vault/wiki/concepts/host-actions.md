@@ -200,10 +200,12 @@ Forwarding the user's session token is sound v1 (never logged/persisted, ephemer
 co-pilot still briefly holds a **reusable 60-minute credential**. The staged fix, recorded in
 FUTURE.md with a decision-log entry:
 
-- **Stage 0 — short-lived delegation token.** The host mints a 5-minute, `scope: "copilot"` session
-  token (steam-clone already has the mint pattern at `/api/copilot/token`); the widget's
-  `getApiToken` fetches that instead of handing over the raw `access_token`. Same protocol, ~90% of
-  the exposure gone.
+- **Stage 0 — short-lived delegation token. ✅ SHIPPED 2026-07-15** (steam-clone `f60a86f`). The
+  host mints a 5-minute, `scope: "copilot"` session token at `/api/copilot/api-token` (signed like
+  a normal login token, so its `get_current_user` needed no change); the widget's `getApiToken`
+  fetches + caches that instead of handing over the raw 60-minute `access_token`, which now never
+  leaves the host origin. Proven end-to-end: the copilot executed `list_owned` (200) forwarding
+  only the 5-minute token. Same protocol, ~90% of the exposure gone.
 - **Stage 1 — client-side execution (`executeRequest`).** The widget executes the *server-vetted*
   call in the host origin (new `execute_client` status); plan/guard/verify/claim stay
   server-authoritative; the token never leaves the host at all. A protocol inversion, sliced

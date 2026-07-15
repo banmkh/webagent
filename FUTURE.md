@@ -93,12 +93,14 @@ Landed on the branch (2026-07-15, gate 341 passed):
 Queued for the v2 line (execution-model hardening, staged — see
 `helpdesk-vault/wiki/concepts/host-actions.md`):
 
-- [ ] **Stage 0 · short-lived delegation token** — steam-clone `/api/copilot/api-token`
-  mints a 5-min HS256 session token (`scope: "copilot"`, existing `create_access_token`
-  helper, `get_current_user` unchanged); widget `getApiToken` fetches+caches it instead
-  of handing over the raw 60-min `access_token`. Kills credential reusability for ~1h
-  of work. The `scope` claim is a pre-planted ceiling: hosts can later reject
-  copilot-scoped tokens on ultra-sensitive endpoints.
+- [x] **Stage 0 · short-lived delegation token** — SHIPPED 2026-07-15 (steam-clone
+  `f60a86f`). `/api/copilot/api-token` mints a 5-min HS256 session token
+  (`scope: "copilot"`, signed like a login token so `get_current_user` is unchanged);
+  the widget's `getApiToken` fetches+caches it — the raw 60-min `access_token` never
+  leaves the host origin. Proven e2e: fresh user → mint → copilot executed
+  `list_owned` (200) forwarding only the 5-min token. 3 steam-clone tests; full
+  steam-clone suite 167 green. The `scope` claim is the pre-planted ceiling for
+  hosts to later reject copilot-scoped tokens on ultra-sensitive endpoints.
 - [ ] **Stage 1 · client-side execution (`executeRequest`)** — invert the last hop:
   widget declares `exec_mode: "client"`; copilot returns the *vetted* call
   (new `execute_client` status) instead of executing; plan/guard/verify/claim stay
