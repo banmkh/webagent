@@ -6,6 +6,10 @@ services:
     environment:
       OPENROUTER_API_KEY: "${OPENROUTER_API_KEY:-}"
       COPILOT_MODEL: "${COPILOT_MODEL:-openai/gpt-4o-mini}"
+      # OpenAI-compatible backend override; empty → OpenRouter. Local dev can point
+      # at scripts/claude_llm_shim.py (http://host.docker.internal:8096/v1).
+      COPILOT_LLM_BASE_URL: "${COPILOT_LLM_BASE_URL:-}"
+      EVAL_ENABLED: "${EVAL_ENABLED:-true}"
       # Per-request output cap — keep under the free-tier OpenRouter per-request ceiling.
       COPILOT_MAX_TOKENS: "${COPILOT_MAX_TOKENS:-768}"
       HOST_API_BASE_URL: "${HOST_API_BASE_URL:-http://host.docker.internal:8000}"
