@@ -318,3 +318,62 @@ describe('AgentResultView refused', () => {
     expect(screen.getByText(/Refused: unknown_action/)).toBeInTheDocument()
   })
 })
+
+describe('Executed action results', () => {
+  const renderExecuted = (steps: unknown) =>
+    render(
+      <AgentResultView
+        result={{ status: 'executed', result: { steps } } as AgentResult}
+        live
+        pending={false}
+        verifyCode=""
+        onVerifyCodeChange={noop}
+        onConfirm={noop}
+        onVerify={noop}
+        onCancel={noop}
+      />,
+    )
+
+  it('renders a list read (games) with titles and details, not just the status', () => {
+    renderExecuted([
+      {
+        action: 'list_games',
+        status_code: 200,
+        ok: true,
+        result: {
+          items: [
+            { id: 'g1', title: 'War Thunder', genre: 'action', price: 0 },
+            { id: 'g2', title: 'Doom', genre: 'action', price: 20 },
+          ],
+          total: 2,
+        },
+      },
+    ])
+    expect(screen.getByText(/War Thunder/)).toBeInTheDocument()
+    expect(screen.getByText(/Doom/)).toBeInTheDocument()
+    expect(screen.getByText(/Free/)).toBeInTheDocument()
+    expect(screen.getByText(/\$20/)).toBeInTheDocument()
+  })
+
+  it('renders an object read (balance) as key/value lines', () => {
+    renderExecuted([{ action: 'get_balance', status_code: 200, ok: true, result: { balance: 42 } }])
+    expect(screen.getByText(/balance:/)).toBeInTheDocument()
+    expect(screen.getByText(/42/)).toBeInTheDocument()
+  })
+
+  it('shows Done. for a write action with no returned body', () => {
+    renderExecuted([{ action: 'topup_wallet', status_code: 200, ok: true }])
+    expect(screen.getByText(/Done\./)).toBeInTheDocument()
+  })
+
+  it('shows an empty-results note for an empty list', () => {
+    renderExecuted([{ action: 'list_owned', status_code: 200, ok: true, result: { items: [] } }])
+    expect(screen.getByText(/No results/i)).toBeInTheDocument()
+  })
+
+  it('surfaces a failed step with its status code', () => {
+    renderExecuted([{ action: 'purchase_game', status_code: 402, ok: false, error: 'insufficient funds' }])
+    expect(screen.getByText(/purchase_game failed \(402\)/)).toBeInTheDocument()
+    expect(screen.getByText(/insufficient funds/)).toBeInTheDocument()
+  })
+})
