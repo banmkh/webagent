@@ -71,6 +71,8 @@ def respond_node(state: CopilotState) -> CopilotState:
     elif status == STATUS_EXECUTED:
         result = AgentResult(
             status=STATUS_EXECUTED,
+            # Optional narration from execute_node (presentation-only; "" when disabled/failed).
+            answer=state.get("answer", ""),
             result=_build_exec_result(state.get("result")),
         )
 

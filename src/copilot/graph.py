@@ -32,6 +32,7 @@ from copilot.actions import (
 )
 from copilot.config import load_config
 from copilot.guardrails import DevStubVerifier, VerificationError, enforce_verification
+from copilot.narrate import narrate_result
 from copilot.nodes.classify import classify_node
 from copilot.nodes.evaluate import evaluate_node
 from copilot.nodes.execute import execute_node
@@ -306,7 +307,17 @@ async def run_confirm(
         result=exec_dict.get("body"),
         error="" if ok else error_summary(exec_dict.get("body")),
     )
+    # Optional presentation-only narration (fail-open; see narrate.py guardrails).
+    answer = ""
+    if cfg.narrate_results and ok and exec_dict.get("body") is not None:
+        answer = await narrate_result(
+            action_name,
+            action_args,
+            exec_dict["body"],
+            max_tokens=cfg.narrate_max_tokens,
+        )
     return AgentResult(
         status=STATUS_EXECUTED,
+        answer=answer,
         result=ExecutionResult(steps=[step]),
     )

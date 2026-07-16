@@ -57,6 +57,11 @@ class Config:
     crawl_allow_private: bool = False             # DEV ONLY: allow crawling private/loopback hosts (SSRF guard off)
     crawl_knowledge_gate: bool = True             # Embedding-centroid gate: drop clearly catalog-side pages during crawl
     crawl_knowledge_margin: float = 0.05          # Drop only when keep-vs-drop score < -margin (borderline pages kept)
+    # Result narration (see narrate.py): one post-execution LLM call turning the raw API body
+    # into a short natural-language answer. OFF by default — +1 LLM call ≈ +5-10 s/action on the
+    # free/shim tier. Presentation-only and fail-open; the structured result stays authoritative.
+    narrate_results: bool = False                 # NARRATE_RESULTS env; "true"/"1" to enable
+    narrate_max_tokens: int = 160                 # Output cap for the narration call
     # User auth (CDP-style signed JWT). Empty public key → auth disabled → every
     # caller is a guest (docs Q&A only; action features refused). See auth.py.
     auth_public_key: str = ""                     # Host's PEM public key that signs user JWTs; empty → guest-only
@@ -119,6 +124,8 @@ def load_config() -> Config:
         crawl_allow_private=os.environ.get("CRAWL_ALLOW_PRIVATE", "").strip().lower() in ("true", "1", "yes"),
         crawl_knowledge_gate=os.environ.get("CRAWL_KNOWLEDGE_GATE", "true").strip().lower() not in ("false", "0", "no"),
         crawl_knowledge_margin=float(os.environ.get("CRAWL_KNOWLEDGE_MARGIN", "0.05")),
+        narrate_results=os.environ.get("NARRATE_RESULTS", "").strip().lower() in ("true", "1", "yes"),
+        narrate_max_tokens=max(32, int(os.environ.get("COPILOT_NARRATE_MAX_TOKENS", "160"))),
         auth_public_key=auth_public_key,
         auth_issuer=os.environ.get("COPILOT_AUTH_ISSUER", ""),
         auth_audience=os.environ.get("COPILOT_AUTH_AUDIENCE", ""),

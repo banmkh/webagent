@@ -47,7 +47,7 @@ export type AgentResult =
   | { status: 'needs_clarification'; question: string }
   | { status: 'needs_confirmation'; plan: Plan }
   | { status: 'needs_verification'; plan: Plan }
-  | { status: 'executed'; result: { steps: Step[] } }
+  | { status: 'executed'; answer?: string; result: { steps: Step[] } }
   | { status: 'refused'; refusal_code: string }
   | { status: 'blocked'; refusal_code: string }
 

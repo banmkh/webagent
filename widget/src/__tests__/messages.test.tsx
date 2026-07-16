@@ -376,4 +376,41 @@ describe('Executed action results', () => {
     expect(screen.getByText(/purchase_game failed \(402\)/)).toBeInTheDocument()
     expect(screen.getByText(/insufficient funds/)).toBeInTheDocument()
   })
+
+  it('narrated result: answer is primary, structured data collapsed behind Show data', () => {
+    render(
+      <AgentResultView
+        result={{
+          status: 'executed',
+          answer: 'You own 2 games: War Thunder and Doom.',
+          result: {
+            steps: [
+              {
+                action: 'list_owned',
+                status_code: 200,
+                ok: true,
+                result: { items: [{ id: 'g1', title: 'War Thunder' }] },
+              },
+            ],
+          },
+        } as AgentResult}
+        live
+        pending={false}
+        verifyCode=""
+        onVerifyCodeChange={noop}
+        onConfirm={noop}
+        onVerify={noop}
+        onCancel={noop}
+      />,
+    )
+    expect(screen.getByText(/You own 2 games/)).toBeInTheDocument()
+    expect(screen.getByText(/Show data/)).toBeInTheDocument()
+    // The structured data is still in the DOM (source of truth), inside the details.
+    expect(screen.getAllByText(/War Thunder/).length).toBeGreaterThan(1)
+  })
+
+  it('no narration → structured rendering unchanged, no Show data toggle', () => {
+    renderExecuted([{ action: 'get_balance', status_code: 200, ok: true, result: { balance: 42 } }])
+    expect(screen.queryByText(/Show data/)).not.toBeInTheDocument()
+  })
 })

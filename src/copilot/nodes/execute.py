@@ -7,6 +7,8 @@ Uses get_adapter() factory so call sites are decoupled from adapter constructors
 
 from copilot.action_manifest import resolve_action_args
 from copilot.actions import ActionBuildCtx, ActionError, get_action, get_adapter
+from copilot.config import load_config
+from copilot.narrate import narrate_result
 from copilot.result import STATUS_EXECUTED, STATUS_REFUSED, error_summary
 from copilot.state import CopilotState
 
@@ -70,7 +72,18 @@ async def execute_node(state: CopilotState) -> CopilotState:
                 }
             ]
         }
-        return {**state, "status": STATUS_EXECUTED, "result": result_dict}
+        # Optional presentation-only narration (fail-open; see narrate.py guardrails).
+        cfg = load_config()
+        answer = ""
+        if cfg.narrate_results and ok and exec_dict.get("body") is not None:
+            answer = await narrate_result(
+                action_name,
+                action_args,
+                exec_dict["body"],
+                user_message=state.get("message", ""),
+                max_tokens=cfg.narrate_max_tokens,
+            )
+        return {**state, "status": STATUS_EXECUTED, "result": result_dict, "answer": answer}
     except NotImplementedError:
         return {**state, "status": STATUS_REFUSED, "refusal_code": "adapter_not_implemented"}
     except Exception:

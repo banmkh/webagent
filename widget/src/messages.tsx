@@ -195,7 +195,7 @@ function ResultData({ data }: { data: unknown }): JSX.Element | null {
 }
 
 function Executed({ result }: { result: Extract<AgentResult, { status: 'executed' }> }): JSX.Element {
-  return (
+  const steps = (
     <div>
       {result.result.steps.map((step, i) => {
         if (!step.ok) {
@@ -212,6 +212,18 @@ function Executed({ result }: { result: Extract<AgentResult, { status: 'executed
           <p key={i}>Done.</p>
         )
       })}
+    </div>
+  )
+  // Server-side narration (NARRATE_RESULTS): the short answer becomes the primary
+  // presentation; the structured data stays available (source of truth) but collapsed.
+  if (!result.answer) return steps
+  return (
+    <div>
+      <Markdown text={result.answer} />
+      <details style={{ marginTop: 6, fontSize: '0.9em', opacity: 0.85 }}>
+        <summary style={{ cursor: 'pointer' }}>Show data</summary>
+        {steps}
+      </details>
     </div>
   )
 }

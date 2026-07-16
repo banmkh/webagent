@@ -76,6 +76,20 @@ forwarded so the host API authenticates the call *as the user* — see [[wiki/co
 `get_adapter(name)` (`src/copilot/actions.py:353`) resolves `"api"` to the shared singleton,
 `"ui_automation"` to the stub, and raises `ValueError` for anything else.
 
+### Result narration (`narrate.py`)
+
+When `NARRATE_RESULTS` is on, a successful execution with a body gets ONE extra LLM call that
+turns the raw API data into a 1-3 sentence answer, emitted as `answer` alongside the structured
+`result` (which stays the source of truth — the widget renders the narration and collapses the
+data behind "Show data"). Guardrails: the narrator receives no action catalog/tools and an
+explicit untrusted-data rule (API bodies carry user-generated content); its output never
+re-enters classify/plan; any failure fails OPEN to the structured rendering. Payloads are
+trimmed (top-5 list items, 300-char strings) before prompting; output caps at
+`COPILOT_NARRATE_MAX_TOKENS` (160). Runs after the L1 `execute_node` and the L2/L3
+`run_confirm` execution; failed steps are never narrated (they keep the exact
+`error_summary` text below). Known limit: a small model can miscount trimmed lists
+(observed live: "you own two games" over a 12-item body) — presentation only, data unharmed.
+
 ### Failed-step error surfacing
 
 When an executed call comes back `ok: false`, both execute paths (the L1 `execute_node` and the
