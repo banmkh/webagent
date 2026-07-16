@@ -81,6 +81,20 @@ describe('reducer', () => {
     expect(state).toEqual(initialState)
   })
 
+  it('load replaces the transcript with a restored one and settles to idle', () => {
+    const restored = [
+      { role: 'user', text: 'earlier question' },
+      { role: 'assistant', result: { status: 'answered', answer: 'earlier answer' } },
+    ] as const
+    const afterSend = reducer(initialState, { type: 'send', text: 'mid-flight' })
+
+    const state = reducer(afterSend, { type: 'load', turns: [...restored] })
+
+    expect(state.turns).toEqual([...restored])
+    expect(state.status).toBe('idle')
+    expect(state.error).toBeUndefined()
+  })
+
   it('streamToken creates a new assistant-streaming turn on the first delta', () => {
     const afterSend = reducer(initialState, { type: 'send', text: 'hello' })
 
