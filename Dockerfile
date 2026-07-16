@@ -5,6 +5,11 @@ WORKDIR /app
 COPY pyproject.toml ./
 COPY src/ ./src/
 COPY tests/ ./tests/
+# Host action manifests — shipped so the suite validates them and the image is
+# self-contained (runtime also mounts them via a compose volume).
+COPY manifests/ ./manifests/
+# Example site profile — the suite validates the shipped sample parses.
+COPY examples/ ./examples/
 
 # HF_HOME is where fastembed caches the downloaded ONNX model.
 ENV HF_HOME=/opt/hf-cache
@@ -32,6 +37,8 @@ COPY src/ ./src/
 # Obsidian vault (helpdesk-vault/) since the 2026-07-09 docs/ → vault move;
 # keep this path in sync with the config.py KNOWLEDGE_DIR default.
 COPY helpdesk-vault/knowledge/ ./helpdesk-vault/knowledge/
+# Built-in host action manifests (also mountable via a compose volume at runtime).
+COPY manifests/ ./manifests/
 
 # Runtime needs fastembed (the embeddings extra) so the KB actually works in the
 # container — without it, init_knowledge_index fails and every question abstains.

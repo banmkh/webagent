@@ -14,8 +14,10 @@ import logging
 import re
 
 from copilot import llm
+from copilot.history import history_note
 from copilot.knowledge import ABSTAIN_ANSWER
 from copilot.result import STATUS_ANSWERED
+from copilot.site_profile import SiteProfile, site_profile
 from copilot.state import CopilotState
 
 logger = logging.getLogger(__name__)
@@ -23,11 +25,19 @@ logger = logging.getLogger(__name__)
 _ABSTAIN_SENTINEL = "<ABSTAIN>"
 _MAX_REASON_LEN = 300
 
-_SYSTEM_PROMPT = (
-    "You are a support assistant. Answer the user's question using ONLY the "
-    "information in the CONTEXT block below. Do not use outside knowledge. "
-    f"If the CONTEXT does not contain the answer, respond with exactly: {_ABSTAIN_SENTINEL}"
-)
+def _build_system_prompt(profile: SiteProfile) -> str:
+    """Persona framing FIRST (operator-tailored), then the IMMUTABLE extractive-only rule +
+    ABSTAIN sentinel LAST. With DEFAULT_PROFILE this is byte-for-byte the legacy persona
+    (pinned by test_site_prompt_parity)."""
+    name = profile.name.strip()
+    persona = f"You are {name}, a support assistant." if name else "You are a support assistant."
+    if profile.tone.strip():
+        persona += f" Keep your tone {profile.tone.strip()}."
+    return (
+        f"{persona} Answer the user's question using ONLY the "
+        "information in the CONTEXT block below. Do not use outside knowledge. "
+        f"If the CONTEXT does not contain the answer, respond with exactly: {_ABSTAIN_SENTINEL}"
+    )
 
 
 def _sanitize_reason(reason: str) -> str:
@@ -37,14 +47,23 @@ def _sanitize_reason(reason: str) -> str:
 
 
 def _build_messages(
-    message: str, rag_results: list[dict], repair_reason: str = ""
+    message: str,
+    rag_results: list[dict],
+    repair_reason: str = "",
+    *,
+    profile: SiteProfile,
+    history: list[dict[str, str]] | None = None,
 ) -> list[dict[str, str]]:
+    # Conversation history, when present, is appended as a labeled "context only" system note
+    # AFTER the CONTEXT/QUESTION message (same mechanism as the repair_reason note below). It only
+    # resolves referents — the QUESTION stays the original message and the answer is still grounded
+    # strictly in CONTEXT (the extractive rule + <ABSTAIN> live inside the system prompt).
     context_block = "\n\n".join(
         f"[{r['title']}]\n{r['text']}" for r in rag_results
     )
     user_content = f"CONTEXT:\n{context_block}\n\nQUESTION:\n{message}"
     messages = [
-        {"role": "system", "content": _SYSTEM_PROMPT},
+        {"role": "system", "content": _build_system_prompt(profile)},
         {"role": "user", "content": user_content},
     ]
     if repair_reason:
@@ -53,6 +72,9 @@ def _build_messages(
             f"{_sanitize_reason(repair_reason)}. Ground every claim strictly in CONTEXT."
         )
         messages.append({"role": "system", "content": note})
+    hist_note = history_note(history or [])
+    if hist_note:
+        messages.append({"role": "system", "content": hist_note})
     return messages
 
 
@@ -68,7 +90,9 @@ async def generate_node(state: CopilotState) -> CopilotState:
         if isinstance(reason, str):
             repair_reason = reason
 
-    messages = _build_messages(message, rag_results, repair_reason)
+    messages = _build_messages(
+        message, rag_results, repair_reason, profile=site_profile(), history=state.get("history")
+    )
     try:
         raw = await llm.chat_completion(messages, temperature=0.0)
     except Exception as exc:

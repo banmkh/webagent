@@ -38,7 +38,9 @@ Start with the two synthesis files, then drill into a section:
 
 ## Concepts
 
-- [[wiki/concepts/actions-and-adapters|Actions and Adapters]] — an action is a statically registered, server-owned capability with a fixed sensitivity and an arg allow-list; an adapter runs the built call. Deliberately not MCP.
+- [[wiki/concepts/actions-and-adapters|Actions and Adapters]] — an action is a server-owned capability with a fixed sensitivity and an arg allow-list; an adapter runs the built call. Deliberately not MCP; the catalog is now host-declared with a demo fallback.
+- [[wiki/concepts/host-actions|Host Actions]] — any embedding site declares its own actions in a trusted deploy-time JSON manifest (not page-declared), and the co-pilot executes them as the user by forwarding the real host-session token; generic IDOR guard and server-owned sensitivity hold for every declared action.
+- [[wiki/concepts/site-profile|Site Profile]] — operator-authored, framing-only text (loaded like the manifest) tailors the classify + answer prompts per embedding site; rendered framing-first / invariants-last so it can never override a rule, with a byte-for-byte default that keeps unconfigured deployments unchanged. Single-tenant.
 - [[wiki/concepts/abstain-and-critic|Abstain and the Critic Loop]] — the co-pilot abstains in two layers (a retrieval-score floor before any LLM call, then a generation `<ABSTAIN>` sentinel) and second-guesses answers with a manager-bounded critic loop.
 
 ## Ops

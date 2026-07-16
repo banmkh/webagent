@@ -17,6 +17,7 @@ from copilot.graph import run_chat
 from copilot.knowledge import ABSTAIN_ANSWER
 from copilot.nodes.evaluate import _FAIL_OPEN_VERDICT, evaluate_node
 from copilot.nodes.generate import _build_messages, _sanitize_reason, generate_node
+from copilot.site_profile import DEFAULT_PROFILE
 from copilot.nodes.manager import _clamp_int, manager_node
 from copilot.result import STATUS_ANSWERED
 
@@ -179,12 +180,12 @@ def test_sanitize_reason_strips_control_chars_and_clamps_length():
 
 
 def test_build_messages_no_repair_note_by_default():
-    messages = _build_messages("q", [])
+    messages = _build_messages("q", [], profile=DEFAULT_PROFILE)
     assert len(messages) == 2
 
 
 def test_build_messages_includes_repair_note_when_reason_present():
-    messages = _build_messages("q", [], repair_reason="not grounded")
+    messages = _build_messages("q", [], repair_reason="not grounded", profile=DEFAULT_PROFILE)
     assert len(messages) == 3
     assert "prior attempt was rejected" in messages[2]["content"]
     assert "not grounded" in messages[2]["content"]

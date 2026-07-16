@@ -1,0 +1,532 @@
+{
+  "version": 1,
+  "actions": [
+    {
+      "name": "whoami",
+      "description": "Return the current authenticated user's profile. (requires role: gamer, dev, seller, admin)",
+      "sensitivity": "L1",
+      "method": "GET",
+      "path": "/api/auth/me",
+      "roles": [
+        "gamer",
+        "dev",
+        "seller",
+        "admin"
+      ],
+      "args": [],
+      "consequences": []
+    },
+    {
+      "name": "get_profile",
+      "description": "Fetch the signed-in user's profile: id, email, username, role, is_banned, balance, created_at. (requires role: gamer, dev, seller, admin)",
+      "sensitivity": "L1",
+      "method": "GET",
+      "path": "/api/users/me",
+      "roles": [
+        "gamer",
+        "dev",
+        "seller",
+        "admin"
+      ],
+      "args": [],
+      "consequences": []
+    },
+    {
+      "name": "update_profile",
+      "description": "Update username and/or email. Both must remain unique. (requires role: gamer, dev, seller, admin)",
+      "sensitivity": "L2",
+      "method": "PUT",
+      "path": "/api/users/me",
+      "roles": [
+        "gamer",
+        "dev",
+        "seller",
+        "admin"
+      ],
+      "args": [
+        {
+          "name": "username",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "email",
+          "required": false,
+          "description": ""
+        }
+      ],
+      "body": {
+        "username": "{username}",
+        "email": "{email}"
+      },
+      "consequences": [
+        "Update your profile"
+      ]
+    },
+    {
+      "name": "list_games",
+      "description": "Search/browse approved games in the public store, paginated.",
+      "sensitivity": "L1",
+      "method": "GET",
+      "path": "/api/games/?search={search}&genre={genre}",
+      "args": [
+        {
+          "name": "search",
+          "required": false,
+          "description": "Free-text search"
+        },
+        {
+          "name": "genre",
+          "required": false,
+          "description": "Filter by genre"
+        }
+      ],
+      "consequences": []
+    },
+    {
+      "name": "get_game",
+      "description": "Fetch a game's detail. Approved games are visible to anyone; non-approved only to the owning dev or an admin.",
+      "sensitivity": "L1",
+      "method": "GET",
+      "path": "/api/games/{game_id}",
+      "args": [
+        {
+          "name": "title",
+          "required": true,
+          "description": "The title of the game (resolved to its id server-side)"
+        }
+      ],
+      "resolve": {
+        "from": "title",
+        "into": "game_id",
+        "method": "GET",
+        "path": "/api/games/?search={title}",
+        "list_key": "items",
+        "match_field": "title",
+        "id_field": "id"
+      },
+      "consequences": []
+    },
+    {
+      "name": "list_my_games",
+      "description": "List the signed-in dev's own games, any status (pending/approved/rejected). (requires role: dev)",
+      "sensitivity": "L1",
+      "method": "GET",
+      "path": "/api/games/my",
+      "roles": [
+        "dev"
+      ],
+      "args": [],
+      "consequences": []
+    },
+    {
+      "name": "create_game",
+      "description": "Create a new game listing, starting in pending status. (requires role: dev)",
+      "sensitivity": "L2",
+      "method": "POST",
+      "path": "/api/games/",
+      "roles": [
+        "dev"
+      ],
+      "args": [
+        {
+          "name": "title",
+          "required": true,
+          "description": ""
+        },
+        {
+          "name": "description",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "genre",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "price",
+          "required": true,
+          "description": ">= 0; 0 = Free"
+        }
+      ],
+      "body": {
+        "title": "{title}",
+        "description": "{description}",
+        "genre": "{genre}",
+        "price": "{price}"
+      },
+      "consequences": [
+        "Create a new game listing"
+      ]
+    },
+    {
+      "name": "delete_game",
+      "description": "Delete a game and its uploaded file. Callable by the owning dev or an admin. (requires role: dev, admin)",
+      "sensitivity": "L3",
+      "method": "DELETE",
+      "path": "/api/games/{game_id}",
+      "roles": [
+        "dev",
+        "admin"
+      ],
+      "args": [
+        {
+          "name": "title",
+          "required": true,
+          "description": "The title of the game (resolved to its id server-side)"
+        }
+      ],
+      "resolve": {
+        "from": "title",
+        "into": "game_id",
+        "method": "GET",
+        "path": "/api/games/?search={title}",
+        "list_key": "items",
+        "match_field": "title",
+        "id_field": "id"
+      },
+      "consequences": [
+        "This cannot be undone",
+        "Permanently delete the game",
+        "Delete the uploaded game file"
+      ]
+    },
+    {
+      "name": "get_balance",
+      "description": "Get current wallet balance and the last 10 transactions. (requires role: gamer)",
+      "sensitivity": "L1",
+      "method": "GET",
+      "path": "/api/wallet/balance",
+      "roles": [
+        "gamer"
+      ],
+      "args": [],
+      "consequences": []
+    },
+    {
+      "name": "topup_wallet",
+      "description": "Add simulated funds to the wallet. No real payment gateway is involved. (requires role: gamer)",
+      "sensitivity": "L3",
+      "method": "POST",
+      "path": "/api/wallet/topup",
+      "roles": [
+        "gamer"
+      ],
+      "args": [
+        {
+          "name": "amount",
+          "required": true,
+          "description": "> 0"
+        }
+      ],
+      "body": {
+        "amount": "{amount}"
+      },
+      "consequences": [
+        "Charge your wallet balance",
+        "Add funds to your wallet"
+      ]
+    },
+    {
+      "name": "purchase_game",
+      "description": "Atomically debit the gamer's wallet and add the game to their library. (requires role: gamer)",
+      "sensitivity": "L3",
+      "method": "POST",
+      "path": "/api/purchases/{game_id}",
+      "roles": [
+        "gamer"
+      ],
+      "args": [
+        {
+          "name": "title",
+          "required": true,
+          "description": "The title of the game (resolved to its id server-side)"
+        }
+      ],
+      "resolve": {
+        "from": "title",
+        "into": "game_id",
+        "method": "GET",
+        "path": "/api/games/?search={title}",
+        "list_key": "items",
+        "match_field": "title",
+        "id_field": "id"
+      },
+      "consequences": [
+        "Charge your wallet balance",
+        "Add the game to your library"
+      ]
+    },
+    {
+      "name": "list_owned",
+      "description": "List owned games (ownership records), newest first. (requires role: gamer)",
+      "sensitivity": "L1",
+      "method": "GET",
+      "path": "/api/purchases/",
+      "roles": [
+        "gamer"
+      ],
+      "args": [],
+      "consequences": []
+    },
+    {
+      "name": "get_download_link",
+      "description": "Mint a short-lived download link for an owned game. (requires role: gamer)",
+      "sensitivity": "L2",
+      "method": "GET",
+      "path": "/api/downloads/{game_id}/link",
+      "roles": [
+        "gamer"
+      ],
+      "args": [
+        {
+          "name": "title",
+          "required": true,
+          "description": "The title of the game (resolved to its id server-side)"
+        }
+      ],
+      "resolve": {
+        "from": "title",
+        "into": "game_id",
+        "method": "GET",
+        "path": "/api/games/?search={title}",
+        "list_key": "items",
+        "match_field": "title",
+        "id_field": "id"
+      },
+      "consequences": [
+        "Get download link"
+      ]
+    },
+    {
+      "name": "list_my_keys",
+      "description": "List the seller's generated keys, showing redeemed vs. available. (requires role: seller)",
+      "sensitivity": "L1",
+      "method": "GET",
+      "path": "/api/keys/",
+      "roles": [
+        "seller"
+      ],
+      "args": [],
+      "consequences": []
+    },
+    {
+      "name": "redeem_key",
+      "description": "Redeem a key_code to gain ownership of its matching game. (requires role: gamer)",
+      "sensitivity": "L2",
+      "method": "POST",
+      "path": "/api/keys/redeem",
+      "roles": [
+        "gamer"
+      ],
+      "args": [
+        {
+          "name": "key_code",
+          "required": true,
+          "description": ""
+        }
+      ],
+      "body": {
+        "key_code": "{key_code}"
+      },
+      "consequences": [
+        "Add the game to your library"
+      ]
+    },
+    {
+      "name": "list_pending_games",
+      "description": "Admin moderation queue of games awaiting review. (requires role: admin)",
+      "sensitivity": "L1",
+      "method": "GET",
+      "path": "/api/admin/games/pending",
+      "roles": [
+        "admin"
+      ],
+      "args": [],
+      "consequences": []
+    },
+    {
+      "name": "approve_game",
+      "description": "Move a pending game to approved, making it visible in the public store. (requires role: admin)",
+      "sensitivity": "L2",
+      "method": "POST",
+      "path": "/api/admin/games/{game_id}/approve",
+      "roles": [
+        "admin"
+      ],
+      "args": [
+        {
+          "name": "title",
+          "required": true,
+          "description": "The title of the game (resolved to its id server-side)"
+        }
+      ],
+      "resolve": {
+        "from": "title",
+        "into": "game_id",
+        "method": "GET",
+        "path": "/api/games/?search={title}",
+        "list_key": "items",
+        "match_field": "title",
+        "id_field": "id"
+      },
+      "consequences": [
+        "Publish the game to the store"
+      ]
+    },
+    {
+      "name": "reject_game",
+      "description": "Move a pending game to rejected, with an optional reason. (requires role: admin)",
+      "sensitivity": "L3",
+      "method": "POST",
+      "path": "/api/admin/games/{game_id}/reject",
+      "roles": [
+        "admin"
+      ],
+      "args": [
+        {
+          "name": "title",
+          "required": true,
+          "description": "The title of the game (resolved to its id server-side)"
+        },
+        {
+          "name": "reason",
+          "required": false,
+          "description": ""
+        }
+      ],
+      "resolve": {
+        "from": "title",
+        "into": "game_id",
+        "method": "GET",
+        "path": "/api/games/?search={title}",
+        "list_key": "items",
+        "match_field": "title",
+        "id_field": "id"
+      },
+      "body": {
+        "reason": "{reason}"
+      },
+      "consequences": [
+        "This cannot be undone"
+      ]
+    },
+    {
+      "name": "list_users",
+      "description": "Admin listing of every registered user. (requires role: admin)",
+      "sensitivity": "L1",
+      "method": "GET",
+      "path": "/api/admin/users",
+      "roles": [
+        "admin"
+      ],
+      "args": [],
+      "consequences": []
+    },
+    {
+      "name": "get_recommendations",
+      "description": "Return personalized game recommendations and the strategy used to compute them. (requires role: gamer, dev, seller, admin)",
+      "sensitivity": "L1",
+      "method": "GET",
+      "path": "/api/recommendations",
+      "roles": [
+        "gamer",
+        "dev",
+        "seller",
+        "admin"
+      ],
+      "args": [],
+      "consequences": []
+    },
+    {
+      "name": "browse_directory",
+      "description": "Paginated directory of public user profiles for discovery. (requires role: gamer, dev, seller, admin)",
+      "sensitivity": "L1",
+      "method": "GET",
+      "path": "/api/profiles/",
+      "roles": [
+        "gamer",
+        "dev",
+        "seller",
+        "admin"
+      ],
+      "args": [],
+      "consequences": []
+    },
+    {
+      "name": "update_social_profile",
+      "description": "Edit your own display name, bio, avatar URL, and public/private visibility. (requires role: gamer, dev, seller, admin)",
+      "sensitivity": "L2",
+      "method": "PUT",
+      "path": "/api/profiles/me",
+      "roles": [
+        "gamer",
+        "dev",
+        "seller",
+        "admin"
+      ],
+      "args": [
+        {
+          "name": "display_name",
+          "required": false,
+          "description": "Max 50 chars"
+        },
+        {
+          "name": "bio",
+          "required": false,
+          "description": "Max 500 chars"
+        },
+        {
+          "name": "avatar_url",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "is_public",
+          "required": false,
+          "description": ""
+        }
+      ],
+      "body": {
+        "display_name": "{display_name}",
+        "bio": "{bio}",
+        "avatar_url": "{avatar_url}",
+        "is_public": "{is_public}"
+      },
+      "consequences": [
+        "Update your profile"
+      ]
+    },
+    {
+      "name": "list_feed",
+      "description": "Paginated community feed of posts, each with reaction/comment/share counts. (requires role: gamer, dev, seller, admin)",
+      "sensitivity": "L1",
+      "method": "GET",
+      "path": "/api/posts/feed",
+      "roles": [
+        "gamer",
+        "dev",
+        "seller",
+        "admin"
+      ],
+      "args": [],
+      "consequences": []
+    },
+    {
+      "name": "list_dms",
+      "description": "List your direct-message conversations. (requires role: gamer, dev, seller, admin)",
+      "sensitivity": "L1",
+      "method": "GET",
+      "path": "/api/messages/conversations",
+      "roles": [
+        "gamer",
+        "dev",
+        "seller",
+        "admin"
+      ],
+      "args": [],
+      "consequences": []
+    }
+  ]
+}

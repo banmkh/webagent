@@ -117,18 +117,101 @@ function NeedsVerification({ result, pending, code, onCodeChange, onVerify, onCa
   )
 }
 
+// ── Rendering an executed action's returned data (host-agnostic) ──────────────
+
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null && !Array.isArray(v)
+}
+
+// A human label for one list item: prefer a name-like field, then a nested
+// object's name, then an id, then the raw value.
+function itemLabel(item: unknown): string {
+  if (isRecord(item)) {
+    for (const k of ['title', 'name', 'label', 'display_name', 'username', 'key_code', 'email']) {
+      if (typeof item[k] === 'string' && item[k]) return item[k] as string
+    }
+    if (isRecord(item.game) && typeof item.game.title === 'string') return item.game.title
+    if (typeof item.id === 'string') return item.id
+  }
+  if (typeof item === 'string' || typeof item === 'number') return String(item)
+  return JSON.stringify(item)
+}
+
+// A short detail suffix (price / genre) when present, for nicer list rows.
+function itemDetail(item: unknown): string {
+  const src = isRecord(item) && isRecord(item.game) ? item.game : item
+  if (!isRecord(src)) return ''
+  const bits: string[] = []
+  if (typeof src.genre === 'string' && src.genre) bits.push(src.genre)
+  if (typeof src.price === 'number') bits.push(src.price === 0 ? 'Free' : `$${src.price}`)
+  return bits.length ? ` — ${bits.join(', ')}` : ''
+}
+
+// Pull an array payload out of common response shapes.
+function asList(data: unknown): unknown[] | null {
+  if (Array.isArray(data)) return data
+  if (isRecord(data)) {
+    for (const k of ['items', 'data', 'results', 'games']) {
+      if (Array.isArray(data[k])) return data[k] as unknown[]
+    }
+  }
+  return null
+}
+
+// Render an action's returned data: a list, an object's scalar fields, or JSON.
+function ResultData({ data }: { data: unknown }): JSX.Element | null {
+  if (data === null || data === undefined) return null
+  const list = asList(data)
+  if (list) {
+    if (list.length === 0) return <p style={{ opacity: 0.7 }}>No results.</p>
+    return (
+      <ul>
+        {list.slice(0, 20).map((item, i) => (
+          <li key={i}>{itemLabel(item)}{itemDetail(item)}</li>
+        ))}
+        {list.length > 20 ? <li style={{ opacity: 0.7 }}>…and {list.length - 20} more</li> : null}
+      </ul>
+    )
+  }
+  if (isRecord(data)) {
+    const entries = Object.entries(data).filter(
+      ([, v]) => v === null || ['string', 'number', 'boolean'].includes(typeof v),
+    )
+    if (entries.length) {
+      return (
+        <ul>
+          {entries.map(([k, v]) => (
+            <li key={k}><strong>{k}:</strong> {String(v)}</li>
+          ))}
+        </ul>
+      )
+    }
+  }
+  return (
+    <pre style={{ whiteSpace: 'pre-wrap', fontSize: '0.85em', overflowX: 'auto' }}>
+      {JSON.stringify(data, null, 2)}
+    </pre>
+  )
+}
+
 function Executed({ result }: { result: Extract<AgentResult, { status: 'executed' }> }): JSX.Element {
   return (
     <div>
-      <p>Done.</p>
-      <ul>
-        {result.result.steps.map((step, i) => (
-          <li key={i}>
-            {step.action}: {step.ok ? 'ok' : `failed (${step.status_code})`}
-            {step.error ? ` — ${step.error}` : ''}
-          </li>
-        ))}
-      </ul>
+      {result.result.steps.map((step, i) => {
+        if (!step.ok) {
+          return (
+            <p key={i}>
+              {step.action} failed ({step.status_code}){step.error ? ` — ${step.error}` : ''}
+            </p>
+          )
+        }
+        // Success: show the returned data if any (reads), else a plain confirmation (writes).
+        return step.result != null ? (
+          <ResultData key={i} data={step.result} />
+        ) : (
+          <p key={i}>Done.</p>
+        )
+      })}
     </div>
   )
 }

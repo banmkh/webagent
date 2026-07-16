@@ -22,11 +22,23 @@ class MalformedCompletionError(RuntimeError):
     """Upstream returned a completion without choices (flaky provider route)."""
 
 
+_DEFAULT_BASE_URL = "https://openrouter.ai/api/v1"
+
+
 def _get_client() -> openai.AsyncOpenAI:
-    api_key = os.environ.get("OPENROUTER_API_KEY", "")
+    """OpenAI-compatible client for the configured LLM backend.
+
+    COPILOT_LLM_BASE_URL overrides the provider (empty → OpenRouter). This is the
+    seam that lets local dev point at an alternative OpenAI-compatible backend
+    (e.g. scripts/claude_llm_shim.py) without code changes. The key falls back to
+    a placeholder for backends that don't check auth (a real provider would 401
+    loudly, so a missing key still surfaces).
+    """
+    api_key = os.environ.get("OPENROUTER_API_KEY") or "local-dev-unused"
+    base_url = os.environ.get("COPILOT_LLM_BASE_URL") or _DEFAULT_BASE_URL
     return openai.AsyncOpenAI(
         api_key=api_key,
-        base_url="https://openrouter.ai/api/v1",
+        base_url=base_url,
     )
 
 

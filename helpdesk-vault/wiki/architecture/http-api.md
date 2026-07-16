@@ -1,7 +1,7 @@
 ---
 type: architecture
 tags: [http, fastapi, api, auth, sse, streaming, endpoints]
-updated: 2026-07-09
+updated: 2026-07-15
 status: current
 sources: ["src/copilot/app.py"]
 ---
@@ -100,14 +100,25 @@ Allowed methods are `GET, POST`; allowed headers are `Authorization`, `Content-T
 
 ## Shared chat path — `_run_chat_and_persist`
 
-Both `/v1/chat` and `/v1/chat/stream` call `_run_chat_and_persist` (`src/copilot/app.py:233`) so
+Both `/v1/chat` and `/v1/chat/stream` call `_run_chat_and_persist` (`src/copilot/app.py`) so
 their result is identical. It builds `{message, host_context, correlation_id}`, awaits `run_chat`,
-and wraps any exception as `_ChatError("internal_error")` (`app.py:224`). When the returned status
+and wraps any exception as `_ChatError("internal_error")`. When the returned status
 is `needs_confirmation` or `needs_verification`, it persists the plan via
 `store.create_plan(action_name, action_args, sensitivity_level (default 1), session_ref,
 correlation_id, ttl_seconds=cfg.plan_ttl_seconds)` and stamps the returned `plan_id` into
 `result.plan["plan_id"]`. A persistence failure surfaces as "Failed to persist plan". Because both
 endpoints share this function, the plain and streaming responses are **byte-identical**.
+
+### `host_context.api_token` — forwarding the user's session token
+
+`HostContextModel` carries two tokens with different jobs. `auth_token` is the **`aud=copilot`
+JWT**, verified locally (`auth.py`) to establish identity — see [[wiki/security/guardrails]] (user
+auth). `api_token` is the user's **real host-session token**: the host's own API rejects the
+copilot JWT, so this is the bearer forwarded on action calls so the host authenticates them *as the
+user*. `_run_chat_and_persist` sets the ephemeral `auth_bearer` state key to `api_token` (preferred)
+or `auth_token`, **only when the caller is verified**; `confirm` does the same for `run_confirm`.
+Both tokens are `pop`-ped out of the `host_context` that reaches the nodes, and never logged or
+persisted. The mechanism and its trust model are in [[wiki/concepts/host-actions]].
 
 ## Streaming details — SSE and `_token_pieces`
 

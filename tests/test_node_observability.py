@@ -22,7 +22,8 @@ async def test_classify_logs_exception_type_not_message(caplog):
     with patch("copilot.nodes.classify.llm.chat_completion", new_callable=AsyncMock) as m:
         m.side_effect = RuntimeError(_SECRET)
         with caplog.at_level("WARNING"):
-            out = await classify_node({"message": "hi"})
+            # A real query (not a greeting) so it reaches the LLM path under test.
+            out = await classify_node({"message": "what is your return policy?"})
 
     assert out["category"] == "outlier"
     msgs = " ".join(r.getMessage() for r in caplog.records)

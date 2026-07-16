@@ -16,6 +16,25 @@ class CopilotState(TypedDict, total=False):
     auth_user_ref: str
     auth_roles: list[str]
 
+    # The raw verified user JWT, forwarded on host API calls so the host sees the
+    # real user (execute_node → adapter Authorization header). SECRET + EPHEMERAL:
+    # set only for the in-memory request; the graph has no checkpointer so it is
+    # never persisted, and it is deliberately kept OUT of host_context (which is
+    # logged) — never add it to logs or the persisted plan.
+    auth_bearer: str
+
+    # Prior conversation turns, client-supplied and server-sanitized (role in
+    # {'user','assistant'}, control-chars stripped, per-turn clamped, last-N kept).
+    # EPHEMERAL + request-only, exactly like auth_bearer: injected into the in-memory
+    # state at the app seam, read by classify/generate to resolve referents, and NEVER
+    # merged into host_context (logged), the persisted plan, or any log line.
+    history: list[dict[str, str]]
+
+    # Standalone retrieval query for a follow-up ("its price" → "the price of <game>"),
+    # emitted by classify (LLM standalone_query or deterministic fallback) and read by
+    # retrieve. EPHEMERAL / request-only. Empty → retrieve falls back to `message`.
+    retrieval_query: str
+
     # Request tracing
     correlation_id: str
 

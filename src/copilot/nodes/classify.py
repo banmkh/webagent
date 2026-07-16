@@ -5,18 +5,54 @@ The classify prompt NEVER asks the LLM for a sensitivity level or any *_id field
 """
 
 import logging
+import re
 
 from copilot import llm
 from copilot.actions import catalog
 from copilot.config import load_config
+from copilot.history import fallback_query, history_note, is_followup
+from copilot.site_profile import SiteProfile, site_profile
 from copilot.jsonutil import extract_json
-from copilot.result import STATUS_NEEDS_CLARIFICATION
+from copilot.result import STATUS_ANSWERED, STATUS_NEEDS_CLARIFICATION
 from copilot.state import CopilotState
 
 logger = logging.getLogger(__name__)
 
 
-def _build_system_prompt() -> str:
+# A message that is ENTIRELY a greeting or sign-off (optionally addressed to the
+# bot) gets a friendly canned reply instead of the cold "I didn't understand"
+# outlier prompt. Matched deterministically BEFORE the LLM so it (1) reads warm,
+# (2) costs zero tokens, and (3) still works when the classify LLM is unreachable
+# (e.g. an upstream credit/rate error). Anchored ^…$ so "hi, how do I buy a game?"
+# does NOT match and falls through to real classification.
+_GREETING_RE = re.compile(
+    r"^\s*(?:hi+|hey+|hello+|heya|hiya|yo|sup|howdy|greetings|"
+    r"good\s+(?:morning|afternoon|evening|day)|"
+    r"thanks?|thank\s+you|thx|ty|cheers|bye|goodbye)"
+    r"[\s,.!?]*"
+    r"(?:there|assistant|bot|copilot|team)?"
+    r"[\s,.!?]*$",
+    re.IGNORECASE,
+)
+
+_GREETING_REPLY = (
+    "👋 Hi! I can answer questions from the docs and help you with supported "
+    "actions. What would you like to know or do?"
+)
+
+
+def _is_greeting(msg: str) -> bool:
+    """True only when the whole message is a bare greeting / pleasantry."""
+    return bool(msg) and _GREETING_RE.match(msg) is not None
+
+
+def _site_ref(profile: SiteProfile) -> str:
+    """Where the widget is embedded. Domain or name when configured, else the generic default
+    ('a website') that reproduces the legacy prompt byte-for-byte."""
+    return profile.domain.strip() or profile.name.strip() or "a website"
+
+
+def _build_system_prompt(profile: SiteProfile) -> str:
     actions = catalog()
     lines: list[str] = []
     for action in actions:
@@ -30,9 +66,21 @@ def _build_system_prompt() -> str:
     action_names = "|".join(a.name for a in actions)
     actions_block = "\n".join(lines)
 
+    # Operator-tailored framing FIRST (semi-trusted); the Categories / catalog / JSON-schema /
+    # Rules block below is IMMUTABLE and always renders AFTER it, so profile text can never
+    # structurally override a security rule. With DEFAULT_PROFILE this collapses to the exact
+    # legacy opener (pinned by test_site_prompt_parity).
+    framing = (
+        f"You are a classifier for an AI co-pilot widget embedded on {_site_ref(profile)}. "
+        "Given the user message, classify it into exactly one category."
+    )
+    if profile.topic_scope.strip():
+        framing += f" This site is about: {profile.topic_scope.strip()}."
+    if profile.out_of_scope_handling.strip():
+        framing += f" For unrelated requests: {profile.out_of_scope_handling.strip()}."
+
     return (
-        "You are a classifier for an AI co-pilot widget embedded on a website. "
-        "Given the user message, classify it into exactly one category.\n"
+        f"{framing}\n"
         "\n"
         "Categories:\n"
         "- action: the user wants to perform a supported action\n"
@@ -50,24 +98,66 @@ def _build_system_prompt() -> str:
         "- NEVER include any *_id field (user_id, session_id, org_id, etc.) in action_args\n"
         "- NEVER include a sensitivity or risk field\n"
         "- Only choose \"action\" when the request clearly maps to ONE of the listed actions. "
-        "If the user wants something not covered by the listed actions, use \"outlier\"."
+        "If the user wants something not covered by the listed actions, use \"outlier\".\n"
+        "- Some actions say \"requires role: ...\". The user turn may start with a line "
+        "\"[verified user roles: ...]\" — when it does, never pick an action whose required "
+        "role the user lacks; pick the equivalent action available to their role instead "
+        "(e.g. for a gamer, \"my games\" means the games they own/purchased, not a "
+        "developer's uploaded games)."
     )
 
 
-_SYSTEM_PROMPT = _build_system_prompt()
-
-
 async def classify_node(state: CopilotState) -> CopilotState:
-    """Classify the user message. On LLM/parse failure → outlier."""
+    """Classify the user message.
+
+    A bare greeting short-circuits to a friendly canned reply (no LLM call).
+    Otherwise the LLM classifies; on LLM/parse failure → outlier.
+    """
     msg = state.get("message", "")
+
+    # Greeting short-circuit: warm reply, zero tokens, resilient to LLM outages.
+    if _is_greeting(msg):
+        return {
+            **state,
+            "category": "greeting",
+            "status": STATUS_ANSWERED,
+            "answer": _GREETING_REPLY,
+        }
+
     cfg = load_config()
-    messages = [
-        {"role": "system", "content": _SYSTEM_PROMPT},
-        {"role": "user", "content": msg},
-    ]
+    # Prepend the VERIFIED roles (from the signed JWT — never client-claimed) so
+    # the model routes role-ambiguous phrasings to an action the user can actually
+    # run ("my games" → owned library for a gamer, uploads for a dev). Routing
+    # hint only: plan_node enforces the role gate server-side regardless.
+    roles = state.get("auth_roles") or []
+    user_content = f"[verified user roles: {', '.join(roles)}]\n{msg}" if roles else msg
+    # Built per-request from the active site profile (cached singleton, like catalog()).
+    # Message order (prompt-assembly contract): the site-framed system prompt with its immutable
+    # Rules block FIRST, then the untrusted conversation history as a LABELED context-only note,
+    # then the follow-up instruction, then the user turn LAST. History never enters the builder
+    # and carries no routing authority — roles come only from auth_roles above.
+    history = state.get("history") or []
+    messages = [{"role": "system", "content": _build_system_prompt(site_profile())}]
+    note = history_note(history)
+    if note:
+        messages.append({"role": "system", "content": note})
+        if is_followup(msg):
+            messages.append({
+                "role": "system",
+                "content": (
+                    "Also include in your JSON a \"standalone_query\" field: a single "
+                    "self-contained rephrasing of the user's request with all pronouns and "
+                    "references (it, that, the second one, …) resolved using the recent "
+                    "conversation above, suitable for a document search."
+                ),
+            })
+    messages.append({"role": "user", "content": user_content})
     try:
         raw = await llm.chat_completion(
-            messages, temperature=0.0, model=cfg.classify_model or cfg.model
+            messages,
+            temperature=0.0,
+            max_tokens=cfg.classify_max_tokens,
+            model=cfg.classify_model or cfg.model,
         )
         parsed = extract_json(raw)
         category = parsed.get("category", "outlier")
@@ -83,7 +173,16 @@ async def classify_node(state: CopilotState) -> CopilotState:
         parsed = {}
 
     if category == "question":
-        return {**state, "category": "question"}
+        result = {**state, "category": "question"}
+        # Resolve a follow-up into a standalone retrieval query: prefer the LLM's
+        # standalone_query (clamped), else a deterministic fallback. Non-follow-ups leave
+        # retrieval_query unset and retrieve falls back to the raw message.
+        sq = parsed.get("standalone_query") if isinstance(parsed, dict) else None
+        if isinstance(sq, str) and sq.strip():
+            result["retrieval_query"] = sq.strip()[:500]
+        elif history and is_followup(msg):
+            result["retrieval_query"] = fallback_query(msg, history)
+        return result
 
     if category == "outlier":
         return {

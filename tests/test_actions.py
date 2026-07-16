@@ -216,3 +216,54 @@ def test_scope_widening_rejected_even_if_in_allowed():
     """_validate_args rejects *_id keys regardless of whether they appear in allowed."""
     with pytest.raises(ActionError, match="IDOR-rejected"):
         _validate_args("test", {"product_id": "p1"}, frozenset({"product_id"}))
+
+
+# ── ApiExecutionAdapter: user-JWT forwarding ─────────────────────────────────
+
+
+@pytest.mark.asyncio
+async def test_adapter_forwards_bearer_as_authorization_header():
+    """A supplied bearer is forwarded verbatim so the host API sees the user."""
+    import httpx
+
+    from copilot.actions import ApiExecutionAdapter
+
+    captured: dict[str, str | None] = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured["auth"] = request.headers.get("Authorization")
+        return httpx.Response(200, json={"ok": True})
+
+    adapter = ApiExecutionAdapter("http://host.test")
+    adapter._client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    try:
+        out = await adapter.execute(HTTPCall("PATCH", "/profile", {"x": 1}), bearer="tok-123")
+    finally:
+        await adapter.aclose()
+
+    assert captured["auth"] == "Bearer tok-123"
+    assert out["status_code"] == 200
+    assert out["ok"] is True
+
+
+@pytest.mark.asyncio
+async def test_adapter_omits_authorization_when_no_bearer():
+    """No bearer → no Authorization header (anonymous host call, dev-open mode)."""
+    import httpx
+
+    from copilot.actions import ApiExecutionAdapter
+
+    captured: dict[str, str | None] = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured["auth"] = request.headers.get("Authorization")
+        return httpx.Response(200, json={})
+
+    adapter = ApiExecutionAdapter("http://host.test")
+    adapter._client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    try:
+        await adapter.execute(HTTPCall("GET", "/products?q=x"))
+    finally:
+        await adapter.aclose()
+
+    assert captured["auth"] is None

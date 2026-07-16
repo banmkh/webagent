@@ -23,6 +23,7 @@ from typing import Any
 
 from langgraph.graph import END, START, StateGraph
 
+from copilot.action_manifest import resolve_action_args
 from copilot.actions import (
     ActionBuildCtx,
     ActionError,
@@ -205,6 +206,8 @@ async def run_confirm(
     code: str | None,
     store: Any,
     correlation_id: str,
+    bearer: str | None = None,
+    roles: "tuple[str, ...] | None" = None,
 ) -> AgentResult:
     """Confirm pipeline: verify → claim → re-derive call → execute.
 
@@ -240,6 +243,15 @@ async def run_confirm(
     # Level non-downgrade: always read from the registry, not the stored int.
     registered_sensitivity = action.sensitivity
 
+    # Role gate (defense in depth — plan_node already refused before storing, but
+    # the registry may have changed between chat and confirm). `roles` are the
+    # VERIFIED JWT roles from the confirm request's own auth boundary; None means
+    # the caller was not role-verified (open/dev mode) and the gate is skipped,
+    # mirroring the opt-in auth model.
+    if action.allowed_roles and roles is not None:
+        if not (set(roles) & set(action.allowed_roles)):
+            return AgentResult(status=STATUS_REFUSED, refusal_code="role_not_permitted")
+
     # Step 2: L3 second-factor check BEFORE claiming.
     # A failed verify returns blocked without consuming the plan, so the user can
     # retry with the correct code on the same plan_id.
@@ -264,15 +276,24 @@ async def run_confirm(
 
     # Step 4: Re-derive the HTTPCall from (action_name, args) — never trust stored values.
     ctx = ActionBuildCtx(session_ref=session_ref, user_ref=user_ref)
+    adapter = get_adapter("api")
+
+    # Server-side resolve (e.g. game title → id) before building, using the same
+    # forwarded token so the lookup only sees what the user may see.
+    try:
+        action_args = await resolve_action_args(action, action_args, ctx, adapter, bearer)
+    except ActionError:
+        return AgentResult(status=STATUS_REFUSED, refusal_code="resolve_failed")
+
     try:
         call = action.build(action_args, ctx)
     except ActionError:
         return AgentResult(status=STATUS_REFUSED, refusal_code="action_build_error")
 
-    # Step 5: Execute via the shared API adapter.
-    adapter = get_adapter("api")
+    # Step 5: Execute via the shared API adapter. Forward the verified user JWT so
+    # the host API authenticates the call as the user (None → anonymous).
     try:
-        exec_dict = await adapter.execute(call)
+        exec_dict = await adapter.execute(call, bearer=bearer)
     except Exception:
         return AgentResult(status=STATUS_REFUSED, refusal_code="execution_failed")
 

@@ -1,5 +1,9 @@
 """Action registry: ArgSpec, HTTPCall, ActionBuildCtx, Action, ExecutionAdapter.
 
+The catalog is host-declared: an embedding site provides its own actions via a
+JSON manifest (see action_manifest.py + COPILOT_ACTIONS_MANIFEST_PATH). When no
+manifest is configured the built-in demo catalog below is used as a fallback.
+
 Five demo actions (paths are illustrative placeholders):
   L1: search_products, get_faq_answer
   L2: update_profile
@@ -63,6 +67,15 @@ class Action:
     build: Callable[[dict[str, Any], "ActionBuildCtx"], HTTPCall]
     consequences: Callable[[dict[str, Any], "ActionBuildCtx"], list[str]]
     adapter: str = "api"
+    # Optional server-side lookup that turns a user-supplied value (e.g. a game
+    # title) into a resource id BEFORE build, via a read call on the host API — so
+    # the LLM never supplies an id. Declarative dict from the manifest; resolved by
+    # action_manifest.resolve_action_args in the execute path. None → no lookup.
+    resolve: "dict[str, Any] | None" = None
+    # Roles allowed to run this action (from the host manifest). None → no role
+    # restriction. Enforced server-side in plan_node / run_confirm against the
+    # VERIFIED roles from the signed JWT — the LLM never sets or sees this.
+    allowed_roles: "frozenset[str] | None" = None
 
 
 def _validate_args(
@@ -241,7 +254,11 @@ _DELETE_ACCOUNT = Action(
     consequences=_delete_account_consequences,
 )
 
-_CATALOG: dict[str, Action] = {
+# Built-in demo actions — the fallback catalog when no host manifest is
+# configured. A host that embeds the co-pilot normally declares its OWN actions
+# via a manifest (see action_manifest.py + COPILOT_ACTIONS_MANIFEST_PATH); these
+# illustrative actions keep the pipeline exercisable with no manifest present.
+_DEMO_CATALOG: dict[str, Action] = {
     _SEARCH_PRODUCTS.name: _SEARCH_PRODUCTS,
     _GET_FAQ_ANSWER.name: _GET_FAQ_ANSWER,
     _UPDATE_PROFILE.name: _UPDATE_PROFILE,
@@ -249,23 +266,54 @@ _CATALOG: dict[str, Action] = {
     _DELETE_ACCOUNT.name: _DELETE_ACCOUNT,
 }
 
+_CATALOG_CACHE: dict[str, Action] | None = None
+
+
+def _build_catalog() -> dict[str, Action]:
+    """Host manifest if configured, else the built-in demo catalog."""
+    # Deferred import: action_manifest imports from this module (avoid a cycle).
+    from copilot.action_manifest import load_manifest_actions
+
+    manifest_actions = load_manifest_actions()
+    if manifest_actions is not None:
+        return {a.name: a for a in manifest_actions}
+    return dict(_DEMO_CATALOG)
+
+
+def _get_catalog() -> dict[str, Action]:
+    global _CATALOG_CACHE
+    if _CATALOG_CACHE is None:
+        _CATALOG_CACHE = _build_catalog()
+    return _CATALOG_CACHE
+
+
+def reset_catalog() -> None:
+    """Drop the cached catalog so the next access reloads (manifest reload / tests)."""
+    global _CATALOG_CACHE
+    _CATALOG_CACHE = None
+
 
 def catalog() -> list[Action]:
-    """Return all registered actions."""
-    return list(_CATALOG.values())
+    """Return all registered actions (host manifest or built-in demo fallback)."""
+    return list(_get_catalog().values())
 
 
 def get_action(name: str) -> Action | None:
     """Look up an action by name. Returns None if not found."""
-    return _CATALOG.get(name)
+    return _get_catalog().get(name)
 
 
 # ── Execution adapters ────────────────────────────────────────────────────────
 
 
 class ExecutionAdapter(Protocol):
-    async def execute(self, call: HTTPCall) -> dict[str, Any]:
-        """Execute the HTTP call and return {status_code, ok, body}."""
+    async def execute(self, call: HTTPCall, bearer: str | None = None) -> dict[str, Any]:
+        """Execute the HTTP call and return {status_code, ok, body}.
+
+        `bearer` is the caller's VERIFIED host-signed user JWT, forwarded so the
+        host API sees the real user and applies its own authorization. None → the
+        call is made anonymously (dev-open mode / read paths with no auth key).
+        """
         ...
 
 
@@ -275,6 +323,11 @@ class ApiExecutionAdapter:
     The httpx.AsyncClient is lazily created on the first execute() call and
     reused for subsequent calls. Call aclose() in the app lifespan shutdown to
     release the connection pool.
+
+    When a `bearer` token is supplied it is forwarded verbatim as the
+    `Authorization` header so the host API authenticates the call AS THE USER
+    (the copilot introduces no trust anchor of its own — it can only do what the
+    user's own token permits). The token is never persisted or logged here.
     """
 
     def __init__(self, base_url: str) -> None:
@@ -286,12 +339,14 @@ class ApiExecutionAdapter:
             self._client = httpx.AsyncClient()
         return self._client
 
-    async def execute(self, call: HTTPCall) -> dict[str, Any]:
+    async def execute(self, call: HTTPCall, bearer: str | None = None) -> dict[str, Any]:
         client = self._get_client()
+        headers = {"Authorization": f"Bearer {bearer}"} if bearer else None
         resp = await client.request(
             method=call.method,
             url=self._base_url + call.path,
             json=call.body,
+            headers=headers,
         )
         body = None
         if resp.content:
@@ -314,7 +369,7 @@ class ApiExecutionAdapter:
 class _UiAutomationStub:
     """Deferred UI-automation adapter — not yet implemented."""
 
-    async def execute(self, call: HTTPCall) -> dict[str, Any]:
+    async def execute(self, call: HTTPCall, bearer: str | None = None) -> dict[str, Any]:
         raise NotImplementedError("ui_automation adapter is not yet implemented")
 
 

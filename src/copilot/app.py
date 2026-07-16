@@ -21,12 +21,13 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from copilot import observability
 from copilot.actions import close_shared_adapter, init_shared_adapter
 from copilot.auth import verify_user_token
 from copilot.config import load_config, validate_config
+from copilot.history import sanitize_history
 from copilot.dashboard import DASHBOARD_HTML
 from copilot.graph import run_chat, run_confirm
 from copilot.knowledge import init_knowledge_index
@@ -92,6 +93,15 @@ async def verify_admin_token(
 async def lifespan(app: FastAPI):
     cfg = load_config()
     validate_config(cfg)  # Fail fast on insecure config (raises RuntimeError).
+    # Warm the site-profile singleton (validate_config already proved it parses) and log the
+    # active site identity ONLY — name/domain, never the framing body.
+    from copilot.site_profile import site_profile
+
+    _profile = site_profile()
+    if _profile.name or _profile.domain:
+        logger.info("Site profile active: name=%r domain=%r", _profile.name, _profile.domain)
+    else:
+        logger.info("No site profile configured; using default framing.")
     if not cfg.service_token:
         logger.warning(
             "COPILOT_SERVICE_TOKEN is not set. All requests are allowed through. "
@@ -182,11 +192,28 @@ class HostContextModel(BaseModel):
     # Short-lived host-signed user JWT (CDP-style). Verified server-side (auth.py);
     # its signature — not this field's presence — is what grants authenticated status.
     auth_token: str = ""
+    # The user's REAL host-session token (e.g. the site's own login bearer). The
+    # aud=copilot JWT above authenticates the user TO the co-pilot, but the host's
+    # own API rejects it; api_token is the host-native token forwarded on action
+    # calls so the host API authenticates them as the user. Never logged/persisted.
+    api_token: str = ""
+
+
+class HistoryTurn(BaseModel):
+    # A prior conversation turn, client-supplied. UNTRUSTED — server-sanitized via
+    # history.sanitize_history before it ever reaches a prompt (role coerced to
+    # user/assistant, control chars stripped, text clamped). role/text are the only fields.
+    role: str = ""
+    text: str = ""
 
 
 class ChatRequest(BaseModel):
     message: str
     host_context: HostContextModel = HostContextModel()
+    # The last few prior turns, so follow-ups ("its price", "buy that one") resolve. max_length
+    # is only a DoS ceiling (over-limit → 422); the server trims to the configured N regardless,
+    # so a well-behaved client never approaches it.
+    history: list[HistoryTurn] = Field(default_factory=list, max_length=20)
 
 
 class ConfirmRequest(BaseModel):
@@ -254,14 +281,32 @@ async def _run_chat_and_persist(
     authenticated = auth.authenticated or not cfg_auth.auth_public_key
     hc = req.host_context.model_dump()
     hc.pop("auth_token", None)
+    hc.pop("api_token", None)
     if auth.authenticated:
         hc["user_ref"] = auth.user_ref
     state: dict[str, Any] = {
         "message": req.message,
         "host_context": hc,
+        # Prior turns for referent resolution. Sanitized HERE and placed ONLY in the ephemeral
+        # state — never merged into hc (logged) or the persisted plan. Empty when the feature is
+        # off (history_max_turns=0) or nothing survives sanitizing.
+        "history": sanitize_history(
+            [t.model_dump() for t in req.history],
+            cfg_auth.history_max_turns,
+            cfg_auth.history_max_chars,
+        ),
         "authenticated": authenticated,
         "auth_user_ref": auth.user_ref,
         "auth_roles": list(auth.roles),
+        # Bearer forwarded on host API calls (execute_node) so the host authenticates
+        # the action AS THE USER. Prefer the host-native session token (api_token);
+        # fall back to the aud=copilot JWT for hosts not yet supplying one. Only a
+        # VERIFIED caller's token is forwarded; never logged or persisted.
+        "auth_bearer": (
+            req.host_context.api_token or req.host_context.auth_token
+            if auth.authenticated
+            else ""
+        ),
         "correlation_id": cid,
     }
     try:
@@ -390,8 +435,12 @@ async def confirm(
         return _error("authentication_required", "Sign in to use this feature", cid, 401)
     hc = req.host_context.model_dump()
     hc.pop("auth_token", None)
+    hc.pop("api_token", None)
     if auth.authenticated:
         hc["user_ref"] = auth.user_ref
+    # Forward the host-native session token (api_token) so the executed action hits
+    # the host API as the user; fall back to the aud=copilot JWT if none supplied.
+    bearer = (req.host_context.api_token or req.host_context.auth_token) if auth.authenticated else None
 
     store = request.app.state.store
 
@@ -402,6 +451,10 @@ async def confirm(
             code=req.code or None,
             store=store,
             correlation_id=cid,
+            bearer=bearer,
+            # Verified roles for the role gate; None when the caller isn't
+            # role-verified (open/dev mode) so the gate is skipped.
+            roles=auth.roles if auth.authenticated else None,
         )
     except Exception:
         return _error("internal_error", "An internal error occurred", cid, 500)

@@ -5,6 +5,7 @@ get_action().build() — never uses stored method/path/body from the plan dict.
 Uses get_adapter() factory so call sites are decoupled from adapter constructors.
 """
 
+from copilot.action_manifest import resolve_action_args
 from copilot.actions import ActionBuildCtx, ActionError, get_action, get_adapter
 from copilot.result import STATUS_EXECUTED, STATUS_REFUSED
 from copilot.state import CopilotState
@@ -30,20 +31,32 @@ async def execute_node(state: CopilotState) -> CopilotState:
         user_ref=host_context.get("user_ref", ""),
     )
 
-    # Re-derive the HTTPCall — same code path as run_confirm; stored values ignored.
-    try:
-        call = action.build(action_args, ctx)
-    except ActionError:
-        return {**state, "status": STATUS_REFUSED, "refusal_code": "action_build_error"}
-
     adapter_name = plan.get("adapter", "api")
     try:
         adapter = get_adapter(adapter_name)
     except ValueError:
         return {**state, "status": STATUS_REFUSED, "refusal_code": "unknown_adapter"}
 
+    # Forward the verified user JWT so the host API authenticates the call as the
+    # user (empty → anonymous, e.g. dev-open mode). Read from the ephemeral state
+    # key, never from host_context.
+    bearer = state.get("auth_bearer") or None
+
+    # Server-side resolve (e.g. game title → id) before building the call, using
+    # the same forwarded token so the lookup sees only what the user may see.
     try:
-        exec_dict = await adapter.execute(call)
+        action_args = await resolve_action_args(action, action_args, ctx, adapter, bearer)
+    except ActionError:
+        return {**state, "status": STATUS_REFUSED, "refusal_code": "resolve_failed"}
+
+    # Re-derive the HTTPCall — same code path as run_confirm; stored values ignored.
+    try:
+        call = action.build(action_args, ctx)
+    except ActionError:
+        return {**state, "status": STATUS_REFUSED, "refusal_code": "action_build_error"}
+
+    try:
+        exec_dict = await adapter.execute(call, bearer=bearer)
         result_dict = {
             "steps": [
                 {

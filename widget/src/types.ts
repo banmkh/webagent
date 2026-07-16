@@ -5,6 +5,18 @@ export interface HostContext {
   // Short-lived host-signed user JWT, merged in per request by the API client
   // (never built into the static mount context). Absent for a guest.
   auth_token?: string
+  // The user's REAL host-session token (e.g. the site's own login bearer). The
+  // aud=copilot JWT above only authenticates the user TO the co-pilot; this is
+  // what the co-pilot forwards on action calls so the host's own API accepts
+  // them. Merged in per request alongside auth_token. Absent for a guest.
+  api_token?: string
+}
+
+// A distilled prior turn sent with a request so follow-ups resolve. Assistant text is
+// distilled from the turn's STRUCTURE (see history.ts) — never the raw action result body.
+export interface HistoryTurn {
+  role: 'user' | 'assistant'
+  text: string
 }
 
 export interface Citation {

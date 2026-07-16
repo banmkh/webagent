@@ -1,7 +1,7 @@
 ---
 type: architecture
 tags: [langgraph, graph, routing, orchestration, critic-loop]
-updated: 2026-07-09
+updated: 2026-07-15
 status: current
 sources: ["src/copilot/graph.py", "src/copilot/state.py"]
 ---
@@ -19,13 +19,19 @@ manager node incrementing `eval_attempts` itself — never by LangGraph's `recur
 The graph is assembled in `build_graph` (`src/copilot/graph.py:103`). Each node reads and writes
 fields of the shared [[wiki/architecture/state-and-results|CopilotState]] dict.
 
-- **classify** (`classify_node`, `src/copilot/nodes/classify.py:60`) — the single LLM call that
+- **classify** (`classify_node`, `src/copilot/nodes/classify.py`) — the single LLM call that
   routes the turn. It asks the model for JSON `{category, intent, action_name, action_args}` and
   chooses one of three categories: `action` (the request clearly maps to exactly one registered
   action), `question` (answerable from the knowledge base), or `outlier` (neither). Its system
   prompt forbids the model from ever emitting an `*_id` field or any `sensitivity`/`risk` field —
   see [[wiki/security/sensitivity-model]]. On any exception it logs the exception **type only**
   and falls back to `outlier` (a silent swallow here once hid a hard 402 from the LLM provider).
+  Two credit-resilience refinements sit around the LLM call (see [[wiki/llm/failure-modes]]):
+  a **bare greeting short-circuits before the call** — a message that is wholly a greeting or
+  sign-off ("hi", "hello there", "thanks") returns a friendly canned reply as an *answered* turn
+  with **zero tokens**, so greetings work even when the classify LLM is unreachable; and the call
+  carries its **own small output cap** (`COPILOT_CLASSIFY_MAX_TOKENS`, default 64) separate from
+  the answer budget, so classification survives a lower affordability ceiling than a full answer.
 
 - **build_plan** (`plan_node`, `src/copilot/nodes/plan.py:13`) — synchronous; it **never**
   dispatches. It validates the classified action against the registry, looks up its

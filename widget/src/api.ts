@@ -1,4 +1,4 @@
-import { ApiClientError, type AgentResult, type ApiError, type HostContext } from './types'
+import { ApiClientError, type AgentResult, type ApiError, type HistoryTurn, type HostContext } from './types'
 import { createSSEParser, type SSEMessage } from './sse'
 
 export interface ApiClientConfig {
@@ -8,6 +8,11 @@ export interface ApiClientConfig {
   // null/undefined for a guest. Called before every request so an expired token
   // is refreshed. The backend verifies the signature; features require a valid one.
   getAuthToken?: () => string | null | undefined | Promise<string | null | undefined>
+  // Returns the user's REAL host-session token per request (the site's own login
+  // bearer), forwarded so the host API authenticates action calls as the user.
+  // null/undefined for a guest. The aud=copilot getAuthToken above is for co-pilot
+  // gating; this is for downstream host-API auth.
+  getApiToken?: () => string | null | undefined | Promise<string | null | undefined>
 }
 
 export interface StreamHandlers {
@@ -17,9 +22,15 @@ export interface StreamHandlers {
 }
 
 export interface ApiClient {
-  chat(message: string, hostContext: HostContext): Promise<AgentResult>
+  chat(message: string, hostContext: HostContext, history?: HistoryTurn[]): Promise<AgentResult>
   confirm(planId: string, hostContext: HostContext, code?: string): Promise<AgentResult>
-  chatStream(message: string, hostContext: HostContext, handlers: StreamHandlers, signal: AbortSignal): Promise<void>
+  chatStream(
+    message: string,
+    hostContext: HostContext,
+    handlers: StreamHandlers,
+    signal: AbortSignal,
+    history?: HistoryTurn[],
+  ): Promise<void>
 }
 
 type FetchImpl = typeof fetch
@@ -143,34 +154,52 @@ async function consumeStream(body: ReadableStream<Uint8Array>, handlers: StreamH
 }
 
 export function createApiClient(fetchImpl: FetchImpl, config: ApiClientConfig): ApiClient {
-  const { apiBase, serviceToken, getAuthToken } = config
+  const { apiBase, serviceToken, getAuthToken, getApiToken } = config
   const headers = buildHeaders(serviceToken)
   let streamingUnsupported = false
 
-  // Merge a fresh user JWT into host_context for each request. Guarded: a throwing
-  // or absent getter degrades to a guest request rather than failing the send.
+  // Merge fresh tokens into host_context for each request. Guarded: a throwing or
+  // absent getter degrades to a guest request rather than failing the send.
+  // auth_token = the aud=copilot JWT (co-pilot gating); api_token = the real
+  // host-session token (forwarded so the host API accepts action calls).
   async function withAuth(hostContext: HostContext): Promise<HostContext> {
-    if (!getAuthToken) return hostContext
-    try {
-      const token = await getAuthToken()
-      return token ? { ...hostContext, auth_token: token } : hostContext
-    } catch {
-      return hostContext
+    let ctx = hostContext
+    if (getAuthToken) {
+      try {
+        const token = await getAuthToken()
+        if (token) ctx = { ...ctx, auth_token: token }
+      } catch {
+        // ignore — degrade to guest
+      }
     }
+    if (getApiToken) {
+      try {
+        const token = await getApiToken()
+        if (token) ctx = { ...ctx, api_token: token }
+      } catch {
+        // ignore — degrade without the api token
+      }
+    }
+    return ctx
   }
 
-  async function chat(message: string, hostContext: HostContext): Promise<AgentResult> {
+  async function chat(message: string, hostContext: HostContext, history: HistoryTurn[] = []): Promise<AgentResult> {
     const res = await doFetch(fetchImpl, `${apiBase}/v1/chat`, {
       method: 'POST',
       headers,
-      body: JSON.stringify({ message, host_context: await withAuth(hostContext) }),
+      body: JSON.stringify({ message, host_context: await withAuth(hostContext), history }),
     })
     return parseResponse(res)
   }
 
-  async function fallbackToChat(message: string, hostContext: HostContext, handlers: StreamHandlers): Promise<void> {
+  async function fallbackToChat(
+    message: string,
+    hostContext: HostContext,
+    handlers: StreamHandlers,
+    history: HistoryTurn[],
+  ): Promise<void> {
     try {
-      handlers.onResult(await chat(message, hostContext))
+      handlers.onResult(await chat(message, hostContext, history))
     } catch (err) {
       handlers.onError(toApiError(err))
     }
@@ -190,9 +219,15 @@ export function createApiClient(fetchImpl: FetchImpl, config: ApiClientConfig): 
       return parseResponse(res)
     },
 
-    async chatStream(message: string, hostContext: HostContext, handlers: StreamHandlers, signal: AbortSignal): Promise<void> {
+    async chatStream(
+      message: string,
+      hostContext: HostContext,
+      handlers: StreamHandlers,
+      signal: AbortSignal,
+      history: HistoryTurn[] = [],
+    ): Promise<void> {
       if (streamingUnsupported) {
-        await fallbackToChat(message, hostContext, handlers)
+        await fallbackToChat(message, hostContext, handlers, history)
         return
       }
 
@@ -202,7 +237,7 @@ export function createApiClient(fetchImpl: FetchImpl, config: ApiClientConfig): 
         res = await fetchImpl(`${apiBase}${STREAM_PATH}`, {
           method: 'POST',
           headers,
-          body: JSON.stringify({ message, host_context: authedContext }),
+          body: JSON.stringify({ message, host_context: authedContext, history }),
           signal,
         })
       } catch (err) {
@@ -213,7 +248,7 @@ export function createApiClient(fetchImpl: FetchImpl, config: ApiClientConfig): 
 
       if (res.status === 404 || res.status === 405) {
         streamingUnsupported = true
-        await fallbackToChat(message, hostContext, handlers)
+        await fallbackToChat(message, hostContext, handlers, history)
         return
       }
 

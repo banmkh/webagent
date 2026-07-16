@@ -498,6 +498,39 @@ describe('createApiClient auth-token forwarding', () => {
     expect(bodyOf(fetchImpl.mock.calls[0][1]).host_context.auth_token).toBeUndefined()
   })
 
+  it('merges api_token (the real host-session token) alongside auth_token', async () => {
+    const fetchImpl = vi.fn(async (_u: RequestInfo | URL, _i?: RequestInit) =>
+      jsonResponse({ status: 'answered', answer: 'a' }, { ok: true }),
+    )
+    const client = createApiClient(fetchImpl as unknown as typeof fetch, {
+      apiBase: 'https://api',
+      getAuthToken: () => 'copilot-jwt',
+      getApiToken: () => 'session-tok',
+    })
+    await client.chat('hi', hostContext)
+    const hc = bodyOf(fetchImpl.mock.calls[0][1]).host_context
+    expect(hc.auth_token).toBe('copilot-jwt')
+    expect(hc.api_token).toBe('session-tok')
+  })
+
+  it('omits api_token for a guest and when getApiToken throws', async () => {
+    const fetchImpl = vi.fn(async (_u: RequestInfo | URL, _i?: RequestInit) =>
+      jsonResponse({ status: 'answered', answer: 'a' }, { ok: true }),
+    )
+    const guest = createApiClient(fetchImpl as unknown as typeof fetch, { apiBase: 'https://api' })
+    await guest.chat('hi', hostContext)
+    expect(bodyOf(fetchImpl.mock.calls[0][1]).host_context.api_token).toBeUndefined()
+
+    const throwing = createApiClient(fetchImpl as unknown as typeof fetch, {
+      apiBase: 'https://api',
+      getApiToken: () => {
+        throw new Error('no session')
+      },
+    })
+    await expect(throwing.chat('hi', hostContext)).resolves.toBeDefined()
+    expect(bodyOf(fetchImpl.mock.calls[1][1]).host_context.api_token).toBeUndefined()
+  })
+
   it('forwards a fresh token on the streaming path too', async () => {
     const fetchImpl = vi.fn(async (_u: RequestInfo | URL, _i?: RequestInit) =>
       streamResponse(['event: result\ndata: {"status":"answered","answer":"a"}\n\n']),

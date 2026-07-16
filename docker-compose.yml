@@ -6,6 +6,10 @@ services:
     environment:
       OPENROUTER_API_KEY: "${OPENROUTER_API_KEY:-}"
       COPILOT_MODEL: "${COPILOT_MODEL:-openai/gpt-4o-mini}"
+      # OpenAI-compatible backend override; empty → OpenRouter. Local dev can point
+      # at scripts/claude_llm_shim.py (http://host.docker.internal:8096/v1).
+      COPILOT_LLM_BASE_URL: "${COPILOT_LLM_BASE_URL:-}"
+      EVAL_ENABLED: "${EVAL_ENABLED:-true}"
       # Per-request output cap — keep under the free-tier OpenRouter per-request ceiling.
       COPILOT_MAX_TOKENS: "${COPILOT_MAX_TOKENS:-768}"
       HOST_API_BASE_URL: "${HOST_API_BASE_URL:-http://host.docker.internal:8000}"
@@ -31,9 +35,14 @@ services:
       COPILOT_AUTH_ISSUER: "${COPILOT_AUTH_ISSUER:-}"
       COPILOT_AUTH_AUDIENCE: "${COPILOT_AUTH_AUDIENCE:-}"
       COPILOT_AUTH_ALGORITHMS: "${COPILOT_AUTH_ALGORITHMS:-EdDSA,ES256}"
+      # Host-declared action manifest: the embedding site's own actions (endpoints,
+      # args, sensitivity). Unset → the built-in demo catalog is used instead.
+      COPILOT_ACTIONS_MANIFEST_PATH: "${COPILOT_ACTIONS_MANIFEST_PATH:-}"
     volumes:
       # Local dev auth demo: mount the host's public key so the JWT gate can verify.
       - ./secrets:/run/secrets/copilot:ro
+      # Host action manifests (read-only); select one via COPILOT_ACTIONS_MANIFEST_PATH.
+      - ./manifests:/run/copilot/manifests:ro
     depends_on:
       db:
         condition: service_healthy

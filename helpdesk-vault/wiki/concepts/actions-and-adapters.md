@@ -1,18 +1,19 @@
 ---
 type: concept
-tags: [actions, registry, adapters, execution, idor, not-mcp]
-updated: 2026-07-09
+tags: [actions, registry, adapters, execution, idor, not-mcp, manifest]
+updated: 2026-07-15
 status: current
-sources: ["src/copilot/actions.py"]
+sources: ["src/copilot/actions.py", "src/copilot/action_manifest.py"]
 ---
 
 # Actions and Adapters
 
-**TL;DR:** An **action** is a statically registered, server-owned capability the co-pilot may
-invoke; `actions.py` holds a small demo catalog of five, each with a fixed sensitivity level, an
-argument allow-list, and a `build` function that turns validated args into an `HTTPCall`. An
-**adapter** is how a built call actually runs — today a single shared HTTP client. This is
-deliberately **not** MCP, and the catalog is static/generic for slice 1.
+**TL;DR:** An **action** is a server-owned capability the co-pilot may invoke, with a fixed
+sensitivity level, an argument allow-list, and a `build` function that turns validated args into an
+`HTTPCall`. An **adapter** is how a built call actually runs — today a single shared HTTP client.
+This is deliberately **not** MCP. The catalog is now **host-declared**: an embedding site's actions
+come from a trusted deploy-time JSON manifest ([[wiki/concepts/host-actions]]), falling back to the
+built-in demo catalog of five when none is configured.
 
 ## The registry data model
 
@@ -42,24 +43,29 @@ Four frozen dataclasses model the registry (`src/copilot/actions.py`):
 identifier can never be user-supplied, so the co-pilot can only ever act on the *current* user's
 account. This is the concrete application of invariants 1 and 2 in
 [[wiki/security/guardrails]]. `catalog()` (`src/copilot/actions.py:253`) lists all registered
-actions and `get_action(name)` (`src/copilot/actions.py:258`) looks one up.
+actions and `get_action(name)` looks one up. Both now read a **lazily-built catalog**
+(`_get_catalog`): a host manifest when `COPILOT_ACTIONS_MANIFEST_PATH` / `_MANIFEST` is configured,
+else the demo dict; `reset_catalog()` drops the cache for a reload. See [[wiki/concepts/host-actions]].
 
 ## Argument validation
 
-`build` runs `_validate_args` (`src/copilot/actions.py:68`) before assembling the call: it rejects
+`build` runs `_validate_args` (`src/copilot/actions.py`) before assembling the call: it rejects
 any key not in the action's allow-list, and separately rejects any identifier-shaped
 (IDOR) key. The exact rules — `_IDOR_EXACT`, the `_id` suffix, the two-step check — are documented
-in [[wiki/security/guardrails]].
+in [[wiki/security/guardrails]]. Manifest-declared actions apply the same rules generically, plus
+an explicit `resource: true` opt-in for user-selectable `*_id` args — see [[wiki/concepts/host-actions]].
 
 ## Adapters — the execution layer
 
 An adapter is the runtime that turns an `HTTPCall` into a real effect, behind the
-`ExecutionAdapter` Protocol (`src/copilot/actions.py:266`): an async `execute(call) ->
-{status_code, ok, body}`.
+`ExecutionAdapter` Protocol (`src/copilot/actions.py`): an async `execute(call, bearer=None) ->
+{status_code, ok, body}`. The optional `bearer` is the caller's **verified user session token**,
+forwarded so the host API authenticates the call *as the user* — see [[wiki/concepts/host-actions]].
 
-- **`ApiExecutionAdapter(base_url)`** (`src/copilot/actions.py:272`) is the real one. It lazily
+- **`ApiExecutionAdapter(base_url)`** is the real one. It lazily
   creates and **reuses** a single `httpx.AsyncClient`, issues `request(method, base_url + path,
-  json=body)`, parses the response as JSON (falling back to text, `None` if the body is empty), and
+  json=body)` — attaching `Authorization: Bearer <bearer>` when one is supplied — parses the
+  response as JSON (falling back to text, `None` if the body is empty), and
   returns `{status_code, ok: resp.is_success, body}`. Its `aclose` releases the client. The app
   owns this as a process-wide singleton via `init_shared_adapter` (`src/copilot/actions.py:330`),
   `close_shared_adapter` (`:336`), and `get_shared_adapter` (`:344`) — the lifecycle managed in the
@@ -73,22 +79,32 @@ An adapter is the runtime that turns an `HTTPCall` into a real effect, behind th
 ## Deliberately NOT MCP
 
 This action layer is intentionally **not** built on MCP (Model Context Protocol). The catalog is a
-small, static, in-process registry with server-authored `build` functions and a fixed sensitivity
+small, in-process registry with server-authored `build` functions and a fixed sensitivity
 level per action — the whole point is that the set of capabilities and their risk levels are owned
 by the server and cannot be expanded or re-leveled by anything the model or a page sees. An
-`ai-actions.json`-style, site-declared action manifest is deliberately **not consumed**, because
-its author is spoofable — a hostile page could otherwise declare its own high-privilege actions.
+`ai-actions.json`-style, site-declared action manifest is deliberately **not consumed** *from the
+page / `host_context`*, because its author is spoofable — a hostile page could otherwise declare
+its own high-privilege actions.
 
-## Scope and the future seam
+> **Update (2026-07-15) — this constraint still holds, and the manifest respects it.** The catalog
+> is now **host-declared via a JSON manifest**, but the manifest is loaded from a **server-side
+> file/env the operator sets at deploy time**, *never* from the page or `host_context`. So
+> capabilities and risk levels remain server-owned — the manifest merely externalizes them to
+> config instead of hard-coding them. The spoofable, page-declared variant above is *still*
+> refused. Full reasoning and the trust table: [[wiki/concepts/host-actions]].
 
-The current catalog is **static and generic** — slice-1 scope. Per-site action registration (a
-host site declaring its own actions at runtime, with the server validating any requested
-sensitivity level against a trusted baseline via
-[[wiki/security/sensitivity-model|is_downgrade]]) is future work, tracked in FUTURE.md round 5. See
-[[wiki/history/slices]].
+## Scope — per-site registration (shipped)
+
+What was slice-1 "static and generic" is now **host-declared**: a site provides its own actions in
+a trusted deploy-time manifest, with server-authoritative sensitivity per action (the LLM still
+cannot set or downgrade a level — [[wiki/security/sensitivity-model|is_downgrade]]). The mechanism,
+schema, generic IDOR guard, and user-token forwarding live in [[wiki/concepts/host-actions]]. Still
+open: resolving a resource id by title before a state-changing call (see that page's *Known gap*).
+Delivery context: [[wiki/history/slices]].
 
 ## See also
 
+- [[wiki/concepts/host-actions]] — the host-declared manifest engine + user-token forwarding
 - [[wiki/security/guardrails]] — IDOR rejection, HTTPCall re-derivation, single-use claim
 - [[wiki/security/sensitivity-model]] — the L1/L2/L3 levels each action declares
 - [[wiki/architecture/agent-graph]] — the `build_plan` and `execute` nodes that use the registry

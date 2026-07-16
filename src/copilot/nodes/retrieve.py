@@ -1,8 +1,10 @@
 """Retrieve node: pure, deterministic top-K lookup against the knowledge index.
 
-Reads ONLY state["message"] — never host_context/session_ref/user_ref/page_url.
-Abstain is decided here in code (empty results / uninitialized index) BEFORE
-any LLM call: no hallucination class where the model self-judges relevance.
+Reads ONLY state["retrieval_query"] (a follow-up rewritten by classify to resolve pronouns)
+or, absent that, state["message"] — never host_context/session_ref/user_ref/page_url. Stays
+pure/deterministic: the rewrite already happened in classify, there is no LLM call here.
+Abstain is decided here in code (empty results / uninitialized index) BEFORE any LLM call:
+no hallucination class where the model self-judges relevance.
 """
 
 from copilot.config import load_config
@@ -17,11 +19,11 @@ def retrieve_node(state: CopilotState) -> CopilotState:
     An uninitialized index (e.g. fastembed missing in a non-KB deployment) is
     treated the same as an empty result set: abstain, don't crash.
     """
-    message = state.get("message", "")
+    query = state.get("retrieval_query") or state.get("message", "")
 
     try:
         index = get_knowledge_index()
-        results = index.retrieve(message)
+        results = index.retrieve(query)
     except RuntimeError:
         results = []
 
