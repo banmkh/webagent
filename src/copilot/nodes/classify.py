@@ -10,6 +10,7 @@ import re
 from copilot import llm
 from copilot.actions import catalog
 from copilot.config import load_config
+from copilot.site_profile import SiteProfile, site_profile
 from copilot.jsonutil import extract_json
 from copilot.result import STATUS_ANSWERED, STATUS_NEEDS_CLARIFICATION
 from copilot.state import CopilotState
@@ -44,7 +45,13 @@ def _is_greeting(msg: str) -> bool:
     return bool(msg) and _GREETING_RE.match(msg) is not None
 
 
-def _build_system_prompt() -> str:
+def _site_ref(profile: SiteProfile) -> str:
+    """Where the widget is embedded. Domain or name when configured, else the generic default
+    ('a website') that reproduces the legacy prompt byte-for-byte."""
+    return profile.domain.strip() or profile.name.strip() or "a website"
+
+
+def _build_system_prompt(profile: SiteProfile) -> str:
     actions = catalog()
     lines: list[str] = []
     for action in actions:
@@ -58,9 +65,21 @@ def _build_system_prompt() -> str:
     action_names = "|".join(a.name for a in actions)
     actions_block = "\n".join(lines)
 
+    # Operator-tailored framing FIRST (semi-trusted); the Categories / catalog / JSON-schema /
+    # Rules block below is IMMUTABLE and always renders AFTER it, so profile text can never
+    # structurally override a security rule. With DEFAULT_PROFILE this collapses to the exact
+    # legacy opener (pinned by test_site_prompt_parity).
+    framing = (
+        f"You are a classifier for an AI co-pilot widget embedded on {_site_ref(profile)}. "
+        "Given the user message, classify it into exactly one category."
+    )
+    if profile.topic_scope.strip():
+        framing += f" This site is about: {profile.topic_scope.strip()}."
+    if profile.out_of_scope_handling.strip():
+        framing += f" For unrelated requests: {profile.out_of_scope_handling.strip()}."
+
     return (
-        "You are a classifier for an AI co-pilot widget embedded on a website. "
-        "Given the user message, classify it into exactly one category.\n"
+        f"{framing}\n"
         "\n"
         "Categories:\n"
         "- action: the user wants to perform a supported action\n"
@@ -87,9 +106,6 @@ def _build_system_prompt() -> str:
     )
 
 
-_SYSTEM_PROMPT = _build_system_prompt()
-
-
 async def classify_node(state: CopilotState) -> CopilotState:
     """Classify the user message.
 
@@ -114,8 +130,9 @@ async def classify_node(state: CopilotState) -> CopilotState:
     # hint only: plan_node enforces the role gate server-side regardless.
     roles = state.get("auth_roles") or []
     user_content = f"[verified user roles: {', '.join(roles)}]\n{msg}" if roles else msg
+    # Built per-request from the active site profile (cached singleton, like catalog()).
     messages = [
-        {"role": "system", "content": _SYSTEM_PROMPT},
+        {"role": "system", "content": _build_system_prompt(site_profile())},
         {"role": "user", "content": user_content},
     ]
     try:

@@ -49,12 +49,14 @@ class SiteProfile:
     out_of_scope_handling: str = ""
 
 
-# Reproduces today's generic framing so an UNCONFIGURED deployment (and the existing test suite)
-# is unchanged once the Phase-2 builders consume this. The byte-for-byte parity contract is
-# enforced by a builder snapshot test, scoped to messages[0] with this profile and no history.
+# The unconfigured profile: ALL FRAMING FIELDS EMPTY. The prompt builders anchor the fixed
+# identities themselves ("a classifier for an AI co-pilot widget embedded on {site}", "a support
+# assistant") and fall back to the generic defaults ("a website", no name/tone) when these fields
+# are blank — so an unconfigured deployment reproduces today's prompts byte-for-byte and the
+# existing suite is unchanged. Pinned by test_site_prompt_parity.
 DEFAULT_PROFILE = SiteProfile(
-    name="an AI co-pilot widget",
-    description="embedded on a website",
+    name="",
+    description="",
     domain="",
     tone="",
     topic_scope="",
