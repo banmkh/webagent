@@ -19,3 +19,4 @@ helpdesk-vault/PROGRESS_REPORT.txt
 
 # Local auth demo keys — never commit
 secrets/
+docker-compose.override.yml

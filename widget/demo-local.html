@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Co-pilot local demo (round 3)</title>
+</head>
+<body style="font-family:sans-serif">
+  <h2 style="padding:20px">Host site (plain HTML, no bundler)</h2>
+  <p style="padding:0 20px;max-width:640px">
+    The assistant below is injected by the single script tag at the bottom of this
+    page, talking to the compose stack on <code>:8095</code> (pgvector-backed).
+    Try: <em>"Can I use this domain in my own documents?"</em> (grounded in the
+    crawled example.com page), or <em>"Set my display name to Alice"</em> (L2
+    confirm flow against the stub host API).
+  </p>
+
+  <script src="./dist/copilot-embed.iife.js"
+          data-api-base="http://localhost:8095"
+          data-service-token="demo-token-123"
+          data-user-ref="demo-user"
+          data-accent="#0e7490"
+          data-position="right"
+          data-title="Ask our co-pilot"></script>
+</body>
+</html>
