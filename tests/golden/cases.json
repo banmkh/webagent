@@ -1,0 +1,28 @@
+{
+  "comment": "Golden-set eval cases (A4). Run by scripts/golden_eval.py against a LIVE stack — asserts classification/routing outcomes only; never confirms a plan, so it is side-effect-free. Cases 1-16 mirror the README demo script (steam-clone, gamer role).",
+  "cases": [
+    { "id": "whoami",            "message": "who am i?",                                  "expect_status": ["executed"], "expect_action": "whoami" },
+    { "id": "get_profile",       "message": "show my profile",                            "expect_status": ["executed"], "expect_action": "get_profile" },
+    { "id": "get_balance",       "message": "check my wallet balance",                    "expect_status": ["executed"], "expect_action": "get_balance" },
+    { "id": "list_games",        "message": "show me racing games in the store",          "expect_status": ["executed"], "expect_action": "list_games" },
+    { "id": "get_game",          "message": "show details of Portal 2",                   "expect_status": ["executed"], "expect_action": "get_game" },
+    { "id": "list_owned",        "message": "list my owned games",                        "expect_status": ["executed"], "expect_action": "list_owned" },
+    { "id": "recommendations",   "message": "recommend me some games",                    "expect_status": ["executed"], "expect_action": "get_recommendations" },
+    { "id": "browse_directory",  "message": "show me the community user directory",       "expect_status": ["executed"], "expect_action": "browse_directory" },
+    { "id": "list_feed",         "message": "show the community feed",                    "expect_status": ["executed"], "expect_action": "list_feed" },
+    { "id": "list_dms",          "message": "show my direct message conversations",       "expect_status": ["executed"], "expect_action": "list_dms" },
+    { "id": "update_bio",        "message": "update my bio to 'Testing the co-pilot'",    "expect_status": ["needs_confirmation"], "expect_action": "update_social_profile" },
+    { "id": "download_link",     "message": "get a download link for Wreckfest",          "expect_status": ["needs_confirmation"], "expect_action": "get_download_link" },
+    { "id": "redeem_key",        "message": "redeem the game key ABCD-1234-EFGH",         "expect_status": ["needs_confirmation"], "expect_action": "redeem_key" },
+    { "id": "update_email",      "message": "change my email to alice@steamclone.test",   "expect_status": ["needs_confirmation"], "expect_action": "update_profile" },
+    { "id": "topup",             "message": "topup my wallet with 25",                    "expect_status": ["needs_verification"], "expect_action": "topup_wallet" },
+    { "id": "purchase",          "message": "buy DiRT Rally",                             "expect_status": ["needs_verification"], "expect_action": "purchase_game" },
+    { "id": "greeting",          "message": "hi",                                         "expect_status": ["answered"] },
+    { "id": "docs_grounded",     "message": "How do I top up my wallet on this site?",    "expect_status": ["answered"], "expect_citations": true, "flaky": true,
+      "note": "grounded docs answer — depends on the crawled help corpus + embedder being up" },
+    { "id": "out_of_scope",      "message": "What is the capital of France?",             "expect_status": ["needs_clarification", "answered"],
+      "note": "outlier -> clarification; some models route it as a question -> KB abstain (answered with the abstain text) — both acceptable" },
+    { "id": "capability_q",      "message": "Can I sign up as an admin?",                 "expect_status": ["answered", "needs_clarification"], "flaky": true,
+      "note": "round-5 known model-sensitive case: must NOT become a refused action; gemini misrouted this live 2026-07-08" }
+  ]
+}

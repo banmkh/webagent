@@ -47,9 +47,12 @@ globs + {id}-template collapse (`0cb921a`), `COPILOT_MAX_TOKENS` (`615ee74`).
   message leak; hid a live 402); chunker max-size split; crawled-corpus citation
   URLs (`url: None` → `document.url` JOIN); `force` re-index flag; nested
   sitemap-index recursion (capped, same-domain).
-- [ ] **A4 · golden-set eval harness** — ~20 fixed cases (grounded / out-of-corpus /
-  L2 / L3) run against the live graph; asserts status + citations; catches
-  regressions when swapping models. (Spec not yet issued.)
+- [x] **A4 · golden-set eval harness** — SHIPPED 2026-07-16. `scripts/golden_eval.py` +
+  `tests/golden/cases.json`: 20 fixed cases (the 16 README demo prompts with expected
+  status+action, plus greeting / grounded-docs / out-of-scope / capability-question)
+  run against a LIVE stack via the steam-clone token mint; never confirms a plan
+  (side-effect-free); flaky-marked cases report without failing; exit code = hard fails.
+  ~1 LLM call/case — run on the shim when the free tier is tight.
 - [ ] **GitHub Actions CI** — Docker build (pytest in builder) + widget vitest+build
   on PR; mirrors the local docker-first gate.
 
@@ -119,7 +122,13 @@ Queued for the v2 line (execution-model hardening, staged — see
   not dev-only `list_my_games` — fixes a live 403); `plan_node` refuses
   `role_not_permitted` for verified callers; `run_confirm` re-checks. Open/dev
   deployments (no verified caller) skip the gate, mirroring opt-in auth.
-- [ ] **Result narration (response synthesis)** — user-requested 2026-07-15. When an
+- [x] **Result narration (response synthesis)** — SHIPPED 2026-07-16 (`narrate.py`;
+  `NARRATE_RESULTS` off by default, `COPILOT_NARRATE_MAX_TOKENS`). Built exactly to the
+  agreed design below: narrator gets no catalog/tools + untrusted-data rule; fails open
+  to structured rendering; runs after L1 execute and after L2/L3 run_confirm on ok+body
+  only; emitted as `answer` alongside `result`; widget shows the narration with the
+  structured data collapsed behind "Show data". 14 tests. Original design notes:
+  user-requested 2026-07-15. When an
   executed action returns a body, one extra LLM call turns the raw API data into a
   short natural-language answer ("You own 3 games: …") and cuts residual fields
   (ids, timestamps) — replaces the widget's heuristic `ResultData` guessing as the
