@@ -156,6 +156,19 @@ Queued for the v2 line (execution-model hardening, staged — see
 - [ ] **LLM provider evolution** — revisit OpenRouter vs direct at scale (prompt
   caching, margin, PII); per-role `base_url` seam in `llm.py`.
 - [ ] **Widget polish** — i18n, a11y pass, unread badge, mobile layout.
+- [ ] **Real 2FA verifier for L3 actions (+ forgot/lost-code handling)** — surfaced
+  2026-07-16 while demoing topup/purchase. L3 (topup_wallet, purchase_game) currently
+  verifies against `DevStubVerifier(DEV_VERIFY_CODE)`; in production
+  (`COPILOT_DEV_MODE=false`) L3 hard-refuses with `verification_unavailable` (fail-closed —
+  it will NOT fall back to the stub). Work: wire a real second factor at the
+  `enforce_verification` / verifier seam (`graph.py` `run_confirm` step 2, `guardrails.py`) —
+  host-provided 2FA (TOTP/authenticator, SMS, or a host-issued per-action verify token).
+  "Forgot/lost the code" is delegated to the HOST's own 2FA recovery — the co-pilot must
+  never reset or bypass it (that would defeat the L3 gate); so instead (a) on
+  `verification_failed`, the widget shows a "how to get / resend your code" hint pointing at
+  the host's 2FA flow, and (b) handle plan-TTL (15 min) expiry gracefully → prompt to
+  re-request. Note: verify-before-claim already lets a wrong code retry on the same `plan_id`
+  without wasting the plan — keep that invariant.
 
 ## Standing ops / debt
 
