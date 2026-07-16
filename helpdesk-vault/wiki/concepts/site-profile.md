@@ -63,12 +63,28 @@ Per-request profile/corpus selection was dropped: the fatal design keyed selecti
 read. Multi-site, if ever taken on, must key on a **server-verified** selector and land per-site
 corpus scoping (`site_id`) in the same slice.
 
-## Roadmap — Phase 4 (chosen, not yet built)
+## Phase 4 — LLM drafter + draft → review → activate (SHIPPED 2026-07-16)
 
-An admin flow that ingests the host's description + docs + sitemap (reusing the existing crawler /
-`/v1/admin` ingest) and LLM-**drafts** a profile, stored DB-versioned, promoted only through an
-explicit human **draft → review → activate** gate (never auto-activate). It layers on *behind*
-`site_profile()` — the runtime seam above is unchanged.
+An admin flow that turns an operator's site description (+ a KB corpus sample) into a stored,
+versioned profile — promoted only through an explicit human gate. It layers on *behind*
+`site_profile()`; the runtime seam above is unchanged.
+
+- **Store** (`profile_store.py`): `SiteProfileStore` Protocol with `InMemorySiteProfileStore` and
+  `PgSiteProfileStore` (`site_profile` table, `db/schema.sql`) — `save_draft` (monotonic versions,
+  status `draft`), `list_versions` (metadata only), `get`, `activate` (partial unique index keeps
+  exactly one `active`), `get_active`.
+- **Drafter** (`profile_drafter.py`): `draft_profile(description, corpus_sample, *, model)` — one
+  LLM call proposes field values; unknown keys are dropped, required fields backfilled, and the
+  result is validated through the same `parse_profile` sanitizer as env/file input. Raises
+  `DrafterError` on unusable output. **Never auto-activates.**
+- **Admin API** (`app.py`, admin-token-gated): `POST /v1/admin/site-profile/draft` (LLM-draft +
+  store), `GET /v1/admin/site-profile` (list), `GET .../{version}` (review),
+  `POST .../{version}/activate` (the human gate — flips DB state *and* refreshes the live
+  singleton via `set_db_active_profile`).
+- **Lifespan**: creates the store (Pg when `DATABASE_URL` is set, else in-memory) and warms the
+  DB-active profile into the singleton before the first request, preserving the
+  env/file > DB-active > default precedence.
+- Tests: `test_profile_store.py`, `test_profile_drafter.py`, `test_site_profile_admin.py`.
 
 ## See also
 - [[wiki/ops/configuration]] — the `COPILOT_SITE_PROFILE*` env keys
