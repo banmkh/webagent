@@ -20,6 +20,7 @@ export type Action =
   | { type: 'error'; error: ApiError }
   | { type: 'cancel' }
   | { type: 'reset' }
+  | { type: 'load'; turns: Turn[] }
 
 export const initialState: State = { turns: [], status: 'idle' }
 
@@ -74,6 +75,10 @@ export function reducer(state: State, action: Action): State {
       }
     case 'reset':
       return initialState
+    case 'load':
+      // Replace the whole transcript with a restored one (e.g. on login, rehydrating the
+      // logged-in user's saved history). Settles to idle so the persist effect can re-store it.
+      return { turns: action.turns, status: 'idle', error: undefined }
     default:
       return assertNever(action)
   }

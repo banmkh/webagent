@@ -3,9 +3,12 @@ import type { JSX } from 'react'
 import type { ApiClient } from './api'
 import { toApiError } from './api'
 import type { AgentResult, HostContext } from './types'
+import type { State } from './reducer'
 import { initialState, reducer } from './reducer'
 import { AgentResultView, CancelledTurn, StreamingAnswer } from './messages'
 import { safeColor } from './color'
+import { loadTurns, persistTurns } from './persistence'
+import { registerResetHandler, registerRestoreHandler } from './control'
 
 export interface CopilotWidgetProps {
   api: ApiClient
@@ -24,7 +27,15 @@ function ProgressDots(): JSX.Element {
 
 export function CopilotWidget({ api, hostContext, accent, position, title }: CopilotWidgetProps): JSX.Element {
   const [open, setOpen] = useState(false)
-  const [state, dispatch] = useReducer(reducer, initialState)
+  // The identity whose transcript is currently shown + persisted. Starts at the mounted user_ref
+  // and moves as the host signals login (restore) / logout (reset) without a page reload.
+  const [activeRef, setActiveRef] = useState(hostContext.user_ref)
+  // Rehydrate the mounted user's transcript on first render so a page reload keeps the
+  // conversation. loadTurns() reads only that user's own per-user entry.
+  const [state, dispatch] = useReducer(reducer, hostContext.user_ref, (userRef): State => ({
+    ...initialState,
+    turns: loadTurns(userRef),
+  }))
   const [draft, setDraft] = useState('')
   const [verifyCode, setVerifyCode] = useState('')
   const wrapperRef = useRef<HTMLDivElement>(null)
@@ -46,6 +57,39 @@ export function CopilotWidget({ api, hostContext, accent, position, title }: Cop
   // Abort any in-flight stream if the widget unmounts mid-stream (host removes the widget /
   // navigates away).
   useEffect(() => () => abortRef.current?.abort(), [])
+
+  // Persist under the ACTIVE user's key, only once a turn has settled (status 'idle'): this
+  // skips per-token churn during streaming (streamToken keeps status 'pending') and writes once
+  // after each answer/execution or cancel. Keyed on activeRef so a logout (which switches
+  // activeRef to the guest id) can never overwrite the logged-in user's saved transcript.
+  useEffect(() => {
+    if (state.status === 'idle') persistTurns(activeRef, state.turns)
+  }, [state.turns, state.status, activeRef])
+
+  // The host calls window.Copilot.reset() on logout: clear the on-screen conversation for
+  // privacy and switch the active identity to the anonymous guest id — WITHOUT deleting the
+  // logged-in user's stored transcript, so logging back in can restore it.
+  useEffect(
+    () =>
+      registerResetHandler(() => {
+        abortRef.current?.abort()
+        setActiveRef(hostContext.session_ref)
+        dispatch({ type: 'reset' })
+      }),
+    [hostContext.session_ref],
+  )
+
+  // The host calls window.Copilot.restore(userRef) on login: make that user active and
+  // rehydrate their saved transcript into the view (empty if they have none yet). Batched with
+  // setActiveRef so the persist effect sees the loaded turns, never an empty intermediate state.
+  useEffect(
+    () =>
+      registerRestoreHandler((userRef) => {
+        setActiveRef(userRef)
+        dispatch({ type: 'load', turns: loadTurns(userRef) })
+      }),
+    [],
+  )
 
   async function runApiCall(fn: () => Promise<AgentResult>): Promise<void> {
     try {
