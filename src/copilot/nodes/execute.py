@@ -7,7 +7,7 @@ Uses get_adapter() factory so call sites are decoupled from adapter constructors
 
 from copilot.action_manifest import resolve_action_args
 from copilot.actions import ActionBuildCtx, ActionError, get_action, get_adapter
-from copilot.result import STATUS_EXECUTED, STATUS_REFUSED
+from copilot.result import STATUS_EXECUTED, STATUS_REFUSED, error_summary
 from copilot.state import CopilotState
 
 
@@ -57,12 +57,15 @@ async def execute_node(state: CopilotState) -> CopilotState:
 
     try:
         exec_dict = await adapter.execute(call, bearer=bearer)
+        ok = exec_dict.get("ok", False)
+        err = "" if ok else error_summary(exec_dict.get("body"))
         result_dict = {
             "steps": [
                 {
                     "action": action_name,
                     "status_code": exec_dict.get("status_code", 0),
-                    "ok": exec_dict.get("ok", False),
+                    "ok": ok,
+                    **({"error": err} if err else {}),
                     **({"result": exec_dict["body"]} if exec_dict.get("body") is not None else {}),
                 }
             ]

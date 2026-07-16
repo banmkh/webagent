@@ -52,6 +52,7 @@ from copilot.result import (
     AgentResult,
     ExecutionResult,
     StepResult,
+    error_summary,
 )
 from copilot.sensitivity import SensitivityLevel
 from copilot.state import CopilotState
@@ -297,11 +298,13 @@ async def run_confirm(
     except Exception:
         return AgentResult(status=STATUS_REFUSED, refusal_code="execution_failed")
 
+    ok = exec_dict.get("ok", False)
     step = StepResult(
         action=action_name,
         status_code=exec_dict.get("status_code", 0),
-        ok=exec_dict.get("ok", False),
+        ok=ok,
         result=exec_dict.get("body"),
+        error="" if ok else error_summary(exec_dict.get("body")),
     )
     return AgentResult(
         status=STATUS_EXECUTED,

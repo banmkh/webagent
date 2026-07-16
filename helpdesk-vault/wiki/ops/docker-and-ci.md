@@ -14,9 +14,9 @@ sources: ["Dockerfile", "docker-compose.yml", "db/schema.sql", ".env.example"]
 
 ### Builder stage (`python:3.12-slim`)
 
-1. Copies `pyproject.toml`, `src/`, and `tests/`.
-2. `pip install -e ".[dev,embeddings,postgres,crawl]"` — all optional extras, including dev/test deps.
-3. **Bakes the embedding model at build time**: instantiates `fastembed`'s `TextEmbedding('BAAI/bge-small-en-v1.5')` so the ONNX weights download into `HF_HOME=/opt/hf-cache`. This means the **runtime image needs no network** to embed — critical for an air-gapped or egress-restricted deploy. See [[wiki/knowledge/rag-pipeline]].
+1. **Bakes the embedding model FIRST, before any source is copied**: installs the pinned `fastembed` and instantiates `TextEmbedding('BAAI/bge-small-en-v1.5')` so the ONNX weights download into `HF_HOME=/opt/hf-cache`. Ordering matters: with the bake above the source `COPY`, the model layer is cached across code edits — previously every source change re-downloaded the model, and a HuggingFace outage (504s, 2026-07-16) blocked the whole test gate. It also means the **runtime image needs no network** to embed — critical for an air-gapped or egress-restricted deploy. See [[wiki/knowledge/rag-pipeline]].
+2. Copies `pyproject.toml`, `src/`, `tests/`, `manifests/`, and `examples/`.
+3. `pip install -e ".[dev,embeddings,postgres,crawl]"` — all optional extras, including dev/test deps (keep the standalone fastembed pin in step 1 in sync with the `[embeddings]` extra).
 4. Runs `python -m pytest -q` **in the builder**. This is the CI gate: see [[wiki/ops/testing]]. If tests fail, the image never builds.
 
 ### Runtime stage (`python:3.12-slim`)

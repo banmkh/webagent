@@ -2,6 +2,17 @@ FROM python:3.12-slim AS builder
 
 WORKDIR /app
 
+# HF_HOME is where fastembed caches the downloaded ONNX model.
+ENV HF_HOME=/opt/hf-cache
+
+# Bake the ONNX embedding model BEFORE copying any source, so this layer (and
+# the pip layer above it) survives code edits — otherwise every source change
+# re-downloads the model and a HuggingFace outage blocks the whole test gate.
+# Keep the fastembed pin in sync with pyproject's [embeddings] extra and the
+# model name in sync with the config.py EMBED_MODEL default.
+RUN pip install --no-cache-dir fastembed==0.7.3
+RUN python -c "from fastembed import TextEmbedding; TextEmbedding('BAAI/bge-small-en-v1.5')"
+
 COPY pyproject.toml ./
 COPY src/ ./src/
 COPY tests/ ./tests/
@@ -11,17 +22,9 @@ COPY manifests/ ./manifests/
 # Example site profile — the suite validates the shipped sample parses.
 COPY examples/ ./examples/
 
-# HF_HOME is where fastembed caches the downloaded ONNX model.
-ENV HF_HOME=/opt/hf-cache
-
 # Install dev + embeddings + postgres + crawl extras so we can bake the model and
 # run the full suite (integration tests still skip cleanly without DATABASE_URL).
 RUN pip install --no-cache-dir -e ".[dev,embeddings,postgres,crawl]"
-
-# Bake the ONNX embedding model at build time so the runtime image needs no
-# network access (mirrors the reference helpdesk-agent pattern). Keep this model
-# name in sync with the config.py EMBED_MODEL default.
-RUN python -c "from fastembed import TextEmbedding; TextEmbedding('BAAI/bge-small-en-v1.5')"
 
 RUN python -m pytest -q
 

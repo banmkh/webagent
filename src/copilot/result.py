@@ -31,6 +31,46 @@ class StepResult:
     error: str = ""
 
 
+_MAX_ERROR_LEN = 200
+
+
+def error_summary(body: Any) -> str:
+    """Human-readable reason from a host API error body (best effort).
+
+    Understands the FastAPI shapes the host backends actually return: `detail`
+    as a string, or `detail` as a validation-error list of {loc, msg}. Falls
+    back to `error` / `message` keys or a truncated raw string. Returns "" when
+    nothing usable — the widget then shows just "<action> failed (<status>)".
+    """
+    if isinstance(body, str):
+        return body.strip()[:_MAX_ERROR_LEN]
+    if not isinstance(body, dict):
+        return ""
+    detail = body.get("detail")
+    if isinstance(detail, str):
+        return detail.strip()[:_MAX_ERROR_LEN]
+    if isinstance(detail, list):
+        parts: list[str] = []
+        for item in detail[:3]:
+            if not isinstance(item, dict):
+                continue
+            msg = str(item.get("msg", "")).strip()
+            loc = item.get("loc")
+            field = str(loc[-1]) if isinstance(loc, list) and loc else ""
+            if msg:
+                parts.append(f"{field}: {msg}" if field else msg)
+        return "; ".join(parts)[:_MAX_ERROR_LEN]
+    for key in ("error", "message"):
+        val = body.get(key)
+        if isinstance(val, str) and val.strip():
+            return val.strip()[:_MAX_ERROR_LEN]
+        if isinstance(val, dict):
+            inner = val.get("message")
+            if isinstance(inner, str) and inner.strip():
+                return inner.strip()[:_MAX_ERROR_LEN]
+    return ""
+
+
 @dataclasses.dataclass
 class ExecutionResult:
     steps: list[StepResult]
