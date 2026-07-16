@@ -54,6 +54,21 @@ CREATE TABLE IF NOT EXISTS plan (
     created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+-- Versioned site profiles (F1 Phase 4): framing text drafted (e.g. LLM-generated) then
+-- human-activated; at most one active at a time. Warmed into the site_profile() singleton.
+CREATE TABLE IF NOT EXISTS site_profile (
+    id            UUID PRIMARY KEY,
+    version       INT NOT NULL,
+    status        TEXT NOT NULL DEFAULT 'draft',    -- draft | active
+    source        TEXT NOT NULL DEFAULT 'drafted',  -- drafted | manual
+    profile       JSONB NOT NULL,
+    created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+    activated_at  TIMESTAMPTZ
+);
+CREATE UNIQUE INDEX IF NOT EXISTS site_profile_version_idx ON site_profile (version);
+CREATE UNIQUE INDEX IF NOT EXISTS site_profile_one_active_idx
+    ON site_profile ((status)) WHERE status = 'active';
+
 -- Observability: one row per crawl invocation, updated live during the crawl so a
 -- monitoring dashboard can watch discovery/fetch/embed counts climb in real time.
 CREATE TABLE IF NOT EXISTS crawl_run (

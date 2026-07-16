@@ -121,6 +121,21 @@ def parse_profile(data: dict) -> SiteProfile:
     )
 
 
+def profile_to_dict(profile: SiteProfile) -> dict:
+    """Serialize a SiteProfile to a JSON-safe dict (version 1) — the inverse of parse_profile,
+    used to persist a profile in the DB (Phase 4)."""
+    return {
+        "version": 1,
+        "name": profile.name,
+        "description": profile.description,
+        "domain": profile.domain,
+        "tone": profile.tone,
+        "topic_scope": profile.topic_scope,
+        "example_questions": list(profile.example_questions),
+        "out_of_scope_handling": profile.out_of_scope_handling,
+    }
+
+
 def load_profile() -> SiteProfile | None:
     """Load the profile from the environment, or None if unconfigured.
 
@@ -147,11 +162,24 @@ def load_profile() -> SiteProfile | None:
 
 
 _PROFILE_CACHE: SiteProfile | None = None
+# The DB-activated profile (Phase 4), warmed into memory at startup / on activation by the
+# profile store. site_profile() stays SYNC for the nodes; the async DB read happens only in the
+# lifespan and the activate endpoint, which push the result here via set_db_active_profile().
+_DB_ACTIVE: SiteProfile | None = None
+
+
+def set_db_active_profile(profile: SiteProfile | None) -> None:
+    """Set (or clear) the DB-activated profile and drop the cache so the next read rebuilds.
+    Called after loading the active row at startup and after an admin activation."""
+    global _DB_ACTIVE
+    _DB_ACTIVE = profile
+    reset_profile()
 
 
 def _build_profile() -> SiteProfile:
-    """Configured profile if present, else the byte-for-byte back-compat default."""
-    return load_profile() or DEFAULT_PROFILE
+    """Precedence: an explicit env/file profile (operator override) wins; else the DB-activated
+    profile (self-serve draft→review→activate); else the byte-for-byte back-compat default."""
+    return load_profile() or _DB_ACTIVE or DEFAULT_PROFILE
 
 
 def _get_profile() -> SiteProfile:

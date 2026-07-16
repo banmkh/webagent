@@ -93,10 +93,24 @@ async def verify_admin_token(
 async def lifespan(app: FastAPI):
     cfg = load_config()
     validate_config(cfg)  # Fail fast on insecure config (raises RuntimeError).
-    # Warm the site-profile singleton (validate_config already proved it parses) and log the
-    # active site identity ONLY — name/domain, never the framing body.
-    from copilot.site_profile import site_profile
+    # Site-profile store (Phase 4): Postgres when DATABASE_URL is set, else in-memory (drafts
+    # are ephemeral). Warm the DB-ACTIVATED profile into the singleton BEFORE resolving/logging
+    # site_profile(), so an env/file profile still wins but an activated draft takes effect.
+    from copilot.profile_store import InMemorySiteProfileStore, PgSiteProfileStore
+    from copilot.site_profile import set_db_active_profile, site_profile
 
+    app.state.profile_store = (
+        PgSiteProfileStore(cfg.database_url) if cfg.database_url else InMemorySiteProfileStore()
+    )
+    try:
+        active = await app.state.profile_store.get_active()
+        if active is not None:
+            set_db_active_profile(active)
+    except Exception as exc:
+        logger.warning(
+            "Active site-profile warm-load failed (%s); using env/default.", type(exc).__name__
+        )
+    # Log the active site identity ONLY — name/domain, never the framing body.
     _profile = site_profile()
     if _profile.name or _profile.domain:
         logger.info("Site profile active: name=%r domain=%r", _profile.name, _profile.domain)
@@ -247,6 +261,13 @@ class IngestRequest(BaseModel):
     # document's URL host. Ingest never fetches, so a private/localhost host is fine.
     site: str = ""
     documents: list[IngestDocument]
+
+
+class SiteProfileDraftRequest(BaseModel):
+    # Operator's description of the site/assistant (required); the drafter frames the profile
+    # around it. sample_query optionally seeds a KB retrieval so the draft sees real site content.
+    description: str = ""
+    sample_query: str = ""
 
 
 # ── Chat core (shared by /v1/chat and /v1/chat/stream) ─────────────────────────
@@ -688,3 +709,87 @@ async def admin_document(
         return err
     data = await run_in_threadpool(observability.get_document, load_config().database_url, document_id)
     return JSONResponse(content=data)
+
+
+# ── Site profile: draft → review → activate (F1 Phase 4) ───────────────────────
+# The drafter proposes; a human reviews the listed/fetched draft and explicitly activates it.
+# Nothing here auto-activates. Works with the in-memory store too (drafts ephemeral).
+
+
+@app.post("/v1/admin/site-profile/draft")
+async def admin_site_profile_draft(
+    req: SiteProfileDraftRequest,
+    request: Request,
+    x_correlation_id: str = Header("", alias="X-Correlation-ID"),
+    _auth: None = Depends(verify_admin_token),
+) -> JSONResponse:
+    """LLM-draft a site profile from the description (+ a KB sample) and store it as a DRAFT."""
+    from copilot.profile_drafter import DrafterError, draft_profile
+    from copilot.site_profile import profile_to_dict
+
+    cid = x_correlation_id or str(uuid.uuid4())
+    if not req.description.strip():
+        return _error("invalid_request", "A `description` is required to draft a profile", cid, 400)
+
+    # Seed the drafter with real site content from the KB when available.
+    corpus = ""
+    try:
+        from copilot.knowledge import get_knowledge_index
+
+        results = get_knowledge_index().retrieve(req.sample_query or req.description)
+        corpus = "\n\n".join(chunk.text for chunk, _ in results[:4])
+    except Exception:
+        corpus = ""  # no KB → draft from the description alone
+
+    try:
+        profile = await draft_profile(req.description, corpus)
+    except DrafterError as exc:
+        return _error("draft_failed", str(exc), cid, 502)
+
+    version = await request.app.state.profile_store.save_draft(profile, source="drafted")
+    return JSONResponse(
+        content={"version": version, "status": "draft", "profile": profile_to_dict(profile)}
+    )
+
+
+@app.get("/v1/admin/site-profile")
+async def admin_site_profile_list(
+    request: Request, _auth: None = Depends(verify_admin_token)
+) -> JSONResponse:
+    rows = await request.app.state.profile_store.list_versions()
+    for r in rows:  # created_at is a datetime → isoformat for JSON
+        if r.get("created_at") is not None:
+            r["created_at"] = r["created_at"].isoformat()
+    return JSONResponse(content={"versions": rows})
+
+
+@app.get("/v1/admin/site-profile/{version}")
+async def admin_site_profile_get(
+    version: int, request: Request, _auth: None = Depends(verify_admin_token)
+) -> JSONResponse:
+    from copilot.site_profile import profile_to_dict
+
+    cid = str(uuid.uuid4())
+    profile = await request.app.state.profile_store.get(version)
+    if profile is None:
+        return _error("not_found", f"No site profile version {version}", cid, 404)
+    return JSONResponse(content={"version": version, "profile": profile_to_dict(profile)})
+
+
+@app.post("/v1/admin/site-profile/{version}/activate")
+async def admin_site_profile_activate(
+    version: int, request: Request, _auth: None = Depends(verify_admin_token)
+) -> JSONResponse:
+    """Activate a drafted version (the human review gate) and refresh the live singleton."""
+    from copilot.profile_store import ProfileNotFound
+    from copilot.site_profile import set_db_active_profile
+
+    cid = str(uuid.uuid4())
+    store = request.app.state.profile_store
+    try:
+        await store.activate(version)
+    except ProfileNotFound:
+        return _error("not_found", f"No site profile version {version}", cid, 404)
+    # Take effect immediately (single-worker default). Multi-worker would need a restart / re-read.
+    set_db_active_profile(await store.get_active())
+    return JSONResponse(content={"version": version, "status": "active"})

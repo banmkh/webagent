@@ -58,3 +58,6 @@ The steam-clone all-16-gamer-API widget test showed `update_profile failed (422)
 
 ## [2026-07-16] update | Demo script section in README → touched: README.md
 Added the 16-request natural-language demo script (the exact prompts from the steam-clone all-gamer-API test) as a README table: action, sensitivity level, expected outcome, dev verify code 000000, plus which entries are deliberate error-path demos (invalid key 404, reserved-TLD email 422 showing the new error surfacing).
+
+## [2026-07-16] update | Site-profile Phase 4 (drafter + draft→review→activate) documented as shipped → touched: [[wiki/concepts/site-profile]]
+Phase 4 landed on feature/site-profile-drafter (4a store `3f0dece`, 4b-d drafter+admin `6f2735e`): versioned SiteProfileStore (InMemory + Pg, one-active partial unique index), profile_drafter.py (LLM proposes, parse_profile validates, never auto-activates), four admin-token-gated endpoints, lifespan warm of the DB-active profile. Wiki page's "not yet built" roadmap section replaced with the shipped design. This entry is F1 phase 4e; 4f is the merge to main.
