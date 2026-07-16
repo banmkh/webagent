@@ -12,6 +12,13 @@ export interface HostContext {
   api_token?: string
 }
 
+// A distilled prior turn sent with a request so follow-ups resolve. Assistant text is
+// distilled from the turn's STRUCTURE (see history.ts) — never the raw action result body.
+export interface HistoryTurn {
+  role: 'user' | 'assistant'
+  text: string
+}
+
 export interface Citation {
   source?: string
   title?: string

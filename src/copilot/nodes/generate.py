@@ -14,6 +14,7 @@ import logging
 import re
 
 from copilot import llm
+from copilot.history import history_note
 from copilot.knowledge import ABSTAIN_ANSWER
 from copilot.result import STATUS_ANSWERED
 from copilot.site_profile import SiteProfile, site_profile
@@ -53,9 +54,10 @@ def _build_messages(
     profile: SiteProfile,
     history: list[dict[str, str]] | None = None,
 ) -> list[dict[str, str]]:
-    # `history` is the frozen slot for conversation memory (F2): when present it is appended as a
-    # labeled "context only" system note AFTER the CONTEXT/QUESTION message, same mechanism as the
-    # repair_reason note below. Declared here so that F2's change stays purely additive.
+    # Conversation history, when present, is appended as a labeled "context only" system note
+    # AFTER the CONTEXT/QUESTION message (same mechanism as the repair_reason note below). It only
+    # resolves referents — the QUESTION stays the original message and the answer is still grounded
+    # strictly in CONTEXT (the extractive rule + <ABSTAIN> live inside the system prompt).
     context_block = "\n\n".join(
         f"[{r['title']}]\n{r['text']}" for r in rag_results
     )
@@ -70,6 +72,9 @@ def _build_messages(
             f"{_sanitize_reason(repair_reason)}. Ground every claim strictly in CONTEXT."
         )
         messages.append({"role": "system", "content": note})
+    hist_note = history_note(history or [])
+    if hist_note:
+        messages.append({"role": "system", "content": hist_note})
     return messages
 
 
@@ -85,7 +90,9 @@ async def generate_node(state: CopilotState) -> CopilotState:
         if isinstance(reason, str):
             repair_reason = reason
 
-    messages = _build_messages(message, rag_results, repair_reason, profile=site_profile())
+    messages = _build_messages(
+        message, rag_results, repair_reason, profile=site_profile(), history=state.get("history")
+    )
     try:
         raw = await llm.chat_completion(messages, temperature=0.0)
     except Exception as exc:

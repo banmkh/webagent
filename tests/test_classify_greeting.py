@@ -105,7 +105,9 @@ async def test_classify_uses_default_classify_max_tokens(monkeypatch):
         mock_llm.return_value = _CLASSIFY_JSON
         await classify_node({"message": "what is your return policy?"})
     _, kwargs = mock_llm.call_args
-    assert kwargs.get("max_tokens") == 64
+    # Default bumped 64 → 128 with conversation memory so the added standalone_query
+    # field can't truncate the routing verdict.
+    assert kwargs.get("max_tokens") == 128
 
 
 @pytest.mark.asyncio

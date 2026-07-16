@@ -21,12 +21,13 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from copilot import observability
 from copilot.actions import close_shared_adapter, init_shared_adapter
 from copilot.auth import verify_user_token
 from copilot.config import load_config, validate_config
+from copilot.history import sanitize_history
 from copilot.dashboard import DASHBOARD_HTML
 from copilot.graph import run_chat, run_confirm
 from copilot.knowledge import init_knowledge_index
@@ -198,9 +199,21 @@ class HostContextModel(BaseModel):
     api_token: str = ""
 
 
+class HistoryTurn(BaseModel):
+    # A prior conversation turn, client-supplied. UNTRUSTED — server-sanitized via
+    # history.sanitize_history before it ever reaches a prompt (role coerced to
+    # user/assistant, control chars stripped, text clamped). role/text are the only fields.
+    role: str = ""
+    text: str = ""
+
+
 class ChatRequest(BaseModel):
     message: str
     host_context: HostContextModel = HostContextModel()
+    # The last few prior turns, so follow-ups ("its price", "buy that one") resolve. max_length
+    # is only a DoS ceiling (over-limit → 422); the server trims to the configured N regardless,
+    # so a well-behaved client never approaches it.
+    history: list[HistoryTurn] = Field(default_factory=list, max_length=20)
 
 
 class ConfirmRequest(BaseModel):
@@ -274,6 +287,14 @@ async def _run_chat_and_persist(
     state: dict[str, Any] = {
         "message": req.message,
         "host_context": hc,
+        # Prior turns for referent resolution. Sanitized HERE and placed ONLY in the ephemeral
+        # state — never merged into hc (logged) or the persisted plan. Empty when the feature is
+        # off (history_max_turns=0) or nothing survives sanitizing.
+        "history": sanitize_history(
+            [t.model_dump() for t in req.history],
+            cfg_auth.history_max_turns,
+            cfg_auth.history_max_chars,
+        ),
         "authenticated": authenticated,
         "auth_user_ref": auth.user_ref,
         "auth_roles": list(auth.roles),
