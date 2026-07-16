@@ -1,9 +1,11 @@
-"""Tests for the per-deployment site profile loader (F1 Phase 1)."""
+"""Tests for the per-deployment site profile loader (F1 Phase 1 + 3)."""
 
 import json
+import os
 
 import pytest
 
+from copilot.config import load_config, validate_config
 from copilot.site_profile import (
     DEFAULT_PROFILE,
     SiteProfile,
@@ -12,6 +14,10 @@ from copilot.site_profile import (
     parse_profile,
     reset_profile,
     site_profile,
+)
+
+_EXAMPLE_PROFILE = os.path.join(
+    os.path.dirname(__file__), "..", "examples", "site_profile.example.json"
 )
 
 
@@ -134,3 +140,34 @@ def test_default_profile_is_frozen():
     with pytest.raises(Exception):
         DEFAULT_PROFILE.name = "mutated"  # type: ignore[misc]
     assert isinstance(DEFAULT_PROFILE, SiteProfile)
+
+
+# ---- startup fail-fast (Phase 3): validate_config surfaces a broken profile at boot ----
+
+def test_validate_config_passes_when_unconfigured():
+    validate_config(load_config())  # no profile env → no raise
+
+
+def test_validate_config_passes_with_valid_profile(monkeypatch):
+    monkeypatch.setenv("COPILOT_SITE_PROFILE", json.dumps(VALID))
+    validate_config(load_config())  # valid → no raise
+
+
+def test_validate_config_fails_fast_on_broken_profile(monkeypatch):
+    monkeypatch.setenv("COPILOT_SITE_PROFILE", "{not json")
+    with pytest.raises(RuntimeError, match="invalid site profile"):
+        validate_config(load_config())
+
+
+def test_validate_config_fails_fast_on_unknown_profile_keys(monkeypatch):
+    monkeypatch.setenv("COPILOT_SITE_PROFILE", json.dumps({**VALID, "allowed_roles": ["admin"]}))
+    with pytest.raises(RuntimeError, match="invalid site profile"):
+        validate_config(load_config())
+
+
+def test_shipped_example_profile_is_valid():
+    with open(_EXAMPLE_PROFILE, encoding="utf-8") as f:
+        profile = parse_profile(json.load(f))
+    assert profile.name == "ShopBot"
+    assert profile.domain == "shop.acme.example"
+    assert len(profile.example_questions) == 3
