@@ -92,6 +92,15 @@ async def verify_admin_token(
 async def lifespan(app: FastAPI):
     cfg = load_config()
     validate_config(cfg)  # Fail fast on insecure config (raises RuntimeError).
+    # Warm the site-profile singleton (validate_config already proved it parses) and log the
+    # active site identity ONLY — name/domain, never the framing body.
+    from copilot.site_profile import site_profile
+
+    _profile = site_profile()
+    if _profile.name or _profile.domain:
+        logger.info("Site profile active: name=%r domain=%r", _profile.name, _profile.domain)
+    else:
+        logger.info("No site profile configured; using default framing.")
     if not cfg.service_token:
         logger.warning(
             "COPILOT_SERVICE_TOKEN is not set. All requests are allowed through. "

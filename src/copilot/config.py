@@ -1,6 +1,7 @@
 """Environment loading for the co-pilot agent.
 
 Keys: OPENROUTER_API_KEY, COPILOT_MODEL, CLASSIFY_MODEL, COPILOT_CLASSIFY_MAX_TOKENS,
+      COPILOT_SITE_PROFILE_PATH, COPILOT_SITE_PROFILE,
       HOST_API_BASE_URL,
       DEV_VERIFY_CODE, PLAN_TTL_SECONDS, COPILOT_SERVICE_TOKEN, COPILOT_DEV_MODE,
       KNOWLEDGE_DIR, KB_TOP_K, KB_MIN_SCORE, EMBED_MODEL, KB_SOURCE_BASE_URL,
@@ -133,3 +134,14 @@ def validate_config(cfg: Config) -> None:
                 "it disables the crawler's SSRF guard and would allow fetching internal/cloud-"
                 "metadata addresses. It is a local-development convenience only."
             )
+
+    # Fail fast on a configured-but-broken site profile (bad JSON, unknown keys, wrong types,
+    # oversized fields) rather than surfacing it on the first chat request. Deferred import keeps
+    # config.py free of module-load coupling (mirrors actions.py's manifest import). Unconfigured
+    # → load_profile() returns None and raises nothing.
+    from copilot.site_profile import SiteProfileError, load_profile
+
+    try:
+        load_profile()
+    except SiteProfileError as exc:
+        raise RuntimeError(f"invalid site profile: {exc}") from exc
