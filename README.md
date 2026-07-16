@@ -146,8 +146,9 @@ into a versioned profile; it takes effect only once a human **activates** it. Ne
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Default
-    Default --> Draft: POST draft (LLM proposes from description + docs)
+    state "Default (built-in)" as Baseline
+    [*] --> Baseline
+    Baseline --> Draft: POST draft (LLM proposes from description + docs)
     Draft --> Draft: review / re-draft
     Draft --> Active: activate version (human gate, warm live singleton)
     Active --> Active: another version activated (previous deactivated)
@@ -177,7 +178,7 @@ sequenceDiagram
     W->>H: getApiToken() → HS256 api_token (scope=copilot, 5 min)
     W->>CP: chat + auth_token + api_token
     CP->>CP: verify JWT (public key) → roles from claims
-    Note over CP: guest → docs Q&A only;<br/>authenticated → actions unlocked
+    Note over CP: guest → docs Q&A only<br/>authenticated → actions unlocked
     CP->>H: execute action, Authorization Bearer api_token
     H-->>CP: result (as the real user)
 ```
