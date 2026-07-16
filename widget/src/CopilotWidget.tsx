@@ -6,6 +6,12 @@ import type { AgentResult, HostContext } from './types'
 import { initialState, reducer } from './reducer'
 import { AgentResultView, CancelledTurn, StreamingAnswer } from './messages'
 import { safeColor } from './color'
+import { distillHistory } from './history'
+
+// Client-side history budget (mirrors the server defaults; the server re-trims to its own
+// config regardless, so these are just an upper bound on what we send).
+const HISTORY_MAX_TURNS = 3
+const HISTORY_MAX_CHARS = 400
 
 export interface CopilotWidgetProps {
   api: ApiClient
@@ -59,6 +65,9 @@ export function CopilotWidget({ api, hostContext, accent, position, title }: Cop
   async function handleSend(): Promise<void> {
     const text = draft.trim()
     if (!text || pending) return
+    // Distill PRIOR turns before appending the new one, so history is strictly the context that
+    // preceded this message. Assistant turns are distilled from structure, never result bodies.
+    const history = distillHistory(state.turns, HISTORY_MAX_TURNS, HISTORY_MAX_CHARS)
     setDraft('')
     dispatch({ type: 'send', text })
 
@@ -75,6 +84,7 @@ export function CopilotWidget({ api, hostContext, accent, position, title }: Cop
         onError: (error) => dispatch({ type: 'error', error }),
       },
       controller.signal,
+      history,
     )
   }
 

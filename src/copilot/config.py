@@ -2,6 +2,7 @@
 
 Keys: OPENROUTER_API_KEY, COPILOT_MODEL, CLASSIFY_MODEL, COPILOT_CLASSIFY_MAX_TOKENS,
       COPILOT_SITE_PROFILE_PATH, COPILOT_SITE_PROFILE,
+      COPILOT_HISTORY_MAX_TURNS, COPILOT_HISTORY_MAX_CHARS,
       HOST_API_BASE_URL,
       DEV_VERIFY_CODE, PLAN_TTL_SECONDS, COPILOT_SERVICE_TOKEN, COPILOT_DEV_MODE,
       KNOWLEDGE_DIR, KB_TOP_K, KB_MIN_SCORE, EMBED_MODEL, KB_SOURCE_BASE_URL,
@@ -27,10 +28,17 @@ class Config:
     dev_mode: bool           # True = dev/test; False = production enforcement
     # Defaults preserve existing positional/keyword Config(...) call sites in tests.
     classify_model: str = ""                     # Classify model override; empty → fall back to `model`
-    classify_max_tokens: int = 64                # Own (small) output cap for classify: it emits only a short JSON
+    classify_max_tokens: int = 128               # Own (small) output cap for classify: it emits only a short JSON
                                                  # verdict, so a tiny budget lets classification keep working when
-                                                 # credit is too low for a full answer. 64 (not ~10) leaves room for
-                                                 # an action verdict's action_args without truncating the JSON.
+                                                 # credit is too low for a full answer. Bumped 64→128 so the added
+                                                 # `standalone_query` follow-up field (conversation memory) can't
+                                                 # truncate the routing verdict; still tiny on the free/shim tier.
+    # Conversation memory: prior turns are client-supplied, server-sanitized, and injected as a
+    # labeled context-only note. These bound the INPUT the small classify model sees per request —
+    # real pressure on the unfunded OpenRouter / local claude-shim tier (cf. classify_max_tokens).
+    history_max_turns: int = 3                    # Prior turns injected for referent resolution; clamped [0,10] at load.
+                                                 # 0 = feature off (kill switch).
+    history_max_chars: int = 400                 # Per-turn text cap after sanitize (control chars stripped, then clamp).
     knowledge_dir: str = "helpdesk-vault/knowledge"  # Directory of markdown/text docs for the RAG corpus
     kb_top_k: int = 4                            # Retriever top-K
     kb_min_score: float = 0.3                    # Retriever min cosine-score threshold (below → abstain)
@@ -82,7 +90,10 @@ def load_config() -> Config:
         openrouter_api_key=os.environ.get("OPENROUTER_API_KEY", ""),
         model=os.environ.get("COPILOT_MODEL", "openai/gpt-4o-mini"),
         classify_model=os.environ.get("CLASSIFY_MODEL", ""),
-        classify_max_tokens=int(os.environ.get("COPILOT_CLASSIFY_MAX_TOKENS", "64")),
+        classify_max_tokens=int(os.environ.get("COPILOT_CLASSIFY_MAX_TOKENS", "128")),
+        # Hard clamp [0,10]: a misconfigured env var can't balloon the classify input budget.
+        history_max_turns=max(0, min(10, int(os.environ.get("COPILOT_HISTORY_MAX_TURNS", "3")))),
+        history_max_chars=max(0, int(os.environ.get("COPILOT_HISTORY_MAX_CHARS", "400"))),
         host_api_base_url=os.environ.get("HOST_API_BASE_URL", "http://localhost:8000"),
         dev_verify_code=os.environ.get("DEV_VERIFY_CODE", "000000"),
         plan_ttl_seconds=int(os.environ.get("PLAN_TTL_SECONDS", "900")),

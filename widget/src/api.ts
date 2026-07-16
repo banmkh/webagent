@@ -1,4 +1,4 @@
-import { ApiClientError, type AgentResult, type ApiError, type HostContext } from './types'
+import { ApiClientError, type AgentResult, type ApiError, type HistoryTurn, type HostContext } from './types'
 import { createSSEParser, type SSEMessage } from './sse'
 
 export interface ApiClientConfig {
@@ -22,9 +22,15 @@ export interface StreamHandlers {
 }
 
 export interface ApiClient {
-  chat(message: string, hostContext: HostContext): Promise<AgentResult>
+  chat(message: string, hostContext: HostContext, history?: HistoryTurn[]): Promise<AgentResult>
   confirm(planId: string, hostContext: HostContext, code?: string): Promise<AgentResult>
-  chatStream(message: string, hostContext: HostContext, handlers: StreamHandlers, signal: AbortSignal): Promise<void>
+  chatStream(
+    message: string,
+    hostContext: HostContext,
+    handlers: StreamHandlers,
+    signal: AbortSignal,
+    history?: HistoryTurn[],
+  ): Promise<void>
 }
 
 type FetchImpl = typeof fetch
@@ -177,18 +183,23 @@ export function createApiClient(fetchImpl: FetchImpl, config: ApiClientConfig): 
     return ctx
   }
 
-  async function chat(message: string, hostContext: HostContext): Promise<AgentResult> {
+  async function chat(message: string, hostContext: HostContext, history: HistoryTurn[] = []): Promise<AgentResult> {
     const res = await doFetch(fetchImpl, `${apiBase}/v1/chat`, {
       method: 'POST',
       headers,
-      body: JSON.stringify({ message, host_context: await withAuth(hostContext) }),
+      body: JSON.stringify({ message, host_context: await withAuth(hostContext), history }),
     })
     return parseResponse(res)
   }
 
-  async function fallbackToChat(message: string, hostContext: HostContext, handlers: StreamHandlers): Promise<void> {
+  async function fallbackToChat(
+    message: string,
+    hostContext: HostContext,
+    handlers: StreamHandlers,
+    history: HistoryTurn[],
+  ): Promise<void> {
     try {
-      handlers.onResult(await chat(message, hostContext))
+      handlers.onResult(await chat(message, hostContext, history))
     } catch (err) {
       handlers.onError(toApiError(err))
     }
@@ -208,9 +219,15 @@ export function createApiClient(fetchImpl: FetchImpl, config: ApiClientConfig): 
       return parseResponse(res)
     },
 
-    async chatStream(message: string, hostContext: HostContext, handlers: StreamHandlers, signal: AbortSignal): Promise<void> {
+    async chatStream(
+      message: string,
+      hostContext: HostContext,
+      handlers: StreamHandlers,
+      signal: AbortSignal,
+      history: HistoryTurn[] = [],
+    ): Promise<void> {
       if (streamingUnsupported) {
-        await fallbackToChat(message, hostContext, handlers)
+        await fallbackToChat(message, hostContext, handlers, history)
         return
       }
 
@@ -220,7 +237,7 @@ export function createApiClient(fetchImpl: FetchImpl, config: ApiClientConfig): 
         res = await fetchImpl(`${apiBase}${STREAM_PATH}`, {
           method: 'POST',
           headers,
-          body: JSON.stringify({ message, host_context: authedContext }),
+          body: JSON.stringify({ message, host_context: authedContext, history }),
           signal,
         })
       } catch (err) {
@@ -231,7 +248,7 @@ export function createApiClient(fetchImpl: FetchImpl, config: ApiClientConfig): 
 
       if (res.status === 404 || res.status === 405) {
         streamingUnsupported = true
-        await fallbackToChat(message, hostContext, handlers)
+        await fallbackToChat(message, hostContext, handlers, history)
         return
       }
 
