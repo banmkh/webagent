@@ -246,4 +246,34 @@ pytest -q                     # full suite (Docker build runs this as the CI gat
 docker compose up             # copilot + Postgres/pgvector
 ```
 
+## Demo script — every gamer action via natural language
+
+The full 16-action sweep used to test the steam-clone integration end-to-end
+(2026-07-16, all passing). Log into the host as a **gamer** and type these into
+the widget verbatim. L2 actions show a **Confirm** card; L3 actions ask for a
+verification code — in dev mode the stub code is `000000`.
+
+| # | Say this | Action | Level | What you'll see |
+|---|----------|--------|-------|-----------------|
+| 1 | `who am i?` | `whoami` | L1 | your profile, executed instantly |
+| 2 | `show my profile` | `get_profile` | L1 | id / email / role / balance |
+| 3 | `check my wallet balance` | `get_balance` | L1 | balance + recent transactions |
+| 4 | `show me racing games in the store` | `list_games` | L1 | genre-filtered store search |
+| 5 | `show details of Portal 2` | `get_game` | L1 | title resolved to its id server-side |
+| 6 | `list my owned games` | `list_owned` | L1 | your library |
+| 7 | `recommend me some games` | `get_recommendations` | L1 | personalized picks |
+| 8 | `show me the community user directory` | `browse_directory` | L1 | public profiles |
+| 9 | `show the community feed` | `list_feed` | L1 | recent posts |
+| 10 | `show my direct message conversations` | `list_dms` | L1 | your DM threads |
+| 11 | `update my bio to 'Testing the co-pilot'` | `update_social_profile` | L2 | Confirm card → bio updated |
+| 12 | `get a download link for Wreckfest` | `get_download_link` | L2 | Confirm card → link (404 if the seed game has no uploaded file) |
+| 13 | `redeem the game key ABCD-1234-EFGH` | `redeem_key` | L2 | Confirm card → clean 404 for an invalid key (error-path demo) |
+| 14 | `change my email to alice@steamclone.test` | `update_profile` | L2 | Confirm card → 422 **with the validator's reason** (`.test` is a reserved TLD — error-surfacing demo; use a real domain to succeed) |
+| 15 | `topup my wallet with 25` | `topup_wallet` | L3 | Verify card → code `000000` → balance +25 |
+| 16 | `buy DiRT Rally` | `purchase_game` | L3 | title resolved → Verify card → code `000000` → game in library (409 if already owned) |
+
+Notes for a smooth demo: #14 and #13 are *deliberate* failures showing how the
+widget surfaces backend reasons; #16 needs a game the account doesn't own yet;
+follow-ups like "how much does it cost?" after #5 exercise conversation memory.
+
 See `helpdesk-vault/` for the deep-dive wiki (architecture, security model, RAG pipeline, per-feature concepts).
