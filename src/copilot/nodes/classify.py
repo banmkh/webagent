@@ -10,6 +10,7 @@ import re
 from copilot import llm
 from copilot.actions import catalog
 from copilot.config import load_config
+from copilot.history import fallback_query, history_note, is_followup
 from copilot.site_profile import SiteProfile, site_profile
 from copilot.jsonutil import extract_json
 from copilot.result import STATUS_ANSWERED, STATUS_NEEDS_CLARIFICATION
@@ -131,10 +132,26 @@ async def classify_node(state: CopilotState) -> CopilotState:
     roles = state.get("auth_roles") or []
     user_content = f"[verified user roles: {', '.join(roles)}]\n{msg}" if roles else msg
     # Built per-request from the active site profile (cached singleton, like catalog()).
-    messages = [
-        {"role": "system", "content": _build_system_prompt(site_profile())},
-        {"role": "user", "content": user_content},
-    ]
+    # Message order (prompt-assembly contract): the site-framed system prompt with its immutable
+    # Rules block FIRST, then the untrusted conversation history as a LABELED context-only note,
+    # then the follow-up instruction, then the user turn LAST. History never enters the builder
+    # and carries no routing authority — roles come only from auth_roles above.
+    history = state.get("history") or []
+    messages = [{"role": "system", "content": _build_system_prompt(site_profile())}]
+    note = history_note(history)
+    if note:
+        messages.append({"role": "system", "content": note})
+        if is_followup(msg):
+            messages.append({
+                "role": "system",
+                "content": (
+                    "Also include in your JSON a \"standalone_query\" field: a single "
+                    "self-contained rephrasing of the user's request with all pronouns and "
+                    "references (it, that, the second one, …) resolved using the recent "
+                    "conversation above, suitable for a document search."
+                ),
+            })
+    messages.append({"role": "user", "content": user_content})
     try:
         raw = await llm.chat_completion(
             messages,
@@ -156,7 +173,16 @@ async def classify_node(state: CopilotState) -> CopilotState:
         parsed = {}
 
     if category == "question":
-        return {**state, "category": "question"}
+        result = {**state, "category": "question"}
+        # Resolve a follow-up into a standalone retrieval query: prefer the LLM's
+        # standalone_query (clamped), else a deterministic fallback. Non-follow-ups leave
+        # retrieval_query unset and retrieve falls back to the raw message.
+        sq = parsed.get("standalone_query") if isinstance(parsed, dict) else None
+        if isinstance(sq, str) and sq.strip():
+            result["retrieval_query"] = sq.strip()[:500]
+        elif history and is_followup(msg):
+            result["retrieval_query"] = fallback_query(msg, history)
+        return result
 
     if category == "outlier":
         return {
