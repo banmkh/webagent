@@ -8,6 +8,8 @@ COPY tests/ ./tests/
 # Host action manifests — shipped so the suite validates them and the image is
 # self-contained (runtime also mounts them via a compose volume).
 COPY manifests/ ./manifests/
+# Example site profile — the suite validates the shipped sample parses.
+COPY examples/ ./examples/
 
 # HF_HOME is where fastembed caches the downloaded ONNX model.
 ENV HF_HOME=/opt/hf-cache
