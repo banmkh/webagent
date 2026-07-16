@@ -216,6 +216,7 @@ stateDiagram-v2
 | `src/copilot/site_profile.py` · `profile_store.py` · `profile_drafter.py` | Per-site prompt framing + the draft→activate flow |
 | `src/copilot/history.py` | Conversation-memory sanitize / inject / follow-up resolution |
 | `src/copilot/actions.py` · `action_manifest.py` | Host-declared actions, sensitivity, IDOR guard |
+| `src/copilot/result.py` | `AgentResult`/`StepResult` contract + failed-step error surfacing (`error_summary`) |
 | `src/copilot/db.py` · `store.py` | Postgres/pgvector schema + plan/profile stores |
 | `widget/src/` | The embeddable widget (shadow-DOM, streaming, persistence, history distiller) |
 | `helpdesk-vault/` | LLM-maintained knowledge wiki (the merge gate + the runtime KB corpus) |
@@ -245,6 +246,10 @@ uvicorn copilot.app:app --reload
 pytest -q                     # full suite (Docker build runs this as the CI gate)
 docker compose up             # copilot + Postgres/pgvector
 ```
+
+The builder stage bakes the ONNX embedding model *before* copying source, so
+code edits reuse the cached model layer (no re-download, and a HuggingFace
+outage can't block the gate) and the runtime image embeds with no network.
 
 ## Demo script — every gamer action via natural language
 
