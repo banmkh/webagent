@@ -22,6 +22,7 @@ because the in-memory plan store is single-process), and health-checked.
 - [[wiki/ops/docker-and-ci/compose]] — the `copilot` + `db` services and schema mount.
 - [[wiki/ops/docker-and-ci/local-bare-metal-dev]] — iterating without Docker.
 - [[wiki/ops/docker-and-ci/endpoints-exposed]] — the HTTP endpoints served.
+- [[wiki/ops/docker-and-ci/stale-network-gotcha]] — db on a stale same-name network → silent in-memory fallback.
 
 ## See also
 
