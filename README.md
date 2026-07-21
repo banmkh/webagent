@@ -1,6 +1,6 @@
-# AI Co-pilot — System Overview
+# Sitekick — the embeddable AI co-pilot for any website
 
-An **embeddable, multi-agent AI co-pilot** for host websites. A FastAPI + LangGraph service that
+**Sitekick** is an embeddable, multi-agent AI co-pilot for host websites. A FastAPI + LangGraph service that
 answers questions from a site's docs (grounded RAG with abstention) and performs **host-declared
 actions** on the user's behalf, dropped into any site as a single `<script>` widget.
 
