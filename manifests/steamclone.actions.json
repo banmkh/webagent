@@ -425,21 +425,6 @@
       "consequences": []
     },
     {
-      "name": "get_recommendations",
-      "description": "Return personalized game recommendations and the strategy used to compute them. (requires role: gamer, dev, seller, admin)",
-      "sensitivity": "L1",
-      "method": "GET",
-      "path": "/api/recommendations",
-      "roles": [
-        "gamer",
-        "dev",
-        "seller",
-        "admin"
-      ],
-      "args": [],
-      "consequences": []
-    },
-    {
       "name": "browse_directory",
       "description": "Paginated directory of public user profiles for discovery. (requires role: gamer, dev, seller, admin)",
       "sensitivity": "L1",
