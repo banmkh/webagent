@@ -11,8 +11,9 @@ import { distillHistory } from './history'
 import { loadTurns, persistTurns } from './persistence'
 import { registerResetHandler, registerRestoreHandler } from './control'
 import { WIDGET_CSS } from './styles'
-import { SparkIcon, SendIcon } from './icons'
+import { SparkIcon, SendIcon, GearIcon } from './icons'
 import { THEMES, loadTheme, saveTheme, type ThemeId } from './theme'
+import { SIZES, loadSize, saveSize, type SizeId } from './size'
 
 // Client-side history budget (mirrors the server defaults; the server re-trims to its own
 // config regardless, so these are just an upper bound on what we send).
@@ -59,14 +60,21 @@ export function CopilotWidget({ api, hostContext, accent, position, title }: Cop
   const [draft, setDraft] = useState('')
   const [verifyCode, setVerifyCode] = useState('')
   const [theme, setTheme] = useState<ThemeId>(loadTheme)
-  const [themeOpen, setThemeOpen] = useState(false)
+  const [size, setSize] = useState<SizeId>(loadSize)
+  const [settingsOpen, setSettingsOpen] = useState(false)
   const wrapperRef = useRef<HTMLDivElement>(null)
   const abortRef = useRef<AbortController | null>(null)
 
+  // Theme and size both live in the gear menu; changing one keeps it open so the user can
+  // tweak the other or compare. Each choice persists to its own cookie (theme.ts / size.ts).
   function pickTheme(id: ThemeId): void {
     setTheme(id)
     saveTheme(id)
-    setThemeOpen(false)
+  }
+
+  function pickSize(id: SizeId): void {
+    setSize(id)
+    saveSize(id)
   }
 
   const pending = state.status === 'pending'
@@ -184,7 +192,7 @@ export function CopilotWidget({ api, hostContext, accent, position, title }: Cop
   }
 
   return (
-    <div ref={wrapperRef} className="cp-root" data-cp-theme={theme}>
+    <div ref={wrapperRef} className="cp-root" data-cp-theme={theme} data-cp-size={size}>
       {/* Static CSS constant rendered as the text child of a <style> element — no user
           data and no raw-HTML sink, so the widget's XSS guard stays satisfied. */}
       <style>{WIDGET_CSS}</style>
@@ -209,19 +217,19 @@ export function CopilotWidget({ api, hostContext, accent, position, title }: Cop
             </div>
             <button
               className="cp-headbtn cp-gear"
-              aria-label="Change theme"
-              aria-expanded={themeOpen}
-              onClick={() => setThemeOpen((o) => !o)}
+              aria-label="Settings"
+              aria-expanded={settingsOpen}
+              onClick={() => setSettingsOpen((o) => !o)}
             >
-              ◐
+              <GearIcon />
             </button>
             <button className="cp-headbtn cp-close" aria-label="Close" onClick={() => setOpen(false)}>
               ×
             </button>
 
-            {themeOpen && (
-              <div className="cp-themes" role="menu">
-                <div className="cp-thead">Theme</div>
+            {settingsOpen && (
+              <div className="cp-settings" role="menu">
+                <div className="cp-shead">Theme</div>
                 {THEMES.map((t) => (
                   <button
                     key={t.id}
@@ -239,6 +247,25 @@ export function CopilotWidget({ api, hostContext, accent, position, title }: Cop
                     )}
                   </button>
                 ))}
+                <div className="cp-shead">Size</div>
+                <div className="cp-sizes" role="group" aria-label="Chat size">
+                  {SIZES.map((sz) => (
+                    <button
+                      key={sz.id}
+                      className="cp-size-opt"
+                      data-sz={sz.id}
+                      role="menuitemradio"
+                      aria-checked={sz.id === size}
+                      aria-label={sz.label}
+                      onClick={() => pickSize(sz.id)}
+                    >
+                      <span className="cp-size-a" aria-hidden="true">
+                        A
+                      </span>
+                      <span className="cp-size-lbl">{sz.label}</span>
+                    </button>
+                  ))}
+                </div>
               </div>
             )}
           </div>
