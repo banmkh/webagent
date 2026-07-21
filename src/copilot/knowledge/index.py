@@ -43,7 +43,11 @@ def init_knowledge_index(cfg: Config, embedder: Embedder | None = None) -> None:
         from copilot.knowledge.pg_index import PgKnowledgeIndex
 
         _INDEX = PgKnowledgeIndex(
-            cfg.database_url, active_embedder, cfg.kb_top_k, cfg.kb_min_score
+            cfg.database_url,
+            active_embedder,
+            cfg.kb_top_k,
+            cfg.kb_min_score,
+            site_domain=cfg.kb_site_domain,
         )
         return
     chunks = load_corpus(cfg.knowledge_dir)

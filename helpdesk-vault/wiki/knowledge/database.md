@@ -16,6 +16,7 @@ empty the system falls back to in-memory stores. Embedding dimension is pinned a
 
 ## Pages
 
+- [[wiki/knowledge/database/site-scoped-retrieval]] — KB_SITE_DOMAIN pins retrieval to one site (2026-07-16 incident).
 - [[wiki/knowledge/database/store-switch]] — `DATABASE_URL`: in-memory vs Postgres
 - [[wiki/knowledge/database/schema-corpus]] — `site` / `document` / `chunk` tables
 - [[wiki/knowledge/database/hnsw-index]] — why HNSW over ivfflat for the vector index

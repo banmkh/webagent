@@ -136,3 +136,26 @@ async def test_expired_plan_cannot_be_claimed():
     plan_id = await store.create_plan("checkout", {"quantity": 1}, 3, "s", "c", ttl_seconds=-1)
     with pytest.raises(PlanConflict):
         await store.claim_plan(plan_id, "s")
+
+
+def test_site_domain_scoping_excludes_foreign_corpus():
+    """KB_SITE_DOMAIN pins retrieval to one site (incident 2026-07-16: leftover
+    docs.cdp.coinbase.com pages out-voted the host site's own help corpus)."""
+    v = [1.0] + [0.0] * (db.EMBED_DIM - 1)
+    _seed_chunk(v, "our platform is the steam clone", "ours")     # domain ours.test
+    _seed_chunk(v, "AgentKit is a modular toolkit", "foreign")    # domain foreign.test
+
+    unscoped = PgKnowledgeIndex(DATABASE_URL, _StubEmbedder(v), top_k=4, min_score=0.3)
+    assert {c.source for c, _ in unscoped.retrieve("what is the platform?")} == {"ours", "foreign"}
+
+    scoped = PgKnowledgeIndex(
+        DATABASE_URL, _StubEmbedder(v), top_k=4, min_score=0.3, site_domain="ours.test"
+    )
+    hits = scoped.retrieve("what is the platform?")
+    assert [c.source for c, _ in hits] == ["ours"]
+    assert hits[0][0].text == "our platform is the steam clone"
+
+    other = PgKnowledgeIndex(
+        DATABASE_URL, _StubEmbedder(v), top_k=4, min_score=0.3, site_domain="nosuch.test"
+    )
+    assert other.retrieve("what is the platform?") == []

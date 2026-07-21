@@ -99,6 +99,9 @@ def run(args: argparse.Namespace) -> int:
                     problems.append(f"action={got_action!r}, want {want_action!r}")
             if case.get("expect_citations") and status == "answered" and not result.get("citations"):
                 problems.append("no citations")
+            excludes = case.get("assert_answer_excludes")
+            if excludes and excludes.lower() in (result.get("answer") or "").lower():
+                problems.append(f"answer contains forbidden {excludes!r}")
             if problems:
                 verdict = "FLAKY" if case.get("flaky") else "FAIL"
                 detail = "; ".join(problems)

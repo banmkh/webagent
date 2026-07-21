@@ -20,6 +20,8 @@
     { "id": "greeting",          "message": "hi",                                         "expect_status": ["answered"] },
     { "id": "docs_grounded",     "message": "How do I top up my wallet on this site?",    "expect_status": ["answered"], "expect_citations": true, "flaky": true,
       "note": "grounded docs answer — depends on the crawled help corpus + embedder being up" },
+    { "id": "platform_identity", "message": "What is the platform?",                      "expect_status": ["answered"], "expect_citations": true, "assert_answer_excludes": "AgentKit", "flaky": true,
+      "note": "regression for the 2026-07-16 corpus-contamination incident — the answer must come from the host site's own docs, never a foreign crawled corpus" },
     { "id": "out_of_scope",      "message": "What is the capital of France?",             "expect_status": ["needs_clarification", "answered"],
       "note": "outlier -> clarification; some models route it as a question -> KB abstain (answered with the abstain text) — both acceptable" },
     { "id": "capability_q",      "message": "Can I sign up as an admin?",                 "expect_status": ["answered", "needs_clarification"], "flaky": true,
