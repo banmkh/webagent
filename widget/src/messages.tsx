@@ -118,8 +118,10 @@ function NeedsVerification({ result, pending, code, onCodeChange, onVerify, onCa
         </ul>
       )}
       <div className="cp-code">
+        {/* Masked: the verification code is a secret second factor, so it renders as
+            dots (•) like a password, not plain digits. */}
         <input
-          type="text"
+          type="password"
           value={code}
           disabled={pending}
           onChange={(e) => onCodeChange(e.target.value)}
