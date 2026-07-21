@@ -57,7 +57,7 @@ describe('CopilotWidget theming', () => {
     const { container } = render(<CopilotWidget api={makeApi()} hostContext={hostContext} accent={malicious} />)
     const wrapper = container.firstElementChild as HTMLElement
 
-    expect(wrapper.style.getPropertyValue('--copilot-accent')).toBe('#4f46e5')
+    expect(wrapper.style.getPropertyValue('--copilot-accent')).toBe('#20242c')
     expect(container.innerHTML).not.toContain('evil.example')
     expect(container.innerHTML).not.toContain('body{')
   })
@@ -65,7 +65,7 @@ describe('CopilotWidget theming', () => {
   it('uses the default accent when none is provided', () => {
     const { container } = render(<CopilotWidget api={makeApi()} hostContext={hostContext} />)
     const wrapper = container.firstElementChild as HTMLElement
-    expect(wrapper.style.getPropertyValue('--copilot-accent')).toBe('#4f46e5')
+    expect(wrapper.style.getPropertyValue('--copilot-accent')).toBe('#20242c')
   })
 
   it('positions the toggle button on the right by default', () => {
@@ -92,8 +92,10 @@ describe('CopilotWidget theming', () => {
     render(<CopilotWidget api={makeApi()} hostContext={hostContext} title="<b>Evil</b> Bot" />)
     fireEvent.click(screen.getByRole('button', { name: 'Ask co-pilot' }))
 
+    // The full string renders escaped as one text node; the header's own <b> (the
+    // assistant name) holds it verbatim, and no injected bold "Evil" element exists.
     expect(screen.getByText('<b>Evil</b> Bot')).toBeInTheDocument()
-    expect(document.querySelector('b')).toBeNull()
+    expect(screen.queryByText('Evil')).toBeNull()
   })
 
   it('defaults the header title to "Co-pilot" when none is provided', () => {
