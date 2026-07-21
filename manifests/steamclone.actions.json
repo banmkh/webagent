@@ -181,8 +181,7 @@
         "from": "title",
         "into": "game_id",
         "method": "GET",
-        "path": "/api/games/?search={title}",
-        "list_key": "items",
+        "path": "/api/games/my",
         "match_field": "title",
         "id_field": "id"
       },
