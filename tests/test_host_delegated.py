@@ -266,3 +266,36 @@ def test_validate_config_host_delegated_requires_token_in_prod():
     validate_config(_cfg(execution_mode="host_delegated", dev_mode=False, service_token="s3cret"))
     # Dev mode stays open for local runs.
     validate_config(_cfg(execution_mode="host_delegated", dev_mode=True))
+
+
+# ── Null tolerance: JSON null in optional fields degrades to defaults ─────────
+# (Found in the m2.4 joint E2E: a null page_url / null confirm code 422'd and
+# wasted the caller's confirm attempt.)
+
+
+def test_null_optional_fields_tolerated():
+    ctx = {
+        "session_ref": "sess-hd",
+        "user_ref": "user-hd",
+        "page_url": None,
+        "auth_token": None,
+        "api_token": None,
+        "roles": ["gamer"],
+    }
+    with patch("copilot.nodes.classify.llm.chat_completion", new_callable=AsyncMock) as mock_llm, \
+         patch("copilot.actions.ApiExecutionAdapter.execute", new_callable=AsyncMock):
+        mock_llm.return_value = _mock_classify("update_profile", {"display_name": "Neo"})
+        with TestClient(app) as client:
+            resp = client.post(
+                "/v1/chat",
+                json={"message": "rename me to Neo", "host_context": ctx, "history": None},
+            )
+            assert resp.status_code == 200, resp.text
+            plan_id = resp.json()["plan"]["plan_id"]
+
+            # L2 confirm with an explicit null code (no second factor at L2).
+            resp = client.post(
+                f"/v1/confirm/{plan_id}", json={"host_context": ctx, "code": None}
+            )
+            assert resp.status_code == 200, resp.text
+            assert resp.json()["status"] == "execute"

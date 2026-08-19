@@ -21,7 +21,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from copilot import observability
 from copilot.actions import close_shared_adapter, init_shared_adapter
@@ -218,6 +218,19 @@ class HostContextModel(BaseModel):
     # from the verified user JWT.
     roles: list[str] = []
 
+    # Callers serialize optional fields as JSON null (e.g. page_url on a page
+    # with no URL); a null must degrade to the field's default, not 422 — a
+    # rejected confirm request would otherwise waste the caller's attempt.
+    @field_validator("session_ref", "user_ref", "page_url", "auth_token", "api_token", mode="before")
+    @classmethod
+    def _null_str_to_default(cls, v: object) -> object:
+        return "" if v is None else v
+
+    @field_validator("roles", mode="before")
+    @classmethod
+    def _null_roles_to_default(cls, v: object) -> object:
+        return [] if v is None else v
+
 
 class HistoryTurn(BaseModel):
     # A prior conversation turn, client-supplied. UNTRUSTED — server-sanitized via
@@ -235,10 +248,32 @@ class ChatRequest(BaseModel):
     # so a well-behaved client never approaches it.
     history: list[HistoryTurn] = Field(default_factory=list, max_length=20)
 
+    @field_validator("host_context", mode="before")
+    @classmethod
+    def _null_ctx_to_default(cls, v: object) -> object:
+        return HostContextModel() if v is None else v
+
+    @field_validator("history", mode="before")
+    @classmethod
+    def _null_history_to_default(cls, v: object) -> object:
+        return [] if v is None else v
+
 
 class ConfirmRequest(BaseModel):
     host_context: HostContextModel = HostContextModel()
     code: str = ""
+
+    # L2 confirms carry no verification code; tolerate an explicit JSON null
+    # (and a null host_context) the same way an omitted field is tolerated.
+    @field_validator("code", mode="before")
+    @classmethod
+    def _null_code_to_default(cls, v: object) -> object:
+        return "" if v is None else v
+
+    @field_validator("host_context", mode="before")
+    @classmethod
+    def _null_ctx_to_default(cls, v: object) -> object:
+        return HostContextModel() if v is None else v
 
 
 class CrawlRequest(BaseModel):
