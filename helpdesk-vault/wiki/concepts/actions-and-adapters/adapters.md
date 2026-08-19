@@ -1,9 +1,9 @@
 ---
 type: concept
-tags: [actions, adapters, execution, httpx, singleton]
-updated: 2026-07-16
+tags: [actions, adapters, execution, httpx, singleton, host-delegated]
+updated: 2026-08-19
 status: current
-sources: ["src/copilot/actions.py"]
+sources: ["src/copilot/actions.py", "src/copilot/config.py", "src/copilot/nodes/execute.py", "src/copilot/graph.py"]
 ---
 
 # Adapters — the execution layer
@@ -14,5 +14,28 @@ An adapter is the runtime that turns an `HTTPCall` into a real effect, behind th
 - **`_UiAutomationStub`** (`src/copilot/actions.py:314`) raises `NotImplementedError` — a placeholder for a future UI-automation adapter.
 
 `get_adapter(name)` (`src/copilot/actions.py:353`) resolves `"api"` to the shared singleton, `"ui_automation"` to the stub, and raises `ValueError` for anything else.
+
+## host_delegated mode (2026-08-19, ADR-0005 Option A) — no adapter at all
+
+The plan-only planner mode is deliberately **not** an `ExecutionAdapter`: the adapter
+Protocol receives an `HTTPCall`, but the host needs the validated `(tool_name, args)`
+pair — which the `HTTPCall` type intentionally doesn't carry. So the seam is an
+**execution-mode branch before dispatch**, keyed off `Config.execution_mode`
+(`COPILOT_EXECUTION_MODE`, `"dispatch"` default | `"host_delegated"`):
+
+- `execute_node` (L1) and `run_confirm` (L2/L3, after ownership / level
+  non-downgrade / role gate / L3 second factor / atomic single-use claim) still
+  run `action.build(args, ctx)` so the allow-list + IDOR validation applies, then
+  **discard the `HTTPCall`** and return `{"status":"execute", "tool_name", "args",
+  "plan_id"}` (`STATUS_EXECUTE`). The host backend executes the tool in-process
+  under the user's own session; the copilot dispatches nothing and forwards no
+  bearer. `resolve` blocks are skipped — the host's tool functions own id resolution.
+- L1 descriptors get their `plan_id` from the app seam, which persists an
+  **already-claimed** plan row (audit correlation; inert for `/v1/confirm`).
+- Identity in this mode: the caller is the host backend behind
+  `COPILOT_SERVICE_TOKEN`, so `host_context.user_ref`/`roles` are trusted verbatim
+  and user JWTs ([[wiki/concepts/host-actions/token-forwarding]]) are retired.
+  `validate_config` fails fast if `host_delegated` runs in production without a
+  service token. Tests: `tests/test_host_delegated.py`.
 
 ↩ Hub: [[wiki/concepts/actions-and-adapters]]

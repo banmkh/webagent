@@ -45,6 +45,7 @@ from copilot.nodes.retrieve import retrieve_node
 from copilot.result import (
     STATUS_ANSWERED,
     STATUS_BLOCKED,
+    STATUS_EXECUTE,
     STATUS_EXECUTED,
     STATUS_NEEDS_CLARIFICATION,
     STATUS_NEEDS_CONFIRMATION,
@@ -199,6 +200,9 @@ def _dict_to_agent_result(d: dict[str, Any]) -> AgentResult:
         result=exec_result,
         refusal_code=d.get("refusal_code", ""),
         citations=d.get("citations"),
+        tool_name=d.get("tool_name", ""),
+        tool_args=d.get("args"),
+        plan_id=d.get("plan_id", ""),
     )
 
 
@@ -278,6 +282,24 @@ async def run_confirm(
 
     # Step 4: Re-derive the HTTPCall from (action_name, args) — never trust stored values.
     ctx = ActionBuildCtx(session_ref=session_ref, user_ref=user_ref)
+
+    # host_delegated (ADR-0005 Option A): every gate above already ran (ownership,
+    # level non-downgrade, role gate, L3 second factor, atomic single-use claim).
+    # Validate the args through the same build path, discard the HTTPCall, and
+    # return the descriptor — the HOST backend executes the tool in-process.
+    # resolve blocks are skipped: the host's tool functions own id resolution.
+    if cfg.execution_mode == "host_delegated":
+        try:
+            action.build(action_args, ctx)
+        except ActionError:
+            return AgentResult(status=STATUS_REFUSED, refusal_code="action_build_error")
+        return AgentResult(
+            status=STATUS_EXECUTE,
+            tool_name=action_name,
+            tool_args=dict(action_args),
+            plan_id=plan_id,
+        )
+
     adapter = get_adapter("api")
 
     # Server-side resolve (e.g. game title → id) before building, using the same

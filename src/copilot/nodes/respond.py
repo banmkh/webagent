@@ -3,6 +3,7 @@
 from copilot.result import (
     STATUS_ANSWERED,
     STATUS_BLOCKED,
+    STATUS_EXECUTE,
     STATUS_EXECUTED,
     STATUS_NEEDS_CLARIFICATION,
     STATUS_NEEDS_CONFIRMATION,
@@ -74,6 +75,15 @@ def respond_node(state: CopilotState) -> CopilotState:
             # Optional narration from execute_node (presentation-only; "" when disabled/failed).
             answer=state.get("answer", ""),
             result=_build_exec_result(state.get("result")),
+        )
+
+    elif status == STATUS_EXECUTE:
+        # host_delegated descriptor: plan_id is stamped at the app seam after the
+        # plan row is persisted (the graph has no store access by design).
+        result = AgentResult(
+            status=STATUS_EXECUTE,
+            tool_name=state.get("tool_name", ""),
+            tool_args=state.get("tool_args") or {},
         )
 
     elif status == STATUS_REFUSED:

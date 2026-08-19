@@ -26,6 +26,14 @@ class Config:
     plan_ttl_seconds: int
     service_token: str       # Shared-secret bearer for service-to-service auth
     dev_mode: bool           # True = dev/test; False = production enforcement
+    # Execution mode (ADR-0005 Option A). "dispatch" (default): the copilot executes
+    # actions itself via the ExecutionAdapter (HTTP to HOST_API_BASE_URL).
+    # "host_delegated": the copilot is a PLAN-ONLY planner — /v1/chat (L1) and
+    # /v1/confirm (L2/L3, post-claim) return {"status":"execute", tool_name, args,
+    # plan_id} and the HOST backend executes the tool in-process under the user's
+    # own session. In this mode the caller is the host backend itself (behind
+    # COPILOT_SERVICE_TOKEN) and host_context.user_ref/roles are trusted verbatim.
+    execution_mode: str = "dispatch"
     # Defaults preserve existing positional/keyword Config(...) call sites in tests.
     classify_model: str = ""                     # Classify model override; empty → fall back to `model`
     classify_max_tokens: int = 128               # Own (small) output cap for classify: it emits only a short JSON
@@ -105,6 +113,7 @@ def load_config() -> Config:
         plan_ttl_seconds=int(os.environ.get("PLAN_TTL_SECONDS", "900")),
         service_token=os.environ.get("COPILOT_SERVICE_TOKEN", ""),
         dev_mode=dev_mode,
+        execution_mode=os.environ.get("COPILOT_EXECUTION_MODE", "dispatch").strip().lower(),
         knowledge_dir=os.environ.get("KNOWLEDGE_DIR", "helpdesk-vault/knowledge"),
         kb_top_k=int(os.environ.get("KB_TOP_K", "4")),
         kb_min_score=float(os.environ.get("KB_MIN_SCORE", "0.3")),
@@ -141,6 +150,18 @@ def validate_config(cfg: Config) -> None:
     Fail fast at startup rather than allow misconfigured production deployments
     to silently degrade security guarantees.
     """
+    if cfg.execution_mode not in ("dispatch", "host_delegated"):
+        raise RuntimeError(
+            f"COPILOT_EXECUTION_MODE must be 'dispatch' or 'host_delegated', "
+            f"got {cfg.execution_mode!r}."
+        )
+    if cfg.execution_mode == "host_delegated" and not cfg.dev_mode and not cfg.service_token:
+        raise RuntimeError(
+            "COPILOT_EXECUTION_MODE=host_delegated trusts host_context.user_ref/roles "
+            "from the caller, so production (COPILOT_DEV_MODE=false) requires "
+            "COPILOT_SERVICE_TOKEN to be set — only the authenticated host backend "
+            "may supply identity."
+        )
     if not cfg.dev_mode:
         if cfg.dev_verify_code == "000000" or len(cfg.dev_verify_code) < 6:
             raise RuntimeError(
