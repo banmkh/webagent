@@ -21,7 +21,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from copilot import observability
 from copilot.actions import close_shared_adapter, init_shared_adapter
@@ -235,9 +235,23 @@ class HostContextModel(BaseModel):
 class HistoryTurn(BaseModel):
     # A prior conversation turn, client-supplied. UNTRUSTED — server-sanitized via
     # history.sanitize_history before it ever reaches a prompt (role coerced to
-    # user/assistant, control chars stripped, text clamped). role/text are the only fields.
+    # user/assistant, control chars stripped, text clamped). Wire format: the
+    # widget bundle sends {role, text}; the pinned planner contract (and the
+    # steam-clone m2.4 backend) says {role, content}. Both are accepted —
+    # `content` fills `text` when `text` is absent/empty — because a turn arriving
+    # under the other key would otherwise be SILENTLY dropped by sanitize_history,
+    # killing follow-up referent resolution with no error anywhere.
     role: str = ""
     text: str = ""
+
+    @model_validator(mode="before")
+    @classmethod
+    def _accept_content_alias(cls, data: object) -> object:
+        if isinstance(data, dict):
+            if not data.get("text") and isinstance(data.get("content"), str):
+                data = {**data, "text": data["content"]}
+            data = {k: ("" if v is None else v) for k, v in data.items() if k in ("role", "text")}
+        return data
 
 
 class ChatRequest(BaseModel):

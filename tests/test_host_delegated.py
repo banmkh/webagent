@@ -299,3 +299,42 @@ def test_null_optional_fields_tolerated():
             )
             assert resp.status_code == 200, resp.text
             assert resp.json()["status"] == "execute"
+
+
+# ── History wire format: {role, content} (contract) and {role, text} (widget) ─
+# The m2.4 backend forwards contract-shaped {role, content}; without the alias
+# these turns validated to text="" and were silently dropped by sanitize_history.
+
+
+def test_history_accepts_content_and_text_keys():
+    from copilot.app import HistoryTurn
+
+    assert HistoryTurn(role="user", text="hi").text == "hi"
+    assert HistoryTurn.model_validate({"role": "user", "content": "hi"}).text == "hi"
+    # Explicit text wins over content; nulls degrade to defaults.
+    both = HistoryTurn.model_validate({"role": "user", "text": "a", "content": "b"})
+    assert both.text == "a"
+    nulled = HistoryTurn.model_validate({"role": None, "text": None, "content": "c"})
+    assert nulled.role == "" and nulled.text == "c"
+
+
+def test_history_content_shape_reaches_classify():
+    captured: dict = {}
+
+    async def fake_classify(state):
+        captured["history"] = state.get("history")
+        return {**state, "category": "outlier"}
+
+    with patch("copilot.graph.get_graph") as mock_graph:
+        async def ainvoke(state):
+            state = await fake_classify(state)
+            return {**state, "agent_result_dict": {"status": "needs_clarification", "question": "?"}}
+        mock_graph.return_value.ainvoke = ainvoke
+        with TestClient(app) as client:
+            resp = client.post("/v1/chat", json={
+                "message": "how much is it?",
+                "host_context": _HOST_CTX,
+                "history": [{"role": "user", "content": "tell me about Wreckfest"}],
+            })
+            assert resp.status_code == 200, resp.text
+    assert captured["history"] == [{"role": "user", "text": "tell me about Wreckfest"}]
