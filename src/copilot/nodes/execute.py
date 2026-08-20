@@ -9,7 +9,7 @@ from copilot.action_manifest import resolve_action_args
 from copilot.actions import ActionBuildCtx, ActionError, get_action, get_adapter
 from copilot.config import load_config
 from copilot.narrate import narrate_result
-from copilot.result import STATUS_EXECUTED, STATUS_REFUSED, error_summary
+from copilot.result import STATUS_EXECUTE, STATUS_EXECUTED, STATUS_REFUSED, error_summary
 from copilot.state import CopilotState
 
 
@@ -32,6 +32,23 @@ async def execute_node(state: CopilotState) -> CopilotState:
         session_ref=host_context.get("session_ref", ""),
         user_ref=host_context.get("user_ref", ""),
     )
+
+    # host_delegated (ADR-0005 Option A): the copilot dispatches NOTHING. Validate
+    # the args through the same build path (allow-list + IDOR rejection), discard
+    # the HTTPCall, and hand the descriptor to the host backend, which executes the
+    # tool in-process. resolve blocks are skipped — the host's tool functions own
+    # id resolution, and resolving here would require an HTTP call to the host.
+    if load_config().execution_mode == "host_delegated":
+        try:
+            action.build(action_args, ctx)
+        except ActionError:
+            return {**state, "status": STATUS_REFUSED, "refusal_code": "action_build_error"}
+        return {
+            **state,
+            "status": STATUS_EXECUTE,
+            "tool_name": action_name,
+            "tool_args": dict(action_args),
+        }
 
     adapter_name = plan.get("adapter", "api")
     try:

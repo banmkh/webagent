@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Co-pilot size demo</title>
+  <style>
+    body { font-family: -apple-system, "Segoe UI", sans-serif; margin: 0; background: #eef1f5; }
+    .tag { position: fixed; top: 16px; left: 20px; font-weight: 700; font-size: 15px; color: #334; }
+    .hint { position: fixed; top: 40px; left: 20px; font-size: 12px; color: #778; }
+  </style>
+</head>
+<body>
+  <div class="tag" id="tag"></div>
+  <div class="hint">helpdesk co-pilot — size lever demo</div>
+  <div id="copilot-root"></div>
+  <script type="module">
+    import { mountCopilot } from '/src/embed.ts'
+
+    const params = new URLSearchParams(location.search)
+    const size = params.get('size') || 'md'
+    const menu = params.get('menu') === '1'
+    document.cookie = 'copilot_size=' + size + '; path=/'
+    document.getElementById('tag').textContent = 'size = ' + size
+
+    // Seed a short transcript so the font scaling is visible on real message bubbles.
+    const turns = [
+      { role: 'user', text: 'What can you do?' },
+      {
+        role: 'assistant',
+        result: {
+          status: 'answered',
+          answer:
+            'I can answer questions about your account and help you get things done — check your balance, list your games, or start a purchase. Just ask!',
+          citations: [{ title: 'Getting started', source: 'guide/start' }],
+        },
+      },
+    ]
+    localStorage.setItem('copilot_chat:dev-user', JSON.stringify({ u: 'dev-user', t: turns }))
+
+    mountCopilot(document.getElementById('copilot-root'), {
+      apiBase: 'http://localhost:8000',
+      hostContext: { session_ref: 'dev-session', user_ref: 'dev-user', page_url: location.href },
+    })
+
+    // Open the panel (and optionally the settings menu) after the first render.
+    requestAnimationFrame(() =>
+      setTimeout(() => {
+        document.querySelector('.cp-fab')?.click()
+        setTimeout(() => {
+          if (menu) document.querySelector('.cp-gear')?.click()
+        }, 60)
+      }, 40),
+    )
+  </script>
+</body>
+</html>

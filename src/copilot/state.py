@@ -53,6 +53,12 @@ class CopilotState(TypedDict, total=False):
     # Execute result (serialized ExecutionResult)
     result: dict[str, Any] | None
 
+    # host_delegated execute descriptor (status == "execute"): the validated
+    # (tool_name, args) pair the HOST backend executes in-process. Set by
+    # execute_node instead of dispatching; plan_id is stamped at the app seam.
+    tool_name: str
+    tool_args: dict[str, Any]
+
     # Status set along the path
     status: str
 

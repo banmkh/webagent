@@ -1,5 +1,5 @@
 import { useEffect, useReducer, useRef, useState } from 'react'
-import type { JSX } from 'react'
+import type { JSX, KeyboardEvent } from 'react'
 import type { ApiClient } from './api'
 import { toApiError } from './api'
 import type { AgentResult, HostContext } from './types'
@@ -10,6 +10,10 @@ import { safeColor } from './color'
 import { distillHistory } from './history'
 import { loadTurns, persistTurns } from './persistence'
 import { registerResetHandler, registerRestoreHandler } from './control'
+import { WIDGET_CSS } from './styles'
+import { SparkIcon, SendIcon, GearIcon } from './icons'
+import { THEMES, loadTheme, saveTheme, type ThemeId } from './theme'
+import { SIZES, loadSize, saveSize, type SizeId } from './size'
 
 // Client-side history budget (mirrors the server defaults; the server re-trims to its own
 // config regardless, so these are just an upper bound on what we send).
@@ -24,11 +28,22 @@ export interface CopilotWidgetProps {
   title?: string
 }
 
-const DEFAULT_ACCENT = '#4f46e5'
+// Slate's action color. `data-accent` still overrides via --copilot-accent.
+const DEFAULT_ACCENT = '#20242c'
 const DEFAULT_TITLE = 'Co-pilot'
 
+// Empty-state starter prompts (host-agnostic; safe on any site).
+const SUGGESTIONS = ['What can you do?', 'Check my balance', 'My games']
+
 function ProgressDots(): JSX.Element {
-  return <p aria-live="polite">…</p>
+  return (
+    <div className="cp-row cp-bot">
+      <div className="cp-bavatar" aria-hidden="true">✦</div>
+      <p className="cp-dots" aria-live="polite">
+        •••
+      </p>
+    </div>
+  )
 }
 
 export function CopilotWidget({ api, hostContext, accent, position, title }: CopilotWidgetProps): JSX.Element {
@@ -44,8 +59,23 @@ export function CopilotWidget({ api, hostContext, accent, position, title }: Cop
   }))
   const [draft, setDraft] = useState('')
   const [verifyCode, setVerifyCode] = useState('')
+  const [theme, setTheme] = useState<ThemeId>(loadTheme)
+  const [size, setSize] = useState<SizeId>(loadSize)
+  const [settingsOpen, setSettingsOpen] = useState(false)
   const wrapperRef = useRef<HTMLDivElement>(null)
   const abortRef = useRef<AbortController | null>(null)
+
+  // Theme and size both live in the gear menu; changing one keeps it open so the user can
+  // tweak the other or compare. Each choice persists to its own cookie (theme.ts / size.ts).
+  function pickTheme(id: ThemeId): void {
+    setTheme(id)
+    saveTheme(id)
+  }
+
+  function pickSize(id: SizeId): void {
+    setSize(id)
+    saveSize(id)
+  }
 
   const pending = state.status === 'pending'
   const side = position === 'left' ? 'left' : 'right'
@@ -151,105 +181,183 @@ export function CopilotWidget({ api, hostContext, accent, position, title }: Cop
     setVerifyCode('')
   }
 
+  const empty = state.turns.length === 0
+  const pos = { [side]: 24 } as const
+
+  function onComposerKey(e: KeyboardEvent<HTMLTextAreaElement>): void {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault()
+      void handleSend()
+    }
+  }
+
   return (
-    <div ref={wrapperRef}>
-      <button
-        onClick={() => setOpen((o) => !o)}
-        style={{
-          position: 'fixed',
-          bottom: 24,
-          [side]: 24,
-          zIndex: 2147483000,
-          padding: '12px 20px',
-          background: 'var(--copilot-accent)',
-          color: '#fff',
-          border: 'none',
-          borderRadius: 24,
-          cursor: 'pointer',
-          fontSize: 14,
-          boxShadow: '0 4px 12px rgba(0,0,0,.25)',
-        }}
-      >
+    <div ref={wrapperRef} className="cp-root" data-cp-theme={theme} data-cp-size={size}>
+      {/* Static CSS constant rendered as the text child of a <style> element — no user
+          data and no raw-HTML sink, so the widget's XSS guard stays satisfied. */}
+      <style>{WIDGET_CSS}</style>
+
+      <button className="cp-fab" style={pos} onClick={() => setOpen((o) => !o)}>
+        <SparkIcon />
         {open ? 'Close co-pilot' : 'Ask co-pilot'}
       </button>
 
       {open && (
-        <div
-          style={{
-            position: 'fixed',
-            bottom: 76,
-            [side]: 24,
-            width: 340,
-            maxHeight: 480,
-            overflowY: 'auto',
-            background: '#fff',
-            border: '1px solid #e5e7eb',
-            borderRadius: 12,
-            padding: 16,
-            zIndex: 2147483000,
-            boxShadow: '0 4px 16px rgba(0,0,0,.1)',
-            fontFamily: 'sans-serif',
-            fontSize: 13,
-            color: '#374151',
-          }}
-        >
-          <p style={{ margin: '0 0 8px', fontWeight: 700, fontSize: 14 }}>{headerTitle}</p>
+        <div className="cp-panel" style={pos} role="dialog" aria-label={headerTitle}>
+          <div className="cp-head">
+            <div className="cp-ava" aria-hidden="true">
+              ✦
+            </div>
+            <div className="cp-who">
+              <b>{headerTitle}</b>
+              <span className="cp-status">
+                <i aria-hidden="true" />
+                Online · replies instantly
+              </span>
+            </div>
+            <button
+              className="cp-headbtn cp-gear"
+              aria-label="Settings"
+              aria-expanded={settingsOpen}
+              onClick={() => setSettingsOpen((o) => !o)}
+            >
+              <GearIcon />
+            </button>
+            <button className="cp-headbtn cp-close" aria-label="Close" onClick={() => setOpen(false)}>
+              ×
+            </button>
 
-          {state.turns.map((turn, i) => {
-            if (turn.role === 'user') {
+            {settingsOpen && (
+              <div className="cp-settings" role="menu">
+                <div className="cp-shead">Theme</div>
+                {THEMES.map((t) => (
+                  <button
+                    key={t.id}
+                    className="cp-theme-opt"
+                    role="menuitemradio"
+                    aria-checked={t.id === theme}
+                    onClick={() => pickTheme(t.id)}
+                  >
+                    <span className="sw" style={{ background: t.swatch }} />
+                    {t.label}
+                    {t.id === theme && (
+                      <span className="ck" aria-hidden="true">
+                        ✓
+                      </span>
+                    )}
+                  </button>
+                ))}
+                <div className="cp-shead">Size</div>
+                <div className="cp-sizes" role="group" aria-label="Chat size">
+                  {SIZES.map((sz) => (
+                    <button
+                      key={sz.id}
+                      className="cp-size-opt"
+                      data-sz={sz.id}
+                      role="menuitemradio"
+                      aria-checked={sz.id === size}
+                      aria-label={sz.label}
+                      onClick={() => pickSize(sz.id)}
+                    >
+                      <span className="cp-size-a" aria-hidden="true">
+                        A
+                      </span>
+                      <span className="cp-size-lbl">{sz.label}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div className="cp-body">
+            {empty && (
+              <div className="cp-row cp-bot">
+                <div className="cp-bavatar" aria-hidden="true">
+                  ✦
+                </div>
+                <div className="cp-bubble">Hi! Ask me about your account, or I can help you get things done.</div>
+              </div>
+            )}
+
+            {state.turns.map((turn, i) => {
+              if (turn.role === 'user') {
+                return (
+                  <div key={i} className="cp-row cp-me">
+                    <div className="cp-bubble" style={{ whiteSpace: 'pre-wrap' }}>
+                      {turn.text}
+                    </div>
+                  </div>
+                )
+              }
+              const inner =
+                turn.role === 'assistant-cancelled' ? (
+                  <CancelledTurn />
+                ) : turn.role === 'assistant-streaming' ? (
+                  <StreamingAnswer text={turn.text} />
+                ) : (
+                  <AgentResultView
+                    result={turn.result}
+                    live={i === lastTurnIndex}
+                    pending={pending}
+                    verifyCode={verifyCode}
+                    onVerifyCodeChange={setVerifyCode}
+                    onConfirm={handleConfirm}
+                    onVerify={handleVerify}
+                    onCancel={handleCancel}
+                  />
+                )
               return (
-                <p key={i} style={{ whiteSpace: 'pre-wrap', fontWeight: 600 }}>
-                  {turn.text}
-                </p>
+                <div key={i} className="cp-row cp-bot">
+                  <div className="cp-bavatar" aria-hidden="true">
+                    ✦
+                  </div>
+                  <div className="cp-content">{inner}</div>
+                </div>
               )
-            }
-            if (turn.role === 'assistant-cancelled') {
-              return <CancelledTurn key={i} />
-            }
-            if (turn.role === 'assistant-streaming') {
-              return <StreamingAnswer key={i} text={turn.text} />
-            }
-            return (
-              <AgentResultView
-                key={i}
-                result={turn.result}
-                live={i === lastTurnIndex}
-                pending={pending}
-                verifyCode={verifyCode}
-                onVerifyCodeChange={setVerifyCode}
-                onConfirm={handleConfirm}
-                onVerify={handleVerify}
-                onCancel={handleCancel}
-              />
-            )
-          })}
+            })}
 
-          {pending && <ProgressDots />}
+            {pending && <ProgressDots />}
 
-          {state.status === 'error' && state.error && (
-            <p role="alert" style={{ color: '#b91c1c' }}>
-              {state.error.message} ({state.error.code})
-            </p>
+            {state.status === 'error' && state.error && (
+              <p role="alert" className="cp-error">
+                {state.error.message} ({state.error.code})
+              </p>
+            )}
+          </div>
+
+          {empty && (
+            <div className="cp-chips">
+              {SUGGESTIONS.map((s) => (
+                <button key={s} className="cp-chip" onClick={() => setDraft(s)}>
+                  {s}
+                </button>
+              ))}
+            </div>
           )}
 
-          <textarea
-            value={draft}
-            disabled={pending}
-            onChange={(e) => setDraft(e.target.value)}
-            placeholder="Ask something…"
-            style={{
-              width: '100%',
-              boxSizing: 'border-box',
-              padding: '8px 10px',
-              border: '1px solid #d1d5db',
-              borderRadius: 6,
-              fontSize: 13,
-              marginTop: 8,
-            }}
-          />
-          <button disabled={pending || !draft.trim()} onClick={handleSend} style={{ marginTop: 8 }}>
-            Send
-          </button>
+          <div className="cp-foot">
+            <div className="cp-composer">
+              <textarea
+                className="cp-input"
+                rows={1}
+                value={draft}
+                disabled={pending}
+                onChange={(e) => setDraft(e.target.value)}
+                onKeyDown={onComposerKey}
+                placeholder="Ask something…"
+              />
+              <button
+                className="cp-send"
+                aria-label="Send"
+                disabled={pending || !draft.trim()}
+                onClick={handleSend}
+              >
+                <SendIcon />
+                <span className="cp-sronly">Send</span>
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

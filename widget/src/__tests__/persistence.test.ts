@@ -5,7 +5,7 @@ import { clearPersistedTurns, loadTurns, persistTurns } from '../persistence'
 const keyFor = (u: string) => `copilot_chat:${u}`
 
 beforeEach(() => {
-  sessionStorage.clear()
+  localStorage.clear()
 })
 
 const userTurn = (text: string): Turn => ({ role: 'user', text })
@@ -50,9 +50,9 @@ describe('persistTurns / loadTurns (per-user keys)', () => {
     expect(loadTurns('alice')).toEqual([userTurn('hi')])
   })
 
-  it('persists under the per-user key in session storage', () => {
+  it('persists under the per-user key in local storage', () => {
     persistTurns('alice', [userTurn('hi')])
-    expect(sessionStorage.getItem(keyFor('alice'))).not.toBeNull()
+    expect(localStorage.getItem(keyFor('alice'))).not.toBeNull()
   })
 })
 
@@ -75,6 +75,6 @@ describe('clearPersistedTurns', () => {
 
     expect(loadTurns('alice')).toEqual([])
     expect(loadTurns('bob')).toEqual([userTurn('b')])
-    expect(sessionStorage.getItem(keyFor('alice'))).toBeNull()
+    expect(localStorage.getItem(keyFor('alice'))).toBeNull()
   })
 })

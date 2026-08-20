@@ -9,16 +9,19 @@ import type { Turn } from './reducer'
 // destroys a user's transcript, and logging back in restores it. Isolation is inherent — a
 // load reads only that user's key — with the embedded `u` as a belt-and-suspenders check.
 //
-// Lifetime = sessionStorage: survives reloads and logout/login within the same browser session,
-// clears when the browser session ends. Switch `store()` to localStorage for history that also
-// survives a full browser restart.
+// Lifetime = localStorage: a user's transcript survives reloads, logout/login, new tabs, and a
+// full browser restart — keyed per account (`copilot_chat:<userRef>`), so it returns on re-login
+// and never crosses accounts. (Was sessionStorage, which cleared on tab close — users re-logging
+// in after closing the tab saw an empty chat, 2026-07-16.) On a shared computer the transcript
+// persists in that browser under the user's key until an explicit clear; logout still wipes it
+// from view via reset().
 
 const KEY_PREFIX = 'copilot_chat:'
 
-// The backing store. sessionStorage = clears on browser-session end; swap to localStorage for
-// durable, cross-restart history. Isolated here so the choice is a one-line change.
+// The backing store. localStorage = durable across browser restarts; swap to sessionStorage for
+// history that clears on tab close. Isolated here so the choice is a one-line change.
 function store(): Storage {
-  return sessionStorage
+  return localStorage
 }
 
 function keyFor(userRef: string): string {

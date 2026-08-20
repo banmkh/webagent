@@ -8,6 +8,10 @@ STATUS_NEEDS_CLARIFICATION = "needs_clarification"
 STATUS_NEEDS_CONFIRMATION = "needs_confirmation"
 STATUS_NEEDS_VERIFICATION = "needs_verification"
 STATUS_EXECUTED = "executed"
+# host_delegated mode (ADR-0005 Option A): the copilot never dispatches — this
+# terminal status hands the validated (tool_name, args) descriptor to the host
+# backend, which executes the tool in-process under the user's own session.
+STATUS_EXECUTE = "execute"
 STATUS_REFUSED = "refused"
 STATUS_BLOCKED = "blocked"
 
@@ -17,6 +21,7 @@ _VALID_STATUSES = frozenset([
     STATUS_NEEDS_CONFIRMATION,
     STATUS_NEEDS_VERIFICATION,
     STATUS_EXECUTED,
+    STATUS_EXECUTE,
     STATUS_REFUSED,
     STATUS_BLOCKED,
 ])
@@ -87,9 +92,21 @@ class AgentResult:
     result: ExecutionResult | None = None
     refusal_code: str = ""
     citations: list[dict[str, str]] | None = None
+    # host_delegated execute descriptor (status == STATUS_EXECUTE only). The args
+    # are the plan's VALIDATED action_args (allow-listed, IDOR-rejected) — the
+    # host's gateway still re-checks RBAC/schema on execute.
+    tool_name: str = ""
+    tool_args: dict[str, Any] | None = None
+    plan_id: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         d: dict[str, Any] = {"status": self.status}
+        if self.status == STATUS_EXECUTE:
+            # Contract shape: {"status":"execute","tool_name","args","plan_id"} —
+            # all three keys always present so the host consumer never branches.
+            d["tool_name"] = self.tool_name
+            d["args"] = self.tool_args if self.tool_args is not None else {}
+            d["plan_id"] = self.plan_id
         if self.answer:
             d["answer"] = self.answer
         if self.question:

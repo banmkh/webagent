@@ -178,6 +178,15 @@ Queued for the v2 line (execution-model hardening, staged — see
   the host's 2FA flow, and (b) handle plan-TTL (15 min) expiry gracefully -> prompt to
   re-request. Note: verify-before-claim already lets a wrong code retry on the same `plan_id`
   without wasting the plan — keep that invariant.
+  **Clarified 2026-07-16 (user asked "how do I change the password / how do we verify"):** today's
+  code is a SINGLE STATIC code shared by every user (`DEV_VERIFY_CODE`, default `000000`), not a
+  per-account password — so there is nothing per-user to change yet, and enrollment/rotation is
+  out of scope of the co-pilot entirely. **Recommended first build: TOTP** (self-contained, no SMS
+  provider): the HOST stores a per-user TOTP secret + shows a QR to enroll, exposes a verify
+  endpoint (or the co-pilot verifies the 6-digit code against the host-provided secret at the
+  `SecondFactorVerifier` seam). "Change/reset the authenticator" lives in the host's own account-
+  security UI — never the co-pilot. Widget needs no change (the masked field already fits a real
+  code). Est ~half a day for the TOTP slice.
 
 ## Standing ops / debt
 

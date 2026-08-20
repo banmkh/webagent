@@ -37,10 +37,10 @@ function dedupeCitations(citations: Citation[]): Citation[] {
 function Answered({ result }: { result: Extract<AgentResult, { status: 'answered' }> }): JSX.Element {
   const citations = result.citations ? dedupeCitations(result.citations) : []
   return (
-    <div>
+    <div className="cp-bubble">
       <Markdown text={result.answer} />
       {citations.length > 0 && (
-        <ul>
+        <ul className="cp-cites">
           {citations.map((citation, i) => (
             <li key={i}>
               <CitationLink citation={citation} />
@@ -53,7 +53,7 @@ function Answered({ result }: { result: Extract<AgentResult, { status: 'answered
 }
 
 function NeedsClarification({ result }: { result: Extract<AgentResult, { status: 'needs_clarification' }> }): JSX.Element {
-  return <p style={{ whiteSpace: 'pre-wrap' }}>{result.question}</p>
+  return <div className="cp-bubble" style={{ whiteSpace: 'pre-wrap' }}>{result.question}</div>
 }
 
 export interface ConfirmationProps {
@@ -65,16 +65,30 @@ export interface ConfirmationProps {
 
 function NeedsConfirmation({ result, pending, onConfirm, onCancel }: ConfirmationProps): JSX.Element {
   const { plan } = result
+  const args = Object.entries(plan.action_args ?? {})
   return (
-    <div>
-      <p>Confirm action: {plan.action_name}</p>
-      <p style={{ whiteSpace: 'pre-wrap' }}>{JSON.stringify(plan.action_args)}</p>
-      <button disabled={pending} onClick={() => onConfirm(plan.plan_id)}>
-        Confirm
-      </button>
-      <button disabled={pending} onClick={onCancel}>
-        Cancel
-      </button>
+    <div className="cp-card">
+      <div className="cp-card-title">
+        Confirm action: {plan.action_name}
+        <span className="cp-lv">confirm</span>
+      </div>
+      {args.length > 0 && (
+        <ul className="cp-conseq">
+          {args.map(([k, v]) => (
+            <li key={k}>
+              {k}: {String(v)}
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="cp-acts">
+        <button className="cp-btn cp-primary" disabled={pending} onClick={() => onConfirm(plan.plan_id)}>
+          Confirm
+        </button>
+        <button className="cp-btn cp-ghost" disabled={pending} onClick={onCancel}>
+          Cancel
+        </button>
+      </div>
     </div>
   )
 }
@@ -91,28 +105,39 @@ export interface VerificationProps {
 function NeedsVerification({ result, pending, code, onCodeChange, onVerify, onCancel }: VerificationProps): JSX.Element {
   const { plan } = result
   return (
-    <div>
-      <p>Verify action: {plan.action_name}</p>
+    <div className="cp-card">
+      <div className="cp-card-title">
+        Verify action: {plan.action_name}
+        <span className="cp-lv">verify</span>
+      </div>
       {plan.consequences && plan.consequences.length > 0 && (
-        <ul>
+        <ul className="cp-conseq">
           {plan.consequences.map((consequence, i) => (
             <li key={i}>{consequence}</li>
           ))}
         </ul>
       )}
-      <input
-        type="text"
-        value={code}
-        disabled={pending}
-        onChange={(e) => onCodeChange(e.target.value)}
-        placeholder="Verification code"
-      />
-      <button disabled={pending} onClick={() => onVerify(plan.plan_id, code)}>
-        Verify
-      </button>
-      <button disabled={pending} onClick={onCancel}>
-        Cancel
-      </button>
+      <div className="cp-code">
+        {/* Masked: the verification code is a secret second factor, so it renders as
+            dots (•) like a password, not plain digits. */}
+        <input
+          type="password"
+          value={code}
+          disabled={pending}
+          onChange={(e) => onCodeChange(e.target.value)}
+          placeholder="Verification code"
+          inputMode="numeric"
+          autoComplete="one-time-code"
+        />
+      </div>
+      <div className="cp-acts">
+        <button className="cp-btn cp-primary" disabled={pending} onClick={() => onVerify(plan.plan_id, code)}>
+          Verify
+        </button>
+        <button className="cp-btn cp-ghost" disabled={pending} onClick={onCancel}>
+          Cancel
+        </button>
+      </div>
     </div>
   )
 }
@@ -187,20 +212,16 @@ function ResultData({ data }: { data: unknown }): JSX.Element | null {
       )
     }
   }
-  return (
-    <pre style={{ whiteSpace: 'pre-wrap', fontSize: '0.85em', overflowX: 'auto' }}>
-      {JSON.stringify(data, null, 2)}
-    </pre>
-  )
+  return <pre>{JSON.stringify(data, null, 2)}</pre>
 }
 
 function Executed({ result }: { result: Extract<AgentResult, { status: 'executed' }> }): JSX.Element {
   const steps = (
-    <div>
+    <div className="cp-result">
       {result.result.steps.map((step, i) => {
         if (!step.ok) {
           return (
-            <p key={i}>
+            <p key={i} className="cp-fail">
               {step.action} failed ({step.status_code}){step.error ? ` — ${step.error}` : ''}
             </p>
           )
@@ -216,12 +237,12 @@ function Executed({ result }: { result: Extract<AgentResult, { status: 'executed
   )
   // Server-side narration (NARRATE_RESULTS): the short answer becomes the primary
   // presentation; the structured data stays available (source of truth) but collapsed.
-  if (!result.answer) return steps
+  if (!result.answer) return <div className="cp-bubble">{steps}</div>
   return (
-    <div>
+    <div className="cp-bubble cp-result">
       <Markdown text={result.answer} />
-      <details style={{ marginTop: 6, fontSize: '0.9em', opacity: 0.85 }}>
-        <summary style={{ cursor: 'pointer' }}>Show data</summary>
+      <details>
+        <summary>Show data</summary>
         {steps}
       </details>
     </div>
@@ -233,16 +254,16 @@ function RefusedOrBlocked({ result }: { result: Extract<AgentResult, { status: '
   // but must sign in to use the action features (see the CDP-style auth gate).
   if (result.refusal_code === 'authentication_required') {
     return (
-      <p role="note" style={{ padding: '8px 10px', background: '#fef3c7', borderRadius: 6, color: '#92400e' }}>
+      <p role="note" className="cp-note">
         🔒 Please sign in to use this feature. You can still ask me questions about the docs.
       </p>
     )
   }
-  return <p>{result.status === 'refused' ? 'Refused' : 'Blocked'}: {result.refusal_code}</p>
+  return <div className="cp-bubble">{result.status === 'refused' ? 'Refused' : 'Blocked'}: {result.refusal_code}</div>
 }
 
 export function CancelledTurn(): JSX.Element {
-  return <p>Request cancelled.</p>
+  return <div className="cp-bubble">Request cancelled.</div>
 }
 
 // The in-progress assistant message while token deltas are streaming in. Re-lexes the full
@@ -250,7 +271,11 @@ export function CancelledTurn(): JSX.Element {
 // `result` (authoritative) replaces this turn outright once it arrives, so it never needs to
 // reconcile with the final render.
 export function StreamingAnswer({ text }: { text: string }): JSX.Element {
-  return <Markdown text={text} />
+  return (
+    <div className="cp-bubble">
+      <Markdown text={text} />
+    </div>
+  )
 }
 
 export interface AgentResultViewProps {
@@ -274,12 +299,12 @@ export function AgentResultView(props: AgentResultViewProps): JSX.Element {
       return <NeedsClarification result={result} />
     case 'needs_confirmation':
       if (!live) {
-        return <p>Confirmation requested: {result.plan.action_name}</p>
+        return <div className="cp-bubble">Confirmation requested: {result.plan.action_name}</div>
       }
       return <NeedsConfirmation result={result} pending={pending} onConfirm={onConfirm} onCancel={onCancel} />
     case 'needs_verification':
       if (!live) {
-        return <p>Verification requested: {result.plan.action_name}</p>
+        return <div className="cp-bubble">Verification requested: {result.plan.action_name}</div>
       }
       return (
         <NeedsVerification

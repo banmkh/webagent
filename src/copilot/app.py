@@ -21,7 +21,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from copilot import observability
 from copilot.actions import close_shared_adapter, init_shared_adapter
@@ -34,6 +34,7 @@ from copilot.knowledge import init_knowledge_index
 from copilot.knowledge.embedder import FastEmbedEmbedder
 from copilot.result import (
     STATUS_ANSWERED,
+    STATUS_EXECUTE,
     STATUS_NEEDS_CONFIRMATION,
     STATUS_NEEDS_VERIFICATION,
     AgentResult,
@@ -211,14 +212,46 @@ class HostContextModel(BaseModel):
     # own API rejects it; api_token is the host-native token forwarded on action
     # calls so the host API authenticates them as the user. Never logged/persisted.
     api_token: str = ""
+    # The user's roles as asserted by the HOST BACKEND. TRUSTED ONLY in
+    # host_delegated mode (the caller is the backend itself, behind the
+    # service-token gate); ignored in dispatch mode, where roles come exclusively
+    # from the verified user JWT.
+    roles: list[str] = []
+
+    # Callers serialize optional fields as JSON null (e.g. page_url on a page
+    # with no URL); a null must degrade to the field's default, not 422 — a
+    # rejected confirm request would otherwise waste the caller's attempt.
+    @field_validator("session_ref", "user_ref", "page_url", "auth_token", "api_token", mode="before")
+    @classmethod
+    def _null_str_to_default(cls, v: object) -> object:
+        return "" if v is None else v
+
+    @field_validator("roles", mode="before")
+    @classmethod
+    def _null_roles_to_default(cls, v: object) -> object:
+        return [] if v is None else v
 
 
 class HistoryTurn(BaseModel):
     # A prior conversation turn, client-supplied. UNTRUSTED — server-sanitized via
     # history.sanitize_history before it ever reaches a prompt (role coerced to
-    # user/assistant, control chars stripped, text clamped). role/text are the only fields.
+    # user/assistant, control chars stripped, text clamped). Wire format: the
+    # widget bundle sends {role, text}; the pinned planner contract (and the
+    # steam-clone m2.4 backend) says {role, content}. Both are accepted —
+    # `content` fills `text` when `text` is absent/empty — because a turn arriving
+    # under the other key would otherwise be SILENTLY dropped by sanitize_history,
+    # killing follow-up referent resolution with no error anywhere.
     role: str = ""
     text: str = ""
+
+    @model_validator(mode="before")
+    @classmethod
+    def _accept_content_alias(cls, data: object) -> object:
+        if isinstance(data, dict):
+            if not data.get("text") and isinstance(data.get("content"), str):
+                data = {**data, "text": data["content"]}
+            data = {k: ("" if v is None else v) for k, v in data.items() if k in ("role", "text")}
+        return data
 
 
 class ChatRequest(BaseModel):
@@ -229,10 +262,32 @@ class ChatRequest(BaseModel):
     # so a well-behaved client never approaches it.
     history: list[HistoryTurn] = Field(default_factory=list, max_length=20)
 
+    @field_validator("host_context", mode="before")
+    @classmethod
+    def _null_ctx_to_default(cls, v: object) -> object:
+        return HostContextModel() if v is None else v
+
+    @field_validator("history", mode="before")
+    @classmethod
+    def _null_history_to_default(cls, v: object) -> object:
+        return [] if v is None else v
+
 
 class ConfirmRequest(BaseModel):
     host_context: HostContextModel = HostContextModel()
     code: str = ""
+
+    # L2 confirms carry no verification code; tolerate an explicit JSON null
+    # (and a null host_context) the same way an omitted field is tolerated.
+    @field_validator("code", mode="before")
+    @classmethod
+    def _null_code_to_default(cls, v: object) -> object:
+        return "" if v is None else v
+
+    @field_validator("host_context", mode="before")
+    @classmethod
+    def _null_ctx_to_default(cls, v: object) -> object:
+        return HostContextModel() if v is None else v
 
 
 class CrawlRequest(BaseModel):
@@ -291,20 +346,46 @@ async def _run_chat_and_persist(
     payload is byte-for-byte the same shape (contract streaming-v1). Raises
     `_ChatError` on failure; the caller maps it to a JSON 500 or an SSE `error`.
     """
-    # Verify the host-signed user JWT (fail-closed to guest). Authenticated identity
-    # comes from the VERIFIED claims — the untrusted host_context.user_ref is
-    # overridden so action identifiers can never be spoofed. The JWT itself is
-    # stripped from the state host_context (never carried into nodes/logs).
     cfg_auth = load_config()
-    auth = verify_user_token(req.host_context.auth_token, cfg_auth)
-    # Gating is opt-in: enforced only once an auth public key is configured. Until
-    # then the service stays open (mirrors the COPILOT_SERVICE_TOKEN dev default).
-    authenticated = auth.authenticated or not cfg_auth.auth_public_key
     hc = req.host_context.model_dump()
     hc.pop("auth_token", None)
     hc.pop("api_token", None)
-    if auth.authenticated:
-        hc["user_ref"] = auth.user_ref
+    # roles never ride in the state host_context (dict[str,str], logged); the
+    # trusted copy (host_delegated only) goes into auth_roles below.
+    hc_roles = hc.pop("roles", None) or []
+    if cfg_auth.execution_mode == "host_delegated":
+        # ADR-0005 Option A: the caller IS the host backend (behind the
+        # service-token gate — see validate_config), so host_context identity and
+        # roles are trusted verbatim; user JWTs are retired in this mode. An empty
+        # user_ref is a guest: docs Q&A works, action features refuse.
+        authenticated = bool(hc.get("user_ref"))
+        auth_user_ref = hc.get("user_ref", "")
+        auth_roles = [str(r) for r in hc_roles]
+        auth_bearer = ""
+    else:
+        # Verify the host-signed user JWT (fail-closed to guest). Authenticated
+        # identity comes from the VERIFIED claims — the untrusted
+        # host_context.user_ref is overridden so action identifiers can never be
+        # spoofed. The JWT itself is stripped from the state host_context (never
+        # carried into nodes/logs). Gating is opt-in: enforced only once an auth
+        # public key is configured; until then the service stays open (mirrors
+        # the COPILOT_SERVICE_TOKEN dev default).
+        auth = verify_user_token(req.host_context.auth_token, cfg_auth)
+        authenticated = auth.authenticated or not cfg_auth.auth_public_key
+        if auth.authenticated:
+            hc["user_ref"] = auth.user_ref
+        auth_user_ref = auth.user_ref
+        auth_roles = list(auth.roles)
+        # Bearer forwarded on host API calls (execute_node) so the host
+        # authenticates the action AS THE USER. Prefer the host-native session
+        # token (api_token); fall back to the aud=copilot JWT for hosts not yet
+        # supplying one. Only a VERIFIED caller's token is forwarded; never
+        # logged or persisted.
+        auth_bearer = (
+            req.host_context.api_token or req.host_context.auth_token
+            if auth.authenticated
+            else ""
+        )
     state: dict[str, Any] = {
         "message": req.message,
         "host_context": hc,
@@ -317,17 +398,9 @@ async def _run_chat_and_persist(
             cfg_auth.history_max_chars,
         ),
         "authenticated": authenticated,
-        "auth_user_ref": auth.user_ref,
-        "auth_roles": list(auth.roles),
-        # Bearer forwarded on host API calls (execute_node) so the host authenticates
-        # the action AS THE USER. Prefer the host-native session token (api_token);
-        # fall back to the aud=copilot JWT for hosts not yet supplying one. Only a
-        # VERIFIED caller's token is forwarded; never logged or persisted.
-        "auth_bearer": (
-            req.host_context.api_token or req.host_context.auth_token
-            if auth.authenticated
-            else ""
-        ),
+        "auth_user_ref": auth_user_ref,
+        "auth_roles": auth_roles,
+        "auth_bearer": auth_bearer,
         "correlation_id": cid,
     }
     try:
@@ -353,6 +426,28 @@ async def _run_chat_and_persist(
         if result.plan is None:
             result.plan = {}
         result.plan["plan_id"] = plan_id
+
+    elif result.status == STATUS_EXECUTE:
+        # host_delegated L1 descriptor: persist an already-CLAIMED plan row so the
+        # host backend gets a plan_id for audit correlation. Claiming immediately
+        # keeps the row inert for /v1/confirm (single-use semantics: any confirm
+        # attempt on it refuses with plan_not_pending).
+        store = request.app.state.store
+        cfg = load_config()
+        internal_plan = final_state.get("plan") or {}
+        try:
+            plan_id = await store.create_plan(
+                action_name=internal_plan.get("action_name", ""),
+                action_args=internal_plan.get("action_args", {}),
+                sensitivity_level=internal_plan.get("sensitivity", 1),
+                session_ref=req.host_context.session_ref,
+                correlation_id=cid,
+                ttl_seconds=cfg.plan_ttl_seconds,
+            )
+            await store.claim_plan(plan_id, req.host_context.session_ref)
+        except Exception as exc:
+            raise _ChatError("internal_error", "Failed to persist plan") from exc
+        result.plan_id = plan_id
 
     return result
 
@@ -451,17 +546,33 @@ async def confirm(
     # verified user_ref overrides host_context so the executed call is bound to the
     # real identity, not a spoofable one.
     cfg_auth = load_config()
-    auth = verify_user_token(req.host_context.auth_token, cfg_auth)
-    if cfg_auth.auth_public_key and not auth.authenticated:
-        return _error("authentication_required", "Sign in to use this feature", cid, 401)
     hc = req.host_context.model_dump()
     hc.pop("auth_token", None)
     hc.pop("api_token", None)
-    if auth.authenticated:
-        hc["user_ref"] = auth.user_ref
-    # Forward the host-native session token (api_token) so the executed action hits
-    # the host API as the user; fall back to the aud=copilot JWT if none supplied.
-    bearer = (req.host_context.api_token or req.host_context.auth_token) if auth.authenticated else None
+    hc_roles = hc.pop("roles", None) or []
+    if cfg_auth.execution_mode == "host_delegated":
+        # ADR-0005 Option A: the caller is the host backend (service-token gate) —
+        # host_context identity/roles trusted verbatim, no user JWT, no bearer to
+        # forward (nothing is dispatched). Empty user_ref → not an authenticated
+        # user context → refuse, mirroring the JWT path's fail-closed behavior.
+        if not hc.get("user_ref"):
+            return _error("authentication_required", "Sign in to use this feature", cid, 401)
+        bearer = None
+        # Always role-gated in this mode: the backend asserts the roles, and an
+        # action with allowed_roles refuses when none are supplied (fail closed).
+        roles: tuple[str, ...] | None = tuple(str(r) for r in hc_roles)
+    else:
+        auth = verify_user_token(req.host_context.auth_token, cfg_auth)
+        if cfg_auth.auth_public_key and not auth.authenticated:
+            return _error("authentication_required", "Sign in to use this feature", cid, 401)
+        if auth.authenticated:
+            hc["user_ref"] = auth.user_ref
+        # Forward the host-native session token (api_token) so the executed action hits
+        # the host API as the user; fall back to the aud=copilot JWT if none supplied.
+        bearer = (req.host_context.api_token or req.host_context.auth_token) if auth.authenticated else None
+        # Verified roles for the role gate; None when the caller isn't
+        # role-verified (open/dev mode) so the gate is skipped.
+        roles = auth.roles if auth.authenticated else None
 
     store = request.app.state.store
 
@@ -473,9 +584,7 @@ async def confirm(
             store=store,
             correlation_id=cid,
             bearer=bearer,
-            # Verified roles for the role gate; None when the caller isn't
-            # role-verified (open/dev mode) so the gate is skipped.
-            roles=auth.roles if auth.authenticated else None,
+            roles=roles,
         )
     except Exception:
         return _error("internal_error", "An internal error occurred", cid, 500)

@@ -13,6 +13,7 @@ sources: ["widget/src/CopilotWidget.tsx", "widget/src/messages.tsx", "widget/src
 ## Pages
 
 - [[wiki/widget/rendering-and-theming/copilot-widget]] — root component, handlers, a11y.
+- [[wiki/widget/rendering-and-theming/theme-picker]] — Settings menu (gear): Slate/Aurora/Arcade themes + Small/Medium/Large size (font follows window via `--cp-scale`), each cookie-persisted.
 - [[wiki/widget/rendering-and-theming/per-status-rendering]] — `AgentResultView` forms.
 - [[wiki/widget/rendering-and-theming/executed-rendering]] — the `ResultData` renderer.
 - [[wiki/widget/rendering-and-theming/live-vs-non-live]] — only the latest prompt is live.
