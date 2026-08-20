@@ -1,0 +1,173 @@
+{
+  "version": 1,
+  "actions": [
+    {
+      "name": "view_profile",
+      "description": "View another user's public social profile: username, display name, bio, avatar, and follower/following counts. (requires role: gamer, dev, seller, admin)",
+      "sensitivity": "L1",
+      "method": "GET",
+      "path": "/api/profiles/{target_id}",
+      "roles": [
+        "gamer",
+        "dev",
+        "seller",
+        "admin"
+      ],
+      "args": [
+        {
+          "name": "username",
+          "required": true,
+          "description": "Username of the profile to view"
+        }
+      ],
+      "resolve": {
+        "from": "username",
+        "into": "target_id",
+        "method": "GET",
+        "path": "/api/profiles/?search={username}",
+        "list_key": "items",
+        "match_field": "username",
+        "id_field": "id"
+      },
+      "consequences": []
+    },
+    {
+      "name": "follow_user",
+      "description": "Follow another user so their posts surface in your feed. (requires role: gamer, dev, seller, admin)",
+      "sensitivity": "L2",
+      "method": "POST",
+      "path": "/api/profiles/{target_id}/follow",
+      "roles": [
+        "gamer",
+        "dev",
+        "seller",
+        "admin"
+      ],
+      "args": [
+        {
+          "name": "username",
+          "required": true,
+          "description": "Username of the user to follow"
+        }
+      ],
+      "resolve": {
+        "from": "username",
+        "into": "target_id",
+        "method": "GET",
+        "path": "/api/profiles/?search={username}",
+        "list_key": "items",
+        "match_field": "username",
+        "id_field": "id"
+      },
+      "consequences": [
+        "Follow this user"
+      ]
+    },
+    {
+      "name": "unfollow_user",
+      "description": "Stop following a user. (requires role: gamer, dev, seller, admin)",
+      "sensitivity": "L2",
+      "method": "DELETE",
+      "path": "/api/profiles/{target_id}/follow",
+      "roles": [
+        "gamer",
+        "dev",
+        "seller",
+        "admin"
+      ],
+      "args": [
+        {
+          "name": "username",
+          "required": true,
+          "description": "Username of the user to unfollow"
+        }
+      ],
+      "resolve": {
+        "from": "username",
+        "into": "target_id",
+        "method": "GET",
+        "path": "/api/profiles/?search={username}",
+        "list_key": "items",
+        "match_field": "username",
+        "id_field": "id"
+      },
+      "consequences": [
+        "Unfollow this user"
+      ]
+    },
+    {
+      "name": "create_post",
+      "description": "Post to the community feed. post_type is one of community, announcement, demo, advertising; game_id optionally links the post to a game. (requires role: gamer, dev, seller, admin)",
+      "sensitivity": "L2",
+      "method": "POST",
+      "path": "/api/posts/",
+      "roles": [
+        "gamer",
+        "dev",
+        "seller",
+        "admin"
+      ],
+      "args": [
+        {
+          "name": "post_type",
+          "required": false,
+          "description": "community (default), announcement, demo, or advertising"
+        },
+        {
+          "name": "body",
+          "required": true,
+          "description": "1-5000 characters"
+        },
+        {
+          "name": "game_id",
+          "required": false,
+          "description": "Optional game id to link the post to",
+          "resource": true
+        }
+      ],
+      "body": {
+        "post_type": "{post_type}",
+        "body": "{body}",
+        "game_id": "{game_id}"
+      },
+      "consequences": [
+        "Create a community post"
+      ]
+    },
+    {
+      "name": "start_conversation",
+      "description": "Open (or reuse) a direct-message conversation with another user before sending messages. (requires role: gamer, dev, seller, admin)",
+      "sensitivity": "L3",
+      "method": "POST",
+      "path": "/api/messages/conversations",
+      "roles": [
+        "gamer",
+        "dev",
+        "seller",
+        "admin"
+      ],
+      "args": [
+        {
+          "name": "username",
+          "required": true,
+          "description": "Username of the person to message"
+        }
+      ],
+      "resolve": {
+        "from": "username",
+        "into": "target_id",
+        "method": "GET",
+        "path": "/api/profiles/?search={username}",
+        "list_key": "items",
+        "match_field": "username",
+        "id_field": "id"
+      },
+      "body": {
+        "user_id": "{target_id}"
+      },
+      "consequences": [
+        "Start a direct-message conversation"
+      ]
+    }
+  ]
+}

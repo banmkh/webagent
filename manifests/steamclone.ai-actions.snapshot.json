@@ -1,0 +1,1754 @@
+{
+  "version": "1.2.0",
+  "generated_at": "2026-08-12",
+  "api_base_url": "https://HOST_OF_BACKEND",
+  "auth": {
+    "type": "bearer_jwt",
+    "login": {
+      "method": "POST",
+      "path": "/api/auth/login",
+      "content_type": "application/x-www-form-urlencoded"
+    }
+  },
+  "roles": [
+    "gamer",
+    "dev",
+    "seller",
+    "admin"
+  ],
+  "actions": [
+    {
+      "id": "register",
+      "title": "Create an account",
+      "description": "Register a new account with role gamer, dev, or seller. Admin registration is rejected.",
+      "method": "POST",
+      "path": "/api/auth/register",
+      "role": [
+        "public"
+      ],
+      "auth_required": false,
+      "layer": "core",
+      "params": [],
+      "body": {
+        "email": {
+          "type": "string",
+          "required": true
+        },
+        "username": {
+          "type": "string",
+          "required": true,
+          "description": "3+ characters"
+        },
+        "password": {
+          "type": "string",
+          "required": true,
+          "description": "6+ characters"
+        },
+        "role": {
+          "type": "string",
+          "required": true,
+          "description": "gamer | dev | seller"
+        }
+      },
+      "confirm": false,
+      "side_effects": [
+        "creates_account"
+      ],
+      "errors": [
+        {
+          "status": 403,
+          "meaning": "role=admin is not allowed to self-register"
+        },
+        {
+          "status": 409,
+          "meaning": "Duplicate email or username"
+        }
+      ],
+      "success_status": 201
+    },
+    {
+      "id": "login",
+      "title": "Log in",
+      "description": "OAuth2 password login. The username field accepts either email or username. Rate-limited 10/minute.",
+      "method": "POST",
+      "path": "/api/auth/login",
+      "role": [
+        "public"
+      ],
+      "auth_required": false,
+      "layer": "core",
+      "params": [],
+      "body": {
+        "username": {
+          "type": "string",
+          "required": true,
+          "description": "Email or username"
+        },
+        "password": {
+          "type": "string",
+          "required": true
+        }
+      },
+      "confirm": false,
+      "side_effects": [],
+      "errors": [
+        {
+          "status": 401,
+          "meaning": "Invalid credentials"
+        },
+        {
+          "status": 403,
+          "meaning": "Account is banned"
+        },
+        {
+          "status": 429,
+          "meaning": "Rate limit exceeded (10/minute)"
+        }
+      ],
+      "success_status": 200
+    },
+    {
+      "id": "whoami",
+      "title": "Get current user",
+      "description": "Return the current authenticated user's profile.",
+      "method": "GET",
+      "path": "/api/auth/me",
+      "role": [
+        "gamer",
+        "dev",
+        "seller",
+        "admin"
+      ],
+      "auth_required": true,
+      "layer": "core",
+      "params": [],
+      "body": null,
+      "confirm": false,
+      "side_effects": [],
+      "errors": [
+        {
+          "status": 401,
+          "meaning": "Missing or invalid token"
+        }
+      ],
+      "success_status": 200
+    },
+    {
+      "id": "get_profile",
+      "title": "Get own profile",
+      "description": "Fetch the signed-in user's profile: id, email, username, role, is_banned, balance, created_at.",
+      "method": "GET",
+      "path": "/api/users/me",
+      "role": [
+        "gamer",
+        "dev",
+        "seller",
+        "admin"
+      ],
+      "auth_required": true,
+      "layer": "core",
+      "params": [],
+      "body": null,
+      "confirm": false,
+      "side_effects": [],
+      "errors": [
+        {
+          "status": 401,
+          "meaning": "Missing or invalid token"
+        }
+      ],
+      "success_status": 200
+    },
+    {
+      "id": "update_profile",
+      "title": "Set display name",
+      "description": "Update the profile display name (presentation only; username and email are auth surfaces and cannot be changed with a copilot-scoped token).",
+      "method": "PUT",
+      "path": "/api/users/me",
+      "role": [
+        "gamer",
+        "dev",
+        "seller",
+        "admin"
+      ],
+      "auth_required": true,
+      "layer": "core",
+      "params": [],
+      "body": {
+        "display_name": {
+          "type": "string",
+          "required": true,
+          "description": "1-100 characters"
+        }
+      },
+      "confirm": false,
+      "side_effects": [
+        "updates_profile"
+      ],
+      "errors": [
+        {
+          "status": 403,
+          "meaning": "copilot-scoped token tried to change username/email"
+        }
+      ],
+      "success_status": 200
+    },
+    {
+      "id": "list_games",
+      "title": "Browse the store",
+      "description": "Search/browse approved games in the public store, paginated. Each game reports effective_price and on_sale so discounted pricing is visible.",
+      "method": "GET",
+      "path": "/api/games/",
+      "role": [
+        "public"
+      ],
+      "auth_required": false,
+      "layer": "core",
+      "params": [
+        {
+          "name": "search",
+          "in": "query",
+          "type": "string",
+          "required": false,
+          "description": "Free-text search"
+        },
+        {
+          "name": "genre",
+          "in": "query",
+          "type": "string",
+          "required": false,
+          "description": "Filter by genre"
+        },
+        {
+          "name": "page",
+          "in": "query",
+          "type": "integer",
+          "required": false,
+          "description": "Page number, >= 1"
+        },
+        {
+          "name": "size",
+          "in": "query",
+          "type": "integer",
+          "required": false,
+          "description": "Page size, 1-100"
+        }
+      ],
+      "body": null,
+      "confirm": false,
+      "side_effects": [],
+      "errors": [],
+      "success_status": 200
+    },
+    {
+      "id": "get_game",
+      "title": "View game detail",
+      "description": "Fetch a game's detail. Approved games are visible to anyone; non-approved only to the owning dev or an admin. Includes effective_price and on_sale for current discount pricing.",
+      "method": "GET",
+      "path": "/api/games/{game_id}",
+      "role": [
+        "public"
+      ],
+      "auth_required": false,
+      "layer": "core",
+      "params": [
+        {
+          "name": "game_id",
+          "in": "path",
+          "type": "uuid",
+          "required": true,
+          "description": "Game to view"
+        }
+      ],
+      "body": null,
+      "confirm": false,
+      "side_effects": [],
+      "errors": [
+        {
+          "status": 404,
+          "meaning": "Game not found, or not visible to this caller"
+        }
+      ],
+      "success_status": 200
+    },
+    {
+      "id": "list_my_games",
+      "title": "List my games",
+      "description": "List the signed-in dev's own games, any status (pending/approved/rejected).",
+      "method": "GET",
+      "path": "/api/games/my",
+      "role": [
+        "dev"
+      ],
+      "auth_required": true,
+      "layer": "core",
+      "params": [],
+      "body": null,
+      "confirm": false,
+      "side_effects": [],
+      "errors": [
+        {
+          "status": 403,
+          "meaning": "Not a dev"
+        }
+      ],
+      "success_status": 200
+    },
+    {
+      "id": "create_game",
+      "title": "Create a game",
+      "description": "Create a new game listing, starting in pending status.",
+      "method": "POST",
+      "path": "/api/games/",
+      "role": [
+        "dev"
+      ],
+      "auth_required": true,
+      "layer": "core",
+      "params": [],
+      "body": {
+        "title": {
+          "type": "string",
+          "required": true
+        },
+        "description": {
+          "type": "string",
+          "required": false
+        },
+        "genre": {
+          "type": "string",
+          "required": false
+        },
+        "price": {
+          "type": "number",
+          "required": true,
+          "description": ">= 0; 0 = Free"
+        }
+      },
+      "confirm": false,
+      "side_effects": [
+        "creates_game"
+      ],
+      "errors": [
+        {
+          "status": 403,
+          "meaning": "Not a dev"
+        }
+      ],
+      "success_status": 201
+    },
+    {
+      "id": "update_game",
+      "title": "Edit a game",
+      "description": "Update fields on a game you own, only while it is not yet approved.",
+      "method": "PUT",
+      "path": "/api/games/{game_id}",
+      "role": [
+        "dev"
+      ],
+      "auth_required": true,
+      "layer": "core",
+      "params": [
+        {
+          "name": "game_id",
+          "in": "path",
+          "type": "uuid",
+          "required": true,
+          "description": "Game to edit"
+        }
+      ],
+      "body": {
+        "title": {
+          "type": "string",
+          "required": false
+        },
+        "description": {
+          "type": "string",
+          "required": false
+        },
+        "genre": {
+          "type": "string",
+          "required": false
+        },
+        "price": {
+          "type": "number",
+          "required": false
+        }
+      },
+      "confirm": false,
+      "side_effects": [
+        "updates_game"
+      ],
+      "errors": [
+        {
+          "status": 400,
+          "meaning": "Game is already approved and locked from edits"
+        },
+        {
+          "status": 404,
+          "meaning": "Game not found, or not owned by this dev (owner-filtered lookup returns 404, not 403)"
+        }
+      ],
+      "success_status": 200
+    },
+    {
+      "id": "set_discount",
+      "title": "Change the sale discount on your game",
+      "description": "Set or clear the sale discount on a game you own. Only approved games can go on sale.",
+      "method": "PUT",
+      "path": "/api/games/{game_id}/discount",
+      "role": [
+        "dev"
+      ],
+      "auth_required": true,
+      "layer": "core",
+      "params": [
+        {
+          "name": "game_id",
+          "in": "path",
+          "type": "uuid",
+          "required": true,
+          "description": "Game to put on sale"
+        }
+      ],
+      "body": {
+        "discount_percent": {
+          "type": "integer",
+          "required": true,
+          "description": "0-90; 0 clears the sale"
+        },
+        "sale_ends_at": {
+          "type": "string",
+          "required": false,
+          "description": "ISO 8601 datetime the sale ends; omit for an open-ended sale"
+        }
+      },
+      "confirm": true,
+      "side_effects": [
+        "changes_price"
+      ],
+      "errors": [
+        {
+          "status": 400,
+          "meaning": "Game is not approved, or sale_ends_at is in the past"
+        },
+        {
+          "status": 404,
+          "meaning": "Game not found, or not owned by this dev (owner-filtered lookup returns 404, not 403)"
+        },
+        {
+          "status": 422,
+          "meaning": "discount_percent out of the 0-90 range"
+        }
+      ],
+      "success_status": 200
+    },
+    {
+      "id": "upload_game_file",
+      "title": "Upload game build",
+      "description": "Upload (or replace) the build file for a game you own via multipart form data.",
+      "method": "POST",
+      "path": "/api/games/{game_id}/upload",
+      "role": [
+        "dev"
+      ],
+      "auth_required": true,
+      "layer": "core",
+      "params": [
+        {
+          "name": "game_id",
+          "in": "path",
+          "type": "uuid",
+          "required": true,
+          "description": "Game to upload a build for"
+        },
+        {
+          "name": "file",
+          "in": "form",
+          "type": "file",
+          "required": true,
+          "description": "The build file, multipart/form-data"
+        }
+      ],
+      "body": null,
+      "confirm": false,
+      "side_effects": [
+        "replaces_file"
+      ],
+      "errors": [
+        {
+          "status": 403,
+          "meaning": "Not the owning dev"
+        },
+        {
+          "status": 404,
+          "meaning": "Game not found"
+        }
+      ],
+      "success_status": 200
+    },
+    {
+      "id": "delete_game",
+      "title": "Delete a game",
+      "description": "Delete a game and its uploaded file. Callable by the owning dev or an admin.",
+      "method": "DELETE",
+      "path": "/api/games/{game_id}",
+      "role": [
+        "dev",
+        "admin"
+      ],
+      "auth_required": true,
+      "layer": "core",
+      "params": [
+        {
+          "name": "game_id",
+          "in": "path",
+          "type": "uuid",
+          "required": true,
+          "description": "Game to delete"
+        }
+      ],
+      "body": null,
+      "confirm": true,
+      "side_effects": [
+        "destructive",
+        "deletes_game",
+        "deletes_file"
+      ],
+      "errors": [
+        {
+          "status": 403,
+          "meaning": "Not the owning dev and not an admin"
+        },
+        {
+          "status": 404,
+          "meaning": "Game not found"
+        }
+      ],
+      "success_status": 204
+    },
+    {
+      "id": "get_balance",
+      "title": "View wallet balance",
+      "description": "Get current wallet balance and the last 10 transactions.",
+      "method": "GET",
+      "path": "/api/wallet/balance",
+      "role": [
+        "gamer"
+      ],
+      "auth_required": true,
+      "layer": "core",
+      "params": [],
+      "body": null,
+      "confirm": false,
+      "side_effects": [],
+      "errors": [
+        {
+          "status": 403,
+          "meaning": "Not a gamer"
+        }
+      ],
+      "success_status": 200
+    },
+    {
+      "id": "topup_wallet",
+      "title": "Top up wallet",
+      "description": "Add simulated funds to the wallet. No real payment gateway is involved. Supports an optional Idempotency-Key header: retries with the same key replay the original response. Rate-limited 10/minute per user.",
+      "method": "POST",
+      "path": "/api/wallet/topup",
+      "role": [
+        "gamer"
+      ],
+      "auth_required": true,
+      "layer": "core",
+      "params": [],
+      "body": {
+        "amount": {
+          "type": "number",
+          "required": true,
+          "description": "> 0"
+        }
+      },
+      "confirm": true,
+      "side_effects": [
+        "spends_money",
+        "credits_wallet"
+      ],
+      "errors": [
+        {
+          "status": 403,
+          "meaning": "Not a gamer"
+        },
+        {
+          "status": 422,
+          "meaning": "Amount not positive"
+        }
+      ],
+      "success_status": 200
+    },
+    {
+      "id": "purchase_game",
+      "title": "Buy a game",
+      "description": "Atomically debit the gamer's wallet and add the game to their library.",
+      "method": "POST",
+      "path": "/api/purchases/{game_id}",
+      "role": [
+        "gamer"
+      ],
+      "auth_required": true,
+      "layer": "core",
+      "params": [
+        {
+          "name": "game_id",
+          "in": "path",
+          "type": "uuid",
+          "required": true,
+          "description": "Game to purchase"
+        }
+      ],
+      "body": null,
+      "confirm": true,
+      "side_effects": [
+        "spends_money",
+        "creates_ownership"
+      ],
+      "errors": [
+        {
+          "status": 400,
+          "meaning": "Game is not approved"
+        },
+        {
+          "status": 402,
+          "meaning": "Insufficient balance"
+        },
+        {
+          "status": 409,
+          "meaning": "Already owned"
+        },
+        {
+          "status": 429,
+          "meaning": "Rate limit exceeded (10/minute per user)"
+        }
+      ],
+      "success_status": 201
+    },
+    {
+      "id": "list_owned",
+      "title": "View library",
+      "description": "List owned games (ownership records), newest first.",
+      "method": "GET",
+      "path": "/api/purchases/",
+      "role": [
+        "gamer"
+      ],
+      "auth_required": true,
+      "layer": "core",
+      "params": [],
+      "body": null,
+      "confirm": false,
+      "side_effects": [],
+      "errors": [
+        {
+          "status": 403,
+          "meaning": "Not a gamer"
+        }
+      ],
+      "success_status": 200
+    },
+    {
+      "id": "get_download_link",
+      "title": "Get download link",
+      "description": "Mint a short-lived download link for an owned game.",
+      "method": "GET",
+      "path": "/api/downloads/{game_id}/link",
+      "role": [
+        "gamer"
+      ],
+      "auth_required": true,
+      "layer": "core",
+      "params": [
+        {
+          "name": "game_id",
+          "in": "path",
+          "type": "uuid",
+          "required": true,
+          "description": "Owned game to download"
+        }
+      ],
+      "body": null,
+      "confirm": false,
+      "side_effects": [
+        "mints_token"
+      ],
+      "errors": [
+        {
+          "status": 403,
+          "meaning": "Game not owned"
+        },
+        {
+          "status": 404,
+          "meaning": "No build file uploaded"
+        }
+      ],
+      "success_status": 200
+    },
+    {
+      "id": "download_file",
+      "title": "Download game file",
+      "description": "Validate a download token and stream the game file. Token travels in the query string so a browser can navigate directly to it.",
+      "method": "GET",
+      "path": "/api/downloads/file",
+      "role": [
+        "gamer"
+      ],
+      "auth_required": false,
+      "layer": "core",
+      "params": [
+        {
+          "name": "token",
+          "in": "query",
+          "type": "string",
+          "required": true,
+          "description": "Short-lived download token from get_download_link"
+        }
+      ],
+      "body": null,
+      "confirm": false,
+      "side_effects": [],
+      "errors": [
+        {
+          "status": 401,
+          "meaning": "Bad or expired token"
+        }
+      ],
+      "success_status": 200
+    },
+    {
+      "id": "generate_keys",
+      "title": "Generate activation keys",
+      "description": "Batch-generate 1-100 activation keys for an approved game.",
+      "method": "POST",
+      "path": "/api/keys/generate",
+      "role": [
+        "seller"
+      ],
+      "auth_required": true,
+      "layer": "core",
+      "params": [],
+      "body": {
+        "game_id": {
+          "type": "uuid",
+          "required": true
+        },
+        "quantity": {
+          "type": "integer",
+          "required": true,
+          "description": "1-100"
+        }
+      },
+      "confirm": false,
+      "side_effects": [
+        "creates_keys"
+      ],
+      "errors": [
+        {
+          "status": 400,
+          "meaning": "Game is not approved"
+        },
+        {
+          "status": 403,
+          "meaning": "Not a seller"
+        },
+        {
+          "status": 404,
+          "meaning": "Game not found"
+        }
+      ],
+      "success_status": 201
+    },
+    {
+      "id": "list_my_keys",
+      "title": "List my keys",
+      "description": "List the seller's generated keys, showing redeemed vs. available.",
+      "method": "GET",
+      "path": "/api/keys/",
+      "role": [
+        "seller"
+      ],
+      "auth_required": true,
+      "layer": "core",
+      "params": [],
+      "body": null,
+      "confirm": false,
+      "side_effects": [],
+      "errors": [
+        {
+          "status": 403,
+          "meaning": "Not a seller"
+        }
+      ],
+      "success_status": 200
+    },
+    {
+      "id": "redeem_key",
+      "title": "Redeem activation key",
+      "description": "Redeem a key_code to gain ownership of its matching game.",
+      "method": "POST",
+      "path": "/api/keys/redeem",
+      "role": [
+        "gamer"
+      ],
+      "auth_required": true,
+      "layer": "core",
+      "params": [],
+      "body": {
+        "key_code": {
+          "type": "string",
+          "required": true
+        }
+      },
+      "confirm": false,
+      "side_effects": [
+        "creates_ownership"
+      ],
+      "errors": [
+        {
+          "status": 404,
+          "meaning": "Unknown key code"
+        },
+        {
+          "status": 409,
+          "meaning": "Already redeemed or already owned"
+        }
+      ],
+      "success_status": 200
+    },
+    {
+      "id": "list_pending_games",
+      "title": "List pending games",
+      "description": "Admin moderation queue of games awaiting review.",
+      "method": "GET",
+      "path": "/api/admin/games/pending",
+      "role": [
+        "admin"
+      ],
+      "auth_required": true,
+      "layer": "core",
+      "params": [
+        {
+          "name": "skip",
+          "in": "query",
+          "type": "integer",
+          "required": false,
+          "description": "Pagination offset"
+        },
+        {
+          "name": "limit",
+          "in": "query",
+          "type": "integer",
+          "required": false,
+          "description": "1-200"
+        }
+      ],
+      "body": null,
+      "confirm": false,
+      "side_effects": [],
+      "errors": [
+        {
+          "status": 403,
+          "meaning": "Not an admin"
+        }
+      ],
+      "success_status": 200
+    },
+    {
+      "id": "approve_game",
+      "title": "Approve a game",
+      "description": "Move a pending game to approved, making it visible in the public store.",
+      "method": "POST",
+      "path": "/api/admin/games/{game_id}/approve",
+      "role": [
+        "admin"
+      ],
+      "auth_required": true,
+      "layer": "core",
+      "params": [
+        {
+          "name": "game_id",
+          "in": "path",
+          "type": "uuid",
+          "required": true,
+          "description": "Game to approve"
+        }
+      ],
+      "body": null,
+      "confirm": false,
+      "side_effects": [
+        "changes_game_status",
+        "publishes_game"
+      ],
+      "errors": [
+        {
+          "status": 403,
+          "meaning": "Not an admin"
+        },
+        {
+          "status": 404,
+          "meaning": "Game not found"
+        }
+      ],
+      "success_status": 200
+    },
+    {
+      "id": "reject_game",
+      "title": "Reject a game",
+      "description": "Move a pending game to rejected, with an optional reason.",
+      "method": "POST",
+      "path": "/api/admin/games/{game_id}/reject",
+      "role": [
+        "admin"
+      ],
+      "auth_required": true,
+      "layer": "core",
+      "params": [
+        {
+          "name": "game_id",
+          "in": "path",
+          "type": "uuid",
+          "required": true,
+          "description": "Game to reject"
+        }
+      ],
+      "body": {
+        "reason": {
+          "type": "string",
+          "required": false
+        }
+      },
+      "confirm": true,
+      "side_effects": [
+        "destructive",
+        "changes_game_status"
+      ],
+      "errors": [
+        {
+          "status": 403,
+          "meaning": "Not an admin"
+        },
+        {
+          "status": 404,
+          "meaning": "Game not found"
+        }
+      ],
+      "success_status": 200
+    },
+    {
+      "id": "list_users",
+      "title": "List all users",
+      "description": "Admin listing of every registered user.",
+      "method": "GET",
+      "path": "/api/admin/users",
+      "role": [
+        "admin"
+      ],
+      "auth_required": true,
+      "layer": "core",
+      "params": [
+        {
+          "name": "skip",
+          "in": "query",
+          "type": "integer",
+          "required": false,
+          "description": "Pagination offset"
+        },
+        {
+          "name": "limit",
+          "in": "query",
+          "type": "integer",
+          "required": false,
+          "description": "1-200"
+        }
+      ],
+      "body": null,
+      "confirm": false,
+      "side_effects": [],
+      "errors": [
+        {
+          "status": 403,
+          "meaning": "Not an admin"
+        }
+      ],
+      "success_status": 200
+    },
+    {
+      "id": "ban_user",
+      "title": "Ban a user",
+      "description": "Ban a user; they can no longer log in. Admins cannot ban themselves.",
+      "method": "POST",
+      "path": "/api/admin/users/{user_id}/ban",
+      "role": [
+        "admin"
+      ],
+      "auth_required": true,
+      "layer": "core",
+      "params": [
+        {
+          "name": "user_id",
+          "in": "path",
+          "type": "uuid",
+          "required": true,
+          "description": "User to ban"
+        }
+      ],
+      "body": null,
+      "confirm": true,
+      "side_effects": [
+        "destructive",
+        "bans_user"
+      ],
+      "errors": [
+        {
+          "status": 400,
+          "meaning": "Cannot ban self"
+        },
+        {
+          "status": 403,
+          "meaning": "Not an admin"
+        },
+        {
+          "status": 404,
+          "meaning": "User not found"
+        }
+      ],
+      "success_status": 200
+    },
+    {
+      "id": "unban_user",
+      "title": "Unban a user",
+      "description": "Lift a ban on a user.",
+      "method": "POST",
+      "path": "/api/admin/users/{user_id}/unban",
+      "role": [
+        "admin"
+      ],
+      "auth_required": true,
+      "layer": "core",
+      "params": [
+        {
+          "name": "user_id",
+          "in": "path",
+          "type": "uuid",
+          "required": true,
+          "description": "User to unban"
+        }
+      ],
+      "body": null,
+      "confirm": false,
+      "side_effects": [
+        "unbans_user"
+      ],
+      "errors": [
+        {
+          "status": 403,
+          "meaning": "Not an admin"
+        },
+        {
+          "status": 404,
+          "meaning": "User not found"
+        }
+      ],
+      "success_status": 200
+    },
+    {
+      "id": "record_interaction",
+      "title": "Record an interaction",
+      "description": "Log a click or purchase event on a game to feed the recommendation engine. Weight assigned server-side.",
+      "method": "POST",
+      "path": "/api/interactions",
+      "role": [
+        "gamer",
+        "dev",
+        "seller",
+        "admin"
+      ],
+      "auth_required": true,
+      "layer": "core",
+      "params": [],
+      "body": {
+        "game_id": {
+          "type": "uuid",
+          "required": true
+        },
+        "event_type": {
+          "type": "string",
+          "required": true,
+          "description": "click | purchase"
+        }
+      },
+      "confirm": false,
+      "side_effects": [
+        "records_interaction"
+      ],
+      "errors": [
+        {
+          "status": 404,
+          "meaning": "Game not found"
+        }
+      ],
+      "success_status": 201
+    },
+    {
+      "id": "get_recommendations",
+      "title": "Get personalized recommendations",
+      "description": "Return personalized game recommendations and the strategy used to compute them.",
+      "method": "GET",
+      "path": "/api/recommendations",
+      "role": [
+        "gamer",
+        "dev",
+        "seller",
+        "admin"
+      ],
+      "auth_required": true,
+      "layer": "core",
+      "params": [
+        {
+          "name": "limit",
+          "in": "query",
+          "type": "integer",
+          "required": false,
+          "description": "1-50"
+        }
+      ],
+      "body": null,
+      "confirm": false,
+      "side_effects": [],
+      "errors": [],
+      "success_status": 200
+    },
+    {
+      "id": "health",
+      "title": "Health check",
+      "description": "Liveness check for the backend.",
+      "method": "GET",
+      "path": "/health",
+      "role": [
+        "public"
+      ],
+      "auth_required": false,
+      "layer": "core",
+      "params": [],
+      "body": null,
+      "confirm": false,
+      "side_effects": [],
+      "errors": [],
+      "success_status": 200
+    },
+    {
+      "id": "view_profile",
+      "title": "View a public social profile",
+      "description": "View another user's public social profile: username, display name, bio, avatar, and follower/following counts.",
+      "method": "GET",
+      "path": "/api/profiles/{user_id}",
+      "role": [
+        "gamer",
+        "dev",
+        "seller",
+        "admin"
+      ],
+      "auth_required": false,
+      "layer": "social",
+      "status": "shipped",
+      "params": [
+        {
+          "name": "user_id",
+          "in": "path",
+          "type": "uuid",
+          "required": true,
+          "description": "User whose profile to view"
+        }
+      ],
+      "body": null,
+      "confirm": false,
+      "side_effects": [],
+      "errors": [
+        {
+          "status": 404,
+          "meaning": "User not found, or the profile is private"
+        }
+      ],
+      "success_status": 200
+    },
+    {
+      "id": "browse_directory",
+      "title": "Browse the user directory",
+      "description": "Paginated directory of public user profiles for discovery.",
+      "method": "GET",
+      "path": "/api/profiles/",
+      "role": [
+        "gamer",
+        "dev",
+        "seller",
+        "admin"
+      ],
+      "auth_required": true,
+      "layer": "social",
+      "status": "shipped",
+      "params": [
+        {
+          "name": "page",
+          "in": "query",
+          "type": "integer",
+          "required": false,
+          "description": "Page number (default 1)"
+        },
+        {
+          "name": "size",
+          "in": "query",
+          "type": "integer",
+          "required": false,
+          "description": "Page size, 1-100 (default 20)"
+        }
+      ],
+      "body": null,
+      "confirm": false,
+      "side_effects": [],
+      "errors": [],
+      "success_status": 200
+    },
+    {
+      "id": "update_social_profile",
+      "title": "Edit social profile",
+      "description": "Edit your own display name, bio, and avatar URL. Visibility (is_public) is a privacy control and cannot be changed with a copilot-scoped token (403).",
+      "method": "PUT",
+      "path": "/api/profiles/me",
+      "role": [
+        "gamer",
+        "dev",
+        "seller",
+        "admin"
+      ],
+      "auth_required": true,
+      "layer": "social",
+      "status": "shipped",
+      "params": [],
+      "body": {
+        "display_name": {
+          "type": "string",
+          "required": false,
+          "description": "Max 100 chars"
+        },
+        "bio": {
+          "type": "string",
+          "required": false,
+          "description": "Max 500 chars"
+        },
+        "avatar_url": {
+          "type": "string",
+          "required": false
+        }
+      },
+      "confirm": false,
+      "side_effects": [
+        "updates_profile"
+      ],
+      "errors": [
+        {
+          "status": 403,
+          "meaning": "copilot-scoped token tried to change is_public"
+        }
+      ],
+      "success_status": 200
+    },
+    {
+      "id": "follow_user",
+      "title": "Follow a user",
+      "description": "Follow another user so their posts surface in your feed.",
+      "method": "POST",
+      "path": "/api/profiles/{user_id}/follow",
+      "role": [
+        "gamer",
+        "dev",
+        "seller",
+        "admin"
+      ],
+      "auth_required": true,
+      "layer": "social",
+      "status": "shipped",
+      "params": [
+        {
+          "name": "user_id",
+          "in": "path",
+          "type": "uuid",
+          "required": true,
+          "description": "User to follow"
+        }
+      ],
+      "body": null,
+      "confirm": false,
+      "side_effects": [
+        "creates_follow"
+      ],
+      "errors": [
+        {
+          "status": 404,
+          "meaning": "User not found"
+        }
+      ],
+      "success_status": 204
+    },
+    {
+      "id": "unfollow_user",
+      "title": "Unfollow a user",
+      "description": "Stop following a user.",
+      "method": "DELETE",
+      "path": "/api/profiles/{user_id}/follow",
+      "role": [
+        "gamer",
+        "dev",
+        "seller",
+        "admin"
+      ],
+      "auth_required": true,
+      "layer": "social",
+      "status": "shipped",
+      "params": [
+        {
+          "name": "user_id",
+          "in": "path",
+          "type": "uuid",
+          "required": true,
+          "description": "User to unfollow"
+        }
+      ],
+      "body": null,
+      "confirm": false,
+      "side_effects": [
+        "removes_follow"
+      ],
+      "errors": [],
+      "success_status": 204
+    },
+    {
+      "id": "create_post",
+      "title": "Write a community post",
+      "description": "Post to the community feed. post_type is one of community, announcement, demo, advertising; game_id optionally links the post to a game.",
+      "method": "POST",
+      "path": "/api/posts/",
+      "role": [
+        "gamer",
+        "dev",
+        "seller",
+        "admin"
+      ],
+      "auth_required": true,
+      "layer": "social",
+      "status": "shipped",
+      "params": [],
+      "body": {
+        "post_type": {
+          "type": "string",
+          "required": false,
+          "description": "community (default), announcement, demo, or advertising"
+        },
+        "body": {
+          "type": "string",
+          "required": true,
+          "description": "1-5000 characters"
+        },
+        "game_id": {
+          "type": "uuid",
+          "required": false
+        }
+      },
+      "confirm": false,
+      "side_effects": [
+        "creates_post"
+      ],
+      "errors": [],
+      "success_status": 201
+    },
+    {
+      "id": "list_feed",
+      "title": "View the feed",
+      "description": "Paginated community feed of posts, each with reaction/comment/share counts.",
+      "method": "GET",
+      "path": "/api/posts/feed",
+      "role": [
+        "gamer",
+        "dev",
+        "seller",
+        "admin"
+      ],
+      "auth_required": true,
+      "layer": "social",
+      "status": "shipped",
+      "params": [
+        {
+          "name": "page",
+          "in": "query",
+          "type": "integer",
+          "required": false
+        },
+        {
+          "name": "size",
+          "in": "query",
+          "type": "integer",
+          "required": false,
+          "description": "1-100 (default 20)"
+        }
+      ],
+      "body": null,
+      "confirm": false,
+      "side_effects": [],
+      "errors": [],
+      "success_status": 200
+    },
+    {
+      "id": "react_to_post",
+      "title": "React to a post",
+      "description": "Add or change your reaction on a post. One reaction per user per post (an upsert). kind is one of like, love, laugh, wow, sad, angry.",
+      "method": "PUT",
+      "path": "/api/posts/{post_id}/reactions",
+      "role": [
+        "gamer",
+        "dev",
+        "seller",
+        "admin"
+      ],
+      "auth_required": true,
+      "layer": "social",
+      "status": "shipped",
+      "params": [
+        {
+          "name": "post_id",
+          "in": "path",
+          "type": "uuid",
+          "required": true,
+          "description": "Post to react to"
+        }
+      ],
+      "body": {
+        "kind": {
+          "type": "string",
+          "required": true,
+          "description": "like, love, laugh, wow, sad, or angry"
+        }
+      },
+      "confirm": false,
+      "side_effects": [
+        "creates_reaction"
+      ],
+      "errors": [
+        {
+          "status": 404,
+          "meaning": "Post not found"
+        }
+      ],
+      "success_status": 204
+    },
+    {
+      "id": "comment_on_post",
+      "title": "Comment on a post",
+      "description": "Add a comment (1-1000 characters) to a post.",
+      "method": "POST",
+      "path": "/api/posts/{post_id}/comments",
+      "role": [
+        "gamer",
+        "dev",
+        "seller",
+        "admin"
+      ],
+      "auth_required": true,
+      "layer": "social",
+      "status": "shipped",
+      "params": [
+        {
+          "name": "post_id",
+          "in": "path",
+          "type": "uuid",
+          "required": true,
+          "description": "Post to comment on"
+        }
+      ],
+      "body": {
+        "body": {
+          "type": "string",
+          "required": true,
+          "description": "1-1000 characters"
+        }
+      },
+      "confirm": false,
+      "side_effects": [
+        "creates_comment"
+      ],
+      "errors": [
+        {
+          "status": 404,
+          "meaning": "Post not found"
+        }
+      ],
+      "success_status": 201
+    },
+    {
+      "id": "share_post",
+      "title": "Share a post",
+      "description": "Share/repost a post.",
+      "method": "POST",
+      "path": "/api/posts/{post_id}/shares",
+      "role": [
+        "gamer",
+        "dev",
+        "seller",
+        "admin"
+      ],
+      "auth_required": true,
+      "layer": "social",
+      "status": "shipped",
+      "params": [
+        {
+          "name": "post_id",
+          "in": "path",
+          "type": "uuid",
+          "required": true,
+          "description": "Post to share"
+        }
+      ],
+      "body": null,
+      "confirm": false,
+      "side_effects": [
+        "creates_share"
+      ],
+      "errors": [
+        {
+          "status": 404,
+          "meaning": "Post not found"
+        }
+      ],
+      "success_status": 201
+    },
+    {
+      "id": "start_conversation",
+      "title": "Start a direct-message conversation",
+      "description": "Open (or reuse) a direct-message conversation with another user before sending messages.",
+      "method": "POST",
+      "path": "/api/messages/conversations",
+      "role": [
+        "gamer",
+        "dev",
+        "seller",
+        "admin"
+      ],
+      "auth_required": true,
+      "layer": "social",
+      "status": "shipped",
+      "params": [],
+      "body": {
+        "user_id": {
+          "type": "uuid",
+          "required": true,
+          "description": "The other participant"
+        }
+      },
+      "confirm": false,
+      "side_effects": [
+        "creates_conversation"
+      ],
+      "errors": [],
+      "success_status": 201
+    },
+    {
+      "id": "send_dm",
+      "title": "Send a direct message",
+      "description": "Send a message (1-2000 characters) in an existing conversation. Start a conversation first to obtain the conversation_id.",
+      "method": "POST",
+      "path": "/api/messages/conversations/{conversation_id}/messages",
+      "role": [
+        "gamer",
+        "dev",
+        "seller",
+        "admin"
+      ],
+      "auth_required": true,
+      "layer": "social",
+      "status": "shipped",
+      "params": [
+        {
+          "name": "conversation_id",
+          "in": "path",
+          "type": "uuid",
+          "required": true
+        }
+      ],
+      "body": {
+        "body": {
+          "type": "string",
+          "required": true,
+          "description": "1-2000 characters"
+        }
+      },
+      "confirm": false,
+      "side_effects": [
+        "sends_message"
+      ],
+      "errors": [],
+      "success_status": 201
+    },
+    {
+      "id": "list_dms",
+      "title": "List direct-message conversations",
+      "description": "List your direct-message conversations.",
+      "method": "GET",
+      "path": "/api/messages/conversations",
+      "role": [
+        "gamer",
+        "dev",
+        "seller",
+        "admin"
+      ],
+      "auth_required": true,
+      "layer": "social",
+      "status": "shipped",
+      "params": [],
+      "body": null,
+      "confirm": false,
+      "side_effects": [],
+      "errors": [],
+      "success_status": 200
+    },
+    {
+      "id": "create_promotion",
+      "title": "Promote a game",
+      "description": "Publish a promotional post for a game (post_type announcement, demo, or advertising). game_id is required. There is NO discount or price field \u2014 a promotion is a post, not a price change.",
+      "method": "POST",
+      "path": "/api/promotions/",
+      "role": [
+        "dev",
+        "seller"
+      ],
+      "auth_required": true,
+      "layer": "social",
+      "status": "shipped",
+      "params": [],
+      "body": {
+        "post_type": {
+          "type": "string",
+          "required": true,
+          "description": "announcement, demo, or advertising"
+        },
+        "body": {
+          "type": "string",
+          "required": true,
+          "description": "1-5000 characters"
+        },
+        "game_id": {
+          "type": "uuid",
+          "required": true
+        }
+      },
+      "confirm": false,
+      "side_effects": [
+        "creates_promotion"
+      ],
+      "errors": [
+        {
+          "status": 400,
+          "meaning": "Missing game_id"
+        },
+        {
+          "status": 403,
+          "meaning": "Caller is not a dev or seller"
+        }
+      ],
+      "success_status": 201
+    },
+    {
+      "id": "add_to_wishlist",
+      "title": "Add a game to your wishlist",
+      "description": "Add an approved game to your wishlist. Adding a game already on the wishlist is idempotent and returns the existing entry.",
+      "method": "POST",
+      "path": "/api/wishlist/{game_id}",
+      "role": [
+        "gamer"
+      ],
+      "auth_required": true,
+      "layer": "core",
+      "params": [
+        {
+          "name": "game_id",
+          "in": "path",
+          "type": "uuid",
+          "required": true,
+          "description": "Game to wishlist"
+        }
+      ],
+      "body": null,
+      "confirm": false,
+      "side_effects": [
+        "adds_wishlist_item"
+      ],
+      "errors": [
+        {
+          "status": 404,
+          "meaning": "Game not found, or not approved"
+        },
+        {
+          "status": 409,
+          "meaning": "Already owned"
+        }
+      ],
+      "success_status": 201
+    },
+    {
+      "id": "remove_from_wishlist",
+      "title": "Remove a game from your wishlist",
+      "description": "Remove a game from your wishlist. Idempotent: removing an absent entry still succeeds.",
+      "method": "DELETE",
+      "path": "/api/wishlist/{game_id}",
+      "role": [
+        "gamer"
+      ],
+      "auth_required": true,
+      "layer": "core",
+      "params": [
+        {
+          "name": "game_id",
+          "in": "path",
+          "type": "uuid",
+          "required": true,
+          "description": "Game to remove from the wishlist"
+        }
+      ],
+      "body": null,
+      "confirm": false,
+      "side_effects": [
+        "removes_wishlist_item"
+      ],
+      "errors": [],
+      "success_status": 204
+    },
+    {
+      "id": "list_wishlist",
+      "title": "View wishlist",
+      "description": "List wishlisted games, newest first. Each nested game reports effective_price and on_sale, so a price drop on a wishlisted game is visible here.",
+      "method": "GET",
+      "path": "/api/wishlist/",
+      "role": [
+        "gamer"
+      ],
+      "auth_required": true,
+      "layer": "core",
+      "params": [],
+      "body": null,
+      "confirm": false,
+      "side_effects": [],
+      "errors": [
+        {
+          "status": 403,
+          "meaning": "Not a gamer"
+        }
+      ],
+      "success_status": 200
+    }
+  ]
+}

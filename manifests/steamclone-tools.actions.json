@@ -1,0 +1,812 @@
+{
+  "version": 1,
+  "actions": [
+    {
+      "name": "add_to_wishlist",
+      "description": "Add an approved game to your wishlist, by title.",
+      "sensitivity": "L2",
+      "method": "POST",
+      "path": "/api/copilot/tools/add_to_wishlist",
+      "roles": [
+        "gamer"
+      ],
+      "args": [
+        {
+          "name": "title",
+          "required": true,
+          "description": "Title"
+        }
+      ],
+      "body": {
+        "title": "{title}"
+      },
+      "consequences": [
+        "Add a game to your wishlist"
+      ]
+    },
+    {
+      "name": "approve_game",
+      "description": "Move a pending game to approved, making it visible in the public store.",
+      "sensitivity": "L2",
+      "method": "POST",
+      "path": "/api/copilot/tools/approve_game",
+      "roles": [
+        "admin"
+      ],
+      "args": [
+        {
+          "name": "title",
+          "required": true,
+          "description": "Title"
+        }
+      ],
+      "body": {
+        "title": "{title}"
+      },
+      "consequences": [
+        "Approve a game, making it visible in the public store"
+      ]
+    },
+    {
+      "name": "browse_directory",
+      "description": "Paginated directory of public user profiles for discovery.",
+      "sensitivity": "L1",
+      "method": "POST",
+      "path": "/api/copilot/tools/browse_directory",
+      "roles": [
+        "admin",
+        "dev",
+        "gamer",
+        "seller"
+      ],
+      "args": [
+        {
+          "name": "page",
+          "required": false,
+          "description": "Page"
+        },
+        {
+          "name": "search",
+          "required": false,
+          "description": "Search"
+        },
+        {
+          "name": "size",
+          "required": false,
+          "description": "Size"
+        }
+      ],
+      "body": {
+        "page": "{page}",
+        "search": "{search}",
+        "size": "{size}"
+      },
+      "consequences": [
+        "Browse the user directory"
+      ]
+    },
+    {
+      "name": "create_game",
+      "description": "Create a new game listing, starting in pending status.",
+      "sensitivity": "L2",
+      "method": "POST",
+      "path": "/api/copilot/tools/create_game",
+      "roles": [
+        "dev"
+      ],
+      "args": [
+        {
+          "name": "description",
+          "required": false,
+          "description": "Description"
+        },
+        {
+          "name": "genre",
+          "required": false,
+          "description": "Genre"
+        },
+        {
+          "name": "price",
+          "required": false,
+          "description": "Price"
+        },
+        {
+          "name": "title",
+          "required": true,
+          "description": "Title"
+        }
+      ],
+      "body": {
+        "description": "{description}",
+        "genre": "{genre}",
+        "price": "{price}",
+        "title": "{title}"
+      },
+      "consequences": [
+        "Create a new game listing, starting in pending status"
+      ]
+    },
+    {
+      "name": "create_post",
+      "description": "Post to the community feed. post_type is one of community, announcement, demo, advertising; game_title optionally links the post to a game.",
+      "sensitivity": "L2",
+      "method": "POST",
+      "path": "/api/copilot/tools/create_post",
+      "roles": [
+        "admin",
+        "dev",
+        "gamer",
+        "seller"
+      ],
+      "args": [
+        {
+          "name": "body",
+          "required": true,
+          "description": "Body"
+        },
+        {
+          "name": "game_title",
+          "required": false,
+          "description": "Title of a game to link this post to, if any"
+        },
+        {
+          "name": "post_type",
+          "required": false,
+          "description": ""
+        }
+      ],
+      "body": {
+        "body": "{body}",
+        "game_title": "{game_title}",
+        "post_type": "{post_type}"
+      },
+      "consequences": [
+        "Post to the community feed"
+      ]
+    },
+    {
+      "name": "delete_game",
+      "description": "Delete a game and its uploaded file. Callable by the owning dev or an admin.",
+      "sensitivity": "L3",
+      "method": "POST",
+      "path": "/api/copilot/tools/delete_game",
+      "roles": [
+        "admin",
+        "dev"
+      ],
+      "args": [
+        {
+          "name": "title",
+          "required": true,
+          "description": "Title"
+        }
+      ],
+      "body": {
+        "title": "{title}"
+      },
+      "consequences": [
+        "Permanently delete a game and its uploaded file"
+      ]
+    },
+    {
+      "name": "follow_user",
+      "description": "Follow another user so their posts surface in your feed.",
+      "sensitivity": "L2",
+      "method": "POST",
+      "path": "/api/copilot/tools/follow_user",
+      "roles": [
+        "admin",
+        "dev",
+        "gamer",
+        "seller"
+      ],
+      "args": [
+        {
+          "name": "username",
+          "required": true,
+          "description": "Username"
+        }
+      ],
+      "body": {
+        "username": "{username}"
+      },
+      "consequences": [
+        "Follow another user so their posts surface in your feed"
+      ]
+    },
+    {
+      "name": "get_balance",
+      "description": "Get current wallet balance and the last 10 transactions.",
+      "sensitivity": "L1",
+      "method": "POST",
+      "path": "/api/copilot/tools/get_balance",
+      "roles": [
+        "gamer"
+      ],
+      "args": [],
+      "consequences": [
+        "View wallet balance"
+      ]
+    },
+    {
+      "name": "get_download_link",
+      "description": "Mint a short-lived download link for a game you own.",
+      "sensitivity": "L2",
+      "method": "POST",
+      "path": "/api/copilot/tools/get_download_link",
+      "roles": [
+        "gamer"
+      ],
+      "args": [
+        {
+          "name": "title",
+          "required": true,
+          "description": "Title"
+        }
+      ],
+      "body": {
+        "title": "{title}"
+      },
+      "consequences": [
+        "Mint a short-lived download link for an owned game"
+      ]
+    },
+    {
+      "name": "get_game",
+      "description": "Fetch a game's detail by title. Approved games are visible to anyone; non-approved only to the owning dev or an admin.",
+      "sensitivity": "L1",
+      "method": "POST",
+      "path": "/api/copilot/tools/get_game",
+      "roles": [
+        "admin",
+        "dev",
+        "gamer",
+        "seller"
+      ],
+      "args": [
+        {
+          "name": "title",
+          "required": true,
+          "description": "Title"
+        }
+      ],
+      "body": {
+        "title": "{title}"
+      },
+      "consequences": [
+        "View a game's detail"
+      ]
+    },
+    {
+      "name": "get_profile",
+      "description": "Fetch the signed-in user's profile: id, email, username, role, is_banned, balance, created_at.",
+      "sensitivity": "L1",
+      "method": "POST",
+      "path": "/api/copilot/tools/get_profile",
+      "roles": [
+        "admin",
+        "dev",
+        "gamer",
+        "seller"
+      ],
+      "args": [],
+      "consequences": [
+        "Get own profile"
+      ]
+    },
+    {
+      "name": "get_recommendations",
+      "description": "Return personalized game recommendations and the strategy used to compute them.",
+      "sensitivity": "L1",
+      "method": "POST",
+      "path": "/api/copilot/tools/get_recommendations",
+      "roles": [
+        "admin",
+        "dev",
+        "gamer",
+        "seller"
+      ],
+      "args": [
+        {
+          "name": "limit",
+          "required": false,
+          "description": "Limit"
+        }
+      ],
+      "body": {
+        "limit": "{limit}"
+      },
+      "consequences": [
+        "Get personalized recommendations"
+      ]
+    },
+    {
+      "name": "list_feed",
+      "description": "Paginated community feed of posts, each with reaction/comment/share counts.",
+      "sensitivity": "L1",
+      "method": "POST",
+      "path": "/api/copilot/tools/list_feed",
+      "roles": [
+        "admin",
+        "dev",
+        "gamer",
+        "seller"
+      ],
+      "args": [
+        {
+          "name": "page",
+          "required": false,
+          "description": "Page"
+        },
+        {
+          "name": "size",
+          "required": false,
+          "description": "Size"
+        }
+      ],
+      "body": {
+        "page": "{page}",
+        "size": "{size}"
+      },
+      "consequences": [
+        "View the feed"
+      ]
+    },
+    {
+      "name": "list_games",
+      "description": "Search/browse approved games in the public store, paginated.",
+      "sensitivity": "L1",
+      "method": "POST",
+      "path": "/api/copilot/tools/list_games",
+      "roles": [
+        "admin",
+        "dev",
+        "gamer",
+        "seller"
+      ],
+      "args": [
+        {
+          "name": "genre",
+          "required": false,
+          "description": "Genre"
+        },
+        {
+          "name": "page",
+          "required": false,
+          "description": "Page"
+        },
+        {
+          "name": "search",
+          "required": false,
+          "description": "Search"
+        },
+        {
+          "name": "size",
+          "required": false,
+          "description": "Size"
+        }
+      ],
+      "body": {
+        "genre": "{genre}",
+        "page": "{page}",
+        "search": "{search}",
+        "size": "{size}"
+      },
+      "consequences": [
+        "Browse the store"
+      ]
+    },
+    {
+      "name": "list_my_games",
+      "description": "List the signed-in dev's own games, any status (pending/approved/rejected).",
+      "sensitivity": "L1",
+      "method": "POST",
+      "path": "/api/copilot/tools/list_my_games",
+      "roles": [
+        "dev"
+      ],
+      "args": [],
+      "consequences": [
+        "List my games"
+      ]
+    },
+    {
+      "name": "list_my_keys",
+      "description": "List the seller's generated activation keys, showing redeemed vs. available.",
+      "sensitivity": "L1",
+      "method": "POST",
+      "path": "/api/copilot/tools/list_my_keys",
+      "roles": [
+        "seller"
+      ],
+      "args": [],
+      "consequences": [
+        "List my keys"
+      ]
+    },
+    {
+      "name": "list_owned",
+      "description": "List owned games (ownership records), newest first.",
+      "sensitivity": "L1",
+      "method": "POST",
+      "path": "/api/copilot/tools/list_owned",
+      "roles": [
+        "gamer"
+      ],
+      "args": [],
+      "consequences": [
+        "View library"
+      ]
+    },
+    {
+      "name": "list_pending_games",
+      "description": "Admin moderation queue of games awaiting review.",
+      "sensitivity": "L1",
+      "method": "POST",
+      "path": "/api/copilot/tools/list_pending_games",
+      "roles": [
+        "admin"
+      ],
+      "args": [
+        {
+          "name": "limit",
+          "required": false,
+          "description": "Limit"
+        },
+        {
+          "name": "skip",
+          "required": false,
+          "description": "Skip"
+        }
+      ],
+      "body": {
+        "limit": "{limit}",
+        "skip": "{skip}"
+      },
+      "consequences": [
+        "List pending games"
+      ]
+    },
+    {
+      "name": "list_users",
+      "description": "Admin listing of every registered user.",
+      "sensitivity": "L1",
+      "method": "POST",
+      "path": "/api/copilot/tools/list_users",
+      "roles": [
+        "admin"
+      ],
+      "args": [
+        {
+          "name": "limit",
+          "required": false,
+          "description": "Limit"
+        },
+        {
+          "name": "skip",
+          "required": false,
+          "description": "Skip"
+        }
+      ],
+      "body": {
+        "limit": "{limit}",
+        "skip": "{skip}"
+      },
+      "consequences": [
+        "List all users"
+      ]
+    },
+    {
+      "name": "list_wishlist",
+      "description": "List the games on your wishlist.",
+      "sensitivity": "L1",
+      "method": "POST",
+      "path": "/api/copilot/tools/list_wishlist",
+      "roles": [
+        "gamer"
+      ],
+      "args": [],
+      "consequences": [
+        "View wishlist"
+      ]
+    },
+    {
+      "name": "purchase_game",
+      "description": "Atomically debit the gamer's wallet and add the game to their library.",
+      "sensitivity": "L3",
+      "method": "POST",
+      "path": "/api/copilot/tools/purchase_game",
+      "roles": [
+        "gamer"
+      ],
+      "args": [
+        {
+          "name": "title",
+          "required": true,
+          "description": "Title"
+        }
+      ],
+      "body": {
+        "title": "{title}"
+      },
+      "consequences": [
+        "Spend wallet funds to buy a game"
+      ]
+    },
+    {
+      "name": "redeem_key",
+      "description": "Redeem a key_code to gain ownership of its matching game.",
+      "sensitivity": "L2",
+      "method": "POST",
+      "path": "/api/copilot/tools/redeem_key",
+      "roles": [
+        "gamer"
+      ],
+      "args": [
+        {
+          "name": "key_code",
+          "required": true,
+          "description": "Key Code"
+        }
+      ],
+      "body": {
+        "key_code": "{key_code}"
+      },
+      "consequences": [
+        "Redeem an activation key to gain ownership of its matching game"
+      ]
+    },
+    {
+      "name": "reject_game",
+      "description": "Move a pending game to rejected.",
+      "sensitivity": "L3",
+      "method": "POST",
+      "path": "/api/copilot/tools/reject_game",
+      "roles": [
+        "admin"
+      ],
+      "args": [
+        {
+          "name": "title",
+          "required": true,
+          "description": "Title"
+        }
+      ],
+      "body": {
+        "title": "{title}"
+      },
+      "consequences": [
+        "Reject a pending game"
+      ]
+    },
+    {
+      "name": "remove_from_wishlist",
+      "description": "Remove a game from your wishlist, by title.",
+      "sensitivity": "L2",
+      "method": "POST",
+      "path": "/api/copilot/tools/remove_from_wishlist",
+      "roles": [
+        "gamer"
+      ],
+      "args": [
+        {
+          "name": "title",
+          "required": true,
+          "description": "Title"
+        }
+      ],
+      "body": {
+        "title": "{title}"
+      },
+      "consequences": [
+        "Remove a game from your wishlist"
+      ]
+    },
+    {
+      "name": "set_discount",
+      "description": "Set or clear a sale discount on one of your approved games.",
+      "sensitivity": "L3",
+      "method": "POST",
+      "path": "/api/copilot/tools/set_discount",
+      "roles": [
+        "dev"
+      ],
+      "args": [
+        {
+          "name": "discount_percent",
+          "required": true,
+          "description": "Discount Percent"
+        },
+        {
+          "name": "sale_ends_at",
+          "required": false,
+          "description": "Datetime the sale ends; required when discount_percent > 0"
+        },
+        {
+          "name": "title",
+          "required": true,
+          "description": "Title"
+        }
+      ],
+      "body": {
+        "discount_percent": "{discount_percent}",
+        "sale_ends_at": "{sale_ends_at}",
+        "title": "{title}"
+      },
+      "consequences": [
+        "Change the sale discount on your game"
+      ]
+    },
+    {
+      "name": "start_conversation",
+      "description": "Open (or reuse) a direct-message conversation with another user before sending messages.",
+      "sensitivity": "L3",
+      "method": "POST",
+      "path": "/api/copilot/tools/start_conversation",
+      "roles": [
+        "admin",
+        "dev",
+        "gamer",
+        "seller"
+      ],
+      "args": [
+        {
+          "name": "username",
+          "required": true,
+          "description": "Username"
+        }
+      ],
+      "body": {
+        "username": "{username}"
+      },
+      "consequences": [
+        "Open (or reuse) a direct-message conversation with another user"
+      ]
+    },
+    {
+      "name": "topup_wallet",
+      "description": "Add simulated funds to the wallet. No real payment gateway is involved.",
+      "sensitivity": "L3",
+      "method": "POST",
+      "path": "/api/copilot/tools/topup_wallet",
+      "roles": [
+        "gamer"
+      ],
+      "args": [
+        {
+          "name": "amount",
+          "required": true,
+          "description": "Amount to add to wallet (must be positive)"
+        },
+        {
+          "name": "idempotency_key",
+          "required": false,
+          "description": "Reuse the same value when retrying a top-up to avoid double-crediting"
+        }
+      ],
+      "body": {
+        "amount": "{amount}",
+        "idempotency_key": "{idempotency_key}"
+      },
+      "consequences": [
+        "Add simulated funds to the wallet"
+      ]
+    },
+    {
+      "name": "unfollow_user",
+      "description": "Stop following a user.",
+      "sensitivity": "L2",
+      "method": "POST",
+      "path": "/api/copilot/tools/unfollow_user",
+      "roles": [
+        "admin",
+        "dev",
+        "gamer",
+        "seller"
+      ],
+      "args": [
+        {
+          "name": "username",
+          "required": true,
+          "description": "Username"
+        }
+      ],
+      "body": {
+        "username": "{username}"
+      },
+      "consequences": [
+        "Stop following a user"
+      ]
+    },
+    {
+      "name": "update_profile",
+      "description": "Update your own display name. Username, email, and profile visibility cannot be changed via this tool.",
+      "sensitivity": "L2",
+      "method": "POST",
+      "path": "/api/copilot/tools/update_profile",
+      "roles": [
+        "admin",
+        "dev",
+        "gamer",
+        "seller"
+      ],
+      "args": [
+        {
+          "name": "display_name",
+          "required": false,
+          "description": "Display Name"
+        }
+      ],
+      "body": {
+        "display_name": "{display_name}"
+      },
+      "consequences": [
+        "Update your display name"
+      ]
+    },
+    {
+      "name": "update_social_profile",
+      "description": "Edit your own display name, bio, and avatar URL. Visibility (public/private) cannot be changed via this tool.",
+      "sensitivity": "L2",
+      "method": "POST",
+      "path": "/api/copilot/tools/update_social_profile",
+      "roles": [
+        "admin",
+        "dev",
+        "gamer",
+        "seller"
+      ],
+      "args": [
+        {
+          "name": "avatar_url",
+          "required": false,
+          "description": "Avatar Url"
+        },
+        {
+          "name": "bio",
+          "required": false,
+          "description": "Bio"
+        },
+        {
+          "name": "display_name",
+          "required": false,
+          "description": "Display Name"
+        }
+      ],
+      "body": {
+        "avatar_url": "{avatar_url}",
+        "bio": "{bio}",
+        "display_name": "{display_name}"
+      },
+      "consequences": [
+        "Edit your display name, bio, and avatar"
+      ]
+    },
+    {
+      "name": "view_profile",
+      "description": "View another user's public social profile: username, display name, bio, avatar, and follower/following counts.",
+      "sensitivity": "L1",
+      "method": "POST",
+      "path": "/api/copilot/tools/view_profile",
+      "roles": [
+        "admin",
+        "dev",
+        "gamer",
+        "seller"
+      ],
+      "args": [
+        {
+          "name": "username",
+          "required": true,
+          "description": "Username"
+        }
+      ],
+      "body": {
+        "username": "{username}"
+      },
+      "consequences": [
+        "View a public social profile"
+      ]
+    }
+  ]
+}
