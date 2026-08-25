@@ -139,6 +139,12 @@ export const WIDGET_CSS = `
 .cp-conseq { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .cp-conseq li { display: flex; align-items: flex-start; gap: 7px; font-size: .96em; color: var(--cp-ink-soft); }
 .cp-conseq li::before { content: "—"; color: var(--cp-chip); }
+.cp-argname { color: var(--cp-ink); font-weight: 600; }
+.cp-editor { margin-top: 10px; }
+.cp-editrow { margin-top: 8px; }
+.cp-editrow label { display: block; font-size: .85em; color: var(--cp-ink-soft); margin-bottom: 3px; }
+.cp-editrow input, .cp-editrow textarea { width: 100%; box-sizing: border-box; border-radius: 8px; padding: 7px 9px; border: 1px solid var(--cp-hair); background: var(--cp-paper); color: var(--cp-ink); font: inherit; font-size: .95em; resize: vertical; }
+.cp-editrow input:focus-visible, .cp-editrow textarea:focus-visible { outline: 2px solid var(--cp-chip); outline-offset: 1px; }
 .cp-code { margin-top: 12px; }
 .cp-code input { width: 100%; font-family: var(--cp-mono); letter-spacing: .3em; font-size: 1.15em; text-align: center; border-radius: 10px; padding: 9px; border: 1px solid var(--cp-hair); background: var(--cp-paper); color: var(--cp-ink); }
 .cp-code input:focus-visible { outline: 2px solid var(--cp-chip); outline-offset: 1px; }

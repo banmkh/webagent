@@ -29,7 +29,7 @@ from copilot.auth import verify_user_token
 from copilot.config import load_config, validate_config
 from copilot.history import sanitize_history
 from copilot.dashboard import DASHBOARD_HTML
-from copilot.graph import run_chat, run_confirm
+from copilot.graph import run_chat, run_confirm, run_revise
 from copilot.knowledge import init_knowledge_index
 from copilot.knowledge.embedder import FastEmbedEmbedder
 from copilot.result import (
@@ -283,6 +283,27 @@ class ConfirmRequest(BaseModel):
     @classmethod
     def _null_code_to_default(cls, v: object) -> object:
         return "" if v is None else v
+
+    @field_validator("host_context", mode="before")
+    @classmethod
+    def _null_ctx_to_default(cls, v: object) -> object:
+        return HostContextModel() if v is None else v
+
+
+class ReviseRequest(BaseModel):
+    """User-edited args for a pending plan (slice D: editable confirm params).
+
+    The edit becomes a brand-new plan through full validation in run_revise —
+    this request can never mutate the pending plan in place.
+    """
+
+    args: dict = {}
+    host_context: HostContextModel = HostContextModel()
+
+    @field_validator("args", mode="before")
+    @classmethod
+    def _null_args_to_default(cls, v: object) -> object:
+        return {} if v is None else v
 
     @field_validator("host_context", mode="before")
     @classmethod
@@ -584,6 +605,56 @@ async def confirm(
             store=store,
             correlation_id=cid,
             bearer=bearer,
+            roles=roles,
+        )
+    except Exception:
+        return _error("internal_error", "An internal error occurred", cid, 500)
+
+    return JSONResponse(content=result.to_dict())
+
+
+@app.post("/v1/revise/{plan_id}")
+async def revise(
+    plan_id: str,
+    req: ReviseRequest,
+    request: Request,
+    x_correlation_id: str = Header("", alias="X-Correlation-ID"),
+    _auth: None = Depends(verify_service_token),
+) -> JSONResponse:
+    """Replace a pending plan's args with user-edited values (slice D).
+
+    Same auth boundary as /v1/confirm: revising leads to execution one click
+    later, so the caller must be an authenticated user context. run_revise owns
+    the security order (validate edit → consume old plan → create new plan).
+    """
+    cid = x_correlation_id or str(uuid.uuid4())
+
+    cfg_auth = load_config()
+    hc = req.host_context.model_dump()
+    hc.pop("auth_token", None)
+    hc.pop("api_token", None)
+    hc_roles = hc.pop("roles", None) or []
+    if cfg_auth.execution_mode == "host_delegated":
+        if not hc.get("user_ref"):
+            return _error("authentication_required", "Sign in to use this feature", cid, 401)
+        roles: tuple[str, ...] | None = tuple(str(r) for r in hc_roles)
+    else:
+        auth = verify_user_token(req.host_context.auth_token, cfg_auth)
+        if cfg_auth.auth_public_key and not auth.authenticated:
+            return _error("authentication_required", "Sign in to use this feature", cid, 401)
+        if auth.authenticated:
+            hc["user_ref"] = auth.user_ref
+        roles = auth.roles if auth.authenticated else None
+
+    store = request.app.state.store
+
+    try:
+        result = await run_revise(
+            plan_id=plan_id,
+            new_args=dict(req.args),
+            host_context=hc,
+            store=store,
+            correlation_id=cid,
             roles=roles,
         )
     except Exception:

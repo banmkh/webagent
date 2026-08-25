@@ -176,6 +176,28 @@ export function CopilotWidget({ api, hostContext, accent, position, title }: Cop
     await runApiCall(() => api.confirm(planId, hostContext, code))
   }
 
+  async function handleRevise(planId: string, args: Record<string, unknown>): Promise<void> {
+    if (pending) return
+    dispatch({ type: 'confirmSent' })
+    setVerifyCode('')
+    try {
+      const result = await api.revise(planId, hostContext, args)
+      if (result.status === 'needs_confirmation' || result.status === 'needs_verification') {
+        // The replacement card supersedes the old one (which is now non-live and
+        // renders inert; its plan was consumed server-side).
+        dispatch({ type: 'receive', result })
+      } else {
+        // A refused edit (invalid args, expired plan, …) leaves the ORIGINAL plan
+        // untouched server-side — surface the reason as an error banner and keep
+        // the current card live instead of burying it under a refused turn.
+        const code = result.status === 'refused' || result.status === 'blocked' ? result.refusal_code : result.status
+        dispatch({ type: 'error', error: { code, message: 'Edit not applied' } })
+      }
+    } catch (err) {
+      dispatch({ type: 'error', error: toApiError(err) })
+    }
+  }
+
   function handleCancel(): void {
     dispatch({ type: 'cancel' })
     setVerifyCode('')
@@ -303,6 +325,7 @@ export function CopilotWidget({ api, hostContext, accent, position, title }: Cop
                     verifyCode={verifyCode}
                     onVerifyCodeChange={setVerifyCode}
                     onConfirm={handleConfirm}
+                    onRevise={handleRevise}
                     onVerify={handleVerify}
                     onCancel={handleCancel}
                   />

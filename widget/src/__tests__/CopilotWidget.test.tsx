@@ -23,6 +23,7 @@ describe('CopilotWidget cancel', () => {
     const api: ApiClient = {
       chat: vi.fn(),
       confirm: vi.fn(),
+      revise: vi.fn(),
       chatStream: vi
         .fn()
         .mockImplementationOnce(resultOnlyChatStream({ status: 'answered', answer: 'first answer' }))
@@ -65,7 +66,8 @@ describe('CopilotWidget streaming', () => {
       handlers = h
       return new Promise<void>(() => {})
     })
-    const api: ApiClient = { chat: vi.fn(), confirm: vi.fn(), chatStream }
+    const api: ApiClient = { chat: vi.fn(), confirm: vi.fn(),
+      revise: vi.fn(), chatStream }
 
     renderWidget(api)
     sendMessage('hi')
@@ -83,7 +85,8 @@ describe('CopilotWidget streaming', () => {
       handlers = h
       return new Promise<void>(() => {})
     })
-    const api: ApiClient = { chat: vi.fn(), confirm: vi.fn(), chatStream }
+    const api: ApiClient = { chat: vi.fn(), confirm: vi.fn(),
+      revise: vi.fn(), chatStream }
 
     renderWidget(api)
     sendMessage('hi')
@@ -104,7 +107,8 @@ describe('CopilotWidget streaming', () => {
       handlers = h
       return new Promise<void>(() => {})
     })
-    const api: ApiClient = { chat: vi.fn(), confirm: vi.fn(), chatStream }
+    const api: ApiClient = { chat: vi.fn(), confirm: vi.fn(),
+      revise: vi.fn(), chatStream }
 
     renderWidget(api)
     sendMessage('hi')
@@ -126,7 +130,8 @@ describe('CopilotWidget streaming', () => {
       capturedSignal = signal
       return new Promise<void>(() => {})
     })
-    const api: ApiClient = { chat: vi.fn(), confirm: vi.fn(), chatStream }
+    const api: ApiClient = { chat: vi.fn(), confirm: vi.fn(),
+      revise: vi.fn(), chatStream }
 
     const { unmount } = render(<CopilotWidget api={api} hostContext={hostContext} />)
     fireEvent.click(screen.getByRole('button', { name: 'Ask co-pilot' }))

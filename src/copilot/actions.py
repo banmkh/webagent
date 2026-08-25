@@ -34,6 +34,20 @@ class ActionError(Exception):
     pass
 
 
+def editable_arg_specs(action: "Action") -> list[dict[str, Any]]:
+    """The action's declared arg allow-list, shaped for the confirm-card edit UI.
+
+    Safe to expose: these are exactly the keys `_validate_args`/the manifest build
+    accepts from the LLM — identity keys are never in the spec, and resource ids
+    appear only when the host opted them in (`"resource": true`). A user-edited
+    value re-enters through the same `action.build()` validation as an LLM value.
+    """
+    return [
+        {"name": a.name, "required": a.required, "description": a.description}
+        for a in action.args
+    ]
+
+
 @dataclasses.dataclass
 class ArgSpec:
     name: str
