@@ -1,5 +1,5 @@
-import type { JSX } from 'react'
-import type { AgentResult, Citation } from './types'
+import { useState, type JSX } from 'react'
+import type { AgentResult, Citation, EditableArgSpec, Plan } from './types'
 import { safeHref } from './url'
 import { Markdown } from './markdown'
 
@@ -56,39 +56,149 @@ function NeedsClarification({ result }: { result: Extract<AgentResult, { status:
   return <div className="cp-bubble" style={{ whiteSpace: 'pre-wrap' }}>{result.question}</div>
 }
 
+// ── Confirm-card parameter display + editing (slice D) ────────────────────────
+
+// The specs the edit form renders: the server-declared allow-list when present,
+// else (older planner) the current args' own keys.
+function editSpecs(plan: Plan): EditableArgSpec[] {
+  if (plan.editable_args && plan.editable_args.length > 0) return plan.editable_args
+  return Object.keys(plan.action_args ?? {}).map((name) => ({ name, required: false }))
+}
+
+// Text inputs produce strings; restore the ORIGINAL value's type where one
+// existed so numeric/boolean args survive a round-trip. New args stay strings —
+// the server's validation is the authority either way.
+function coerceLikeOriginal(raw: string, original: unknown): unknown {
+  if (typeof original === 'number') {
+    const n = Number(raw)
+    if (raw.trim() !== '' && Number.isFinite(n)) return n
+  }
+  if (typeof original === 'boolean') {
+    if (raw === 'true') return true
+    if (raw === 'false') return false
+  }
+  return raw
+}
+
+interface ArgEditorProps {
+  plan: Plan
+  pending: boolean
+  onRevise: (planId: string, args: Record<string, unknown>) => void
+  onClose: () => void
+}
+
+function ArgEditor({ plan, pending, onRevise, onClose }: ArgEditorProps): JSX.Element {
+  const specs = editSpecs(plan)
+  const [draft, setDraft] = useState<Record<string, string>>(() => {
+    const d: Record<string, string> = {}
+    for (const spec of specs) {
+      const v = (plan.action_args ?? {})[spec.name]
+      d[spec.name] = v === undefined || v === null ? '' : String(v)
+    }
+    return d
+  })
+
+  const missingRequired = specs.some((s) => s.required && draft[s.name].trim() === '')
+
+  function save(): void {
+    const args: Record<string, unknown> = {}
+    for (const spec of specs) {
+      const raw = draft[spec.name]
+      if (raw.trim() === '') continue // cleared optional arg → omitted
+      args[spec.name] = coerceLikeOriginal(raw, (plan.action_args ?? {})[spec.name])
+    }
+    onRevise(plan.plan_id, args)
+  }
+
+  return (
+    <div className="cp-editor">
+      {specs.map((spec) => (
+        <div className="cp-editrow" key={spec.name}>
+          <label htmlFor={`cp-edit-${plan.plan_id}-${spec.name}`}>
+            {spec.name}
+            {spec.required && ' *'}
+          </label>
+          {draft[spec.name].length > 80 ? (
+            <textarea
+              id={`cp-edit-${plan.plan_id}-${spec.name}`}
+              rows={4}
+              value={draft[spec.name]}
+              disabled={pending}
+              onChange={(e) => setDraft({ ...draft, [spec.name]: e.target.value })}
+            />
+          ) : (
+            <input
+              id={`cp-edit-${plan.plan_id}-${spec.name}`}
+              type="text"
+              value={draft[spec.name]}
+              disabled={pending}
+              placeholder={spec.description || undefined}
+              onChange={(e) => setDraft({ ...draft, [spec.name]: e.target.value })}
+            />
+          )}
+        </div>
+      ))}
+      <div className="cp-acts">
+        <button className="cp-btn cp-primary" disabled={pending || missingRequired} onClick={save}>
+          Save changes
+        </button>
+        <button className="cp-btn cp-ghost" disabled={pending} onClick={onClose}>
+          Back
+        </button>
+      </div>
+    </div>
+  )
+}
+
+function PlanArgList({ plan }: { plan: Plan }): JSX.Element | null {
+  const args = Object.entries(plan.action_args ?? {})
+  if (args.length === 0) return null
+  return (
+    <ul className="cp-conseq">
+      {args.map(([k, v]) => (
+        <li key={k}>
+          <span className="cp-argname">{k}:</span> {String(v)}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
 export interface ConfirmationProps {
   result: Extract<AgentResult, { status: 'needs_confirmation' }>
   pending: boolean
   onConfirm: (planId: string) => void
+  onRevise: (planId: string, args: Record<string, unknown>) => void
   onCancel: () => void
 }
 
-function NeedsConfirmation({ result, pending, onConfirm, onCancel }: ConfirmationProps): JSX.Element {
+function NeedsConfirmation({ result, pending, onConfirm, onRevise, onCancel }: ConfirmationProps): JSX.Element {
   const { plan } = result
-  const args = Object.entries(plan.action_args ?? {})
+  const [editing, setEditing] = useState(false)
   return (
     <div className="cp-card">
       <div className="cp-card-title">
         Confirm action: {plan.action_name}
         <span className="cp-lv">confirm</span>
       </div>
-      {args.length > 0 && (
-        <ul className="cp-conseq">
-          {args.map(([k, v]) => (
-            <li key={k}>
-              {k}: {String(v)}
-            </li>
-          ))}
-        </ul>
+      {editing ? (
+        <ArgEditor plan={plan} pending={pending} onRevise={onRevise} onClose={() => setEditing(false)} />
+      ) : (
+        <>
+          <PlanArgList plan={plan} />
+          <div className="cp-acts">
+            <button className="cp-btn cp-primary" disabled={pending} onClick={() => onConfirm(plan.plan_id)}>
+              Confirm
+            </button>
+            <button className="cp-btn cp-ghost" disabled={pending} onClick={() => setEditing(true)}>
+              Edit
+            </button>
+            <button className="cp-btn cp-ghost" disabled={pending} onClick={onCancel}>
+              Cancel
+            </button>
+          </div>
+        </>
       )}
-      <div className="cp-acts">
-        <button className="cp-btn cp-primary" disabled={pending} onClick={() => onConfirm(plan.plan_id)}>
-          Confirm
-        </button>
-        <button className="cp-btn cp-ghost" disabled={pending} onClick={onCancel}>
-          Cancel
-        </button>
-      </div>
     </div>
   )
 }
@@ -99,17 +209,33 @@ export interface VerificationProps {
   code: string
   onCodeChange: (code: string) => void
   onVerify: (planId: string, code: string) => void
+  onRevise: (planId: string, args: Record<string, unknown>) => void
   onCancel: () => void
 }
 
-function NeedsVerification({ result, pending, code, onCodeChange, onVerify, onCancel }: VerificationProps): JSX.Element {
+function NeedsVerification({ result, pending, code, onCodeChange, onVerify, onRevise, onCancel }: VerificationProps): JSX.Element {
   const { plan } = result
+  const [editing, setEditing] = useState(false)
+  if (editing) {
+    // Editing an L3 plan needs no code — the REPLACEMENT plan still demands the
+    // second factor on its own confirm.
+    return (
+      <div className="cp-card">
+        <div className="cp-card-title">
+          Verify action: {plan.action_name}
+          <span className="cp-lv">verify</span>
+        </div>
+        <ArgEditor plan={plan} pending={pending} onRevise={onRevise} onClose={() => setEditing(false)} />
+      </div>
+    )
+  }
   return (
     <div className="cp-card">
       <div className="cp-card-title">
         Verify action: {plan.action_name}
         <span className="cp-lv">verify</span>
       </div>
+      <PlanArgList plan={plan} />
       {plan.consequences && plan.consequences.length > 0 && (
         <ul className="cp-conseq">
           {plan.consequences.map((consequence, i) => (
@@ -133,6 +259,9 @@ function NeedsVerification({ result, pending, code, onCodeChange, onVerify, onCa
       <div className="cp-acts">
         <button className="cp-btn cp-primary" disabled={pending} onClick={() => onVerify(plan.plan_id, code)}>
           Verify
+        </button>
+        <button className="cp-btn cp-ghost" disabled={pending} onClick={() => setEditing(true)}>
+          Edit
         </button>
         <button className="cp-btn cp-ghost" disabled={pending} onClick={onCancel}>
           Cancel
@@ -286,11 +415,12 @@ export interface AgentResultViewProps {
   onVerifyCodeChange: (code: string) => void
   onConfirm: (planId: string) => void
   onVerify: (planId: string, code: string) => void
+  onRevise: (planId: string, args: Record<string, unknown>) => void
   onCancel: () => void
 }
 
 export function AgentResultView(props: AgentResultViewProps): JSX.Element {
-  const { result, live, pending, verifyCode, onVerifyCodeChange, onConfirm, onVerify, onCancel } = props
+  const { result, live, pending, verifyCode, onVerifyCodeChange, onConfirm, onVerify, onRevise, onCancel } = props
 
   switch (result.status) {
     case 'answered':
@@ -301,7 +431,15 @@ export function AgentResultView(props: AgentResultViewProps): JSX.Element {
       if (!live) {
         return <div className="cp-bubble">Confirmation requested: {result.plan.action_name}</div>
       }
-      return <NeedsConfirmation result={result} pending={pending} onConfirm={onConfirm} onCancel={onCancel} />
+      return (
+        <NeedsConfirmation
+          result={result}
+          pending={pending}
+          onConfirm={onConfirm}
+          onRevise={onRevise}
+          onCancel={onCancel}
+        />
+      )
     case 'needs_verification':
       if (!live) {
         return <div className="cp-bubble">Verification requested: {result.plan.action_name}</div>
@@ -313,6 +451,7 @@ export function AgentResultView(props: AgentResultViewProps): JSX.Element {
           code={verifyCode}
           onCodeChange={onVerifyCodeChange}
           onVerify={onVerify}
+          onRevise={onRevise}
           onCancel={onCancel}
         />
       )

@@ -25,6 +25,14 @@ export interface Citation {
   url?: string
 }
 
+// The action's declared arg allow-list, sent by the server for the confirm-card
+// edit form. Exactly the keys the server will accept — anything else is refused.
+export interface EditableArgSpec {
+  name: string
+  required: boolean
+  description?: string
+}
+
 export interface Plan {
   action_name: string
   action_args: Record<string, unknown>
@@ -32,6 +40,9 @@ export interface Plan {
   plan_id: string
   consequences?: string[]
   verification_required?: boolean
+  editable_args?: EditableArgSpec[]
+  // Set on plans produced by /v1/revise: the consumed plan this one replaced.
+  revised_from?: string
 }
 
 export interface Step {

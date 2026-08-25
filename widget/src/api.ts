@@ -24,6 +24,7 @@ export interface StreamHandlers {
 export interface ApiClient {
   chat(message: string, hostContext: HostContext, history?: HistoryTurn[]): Promise<AgentResult>
   confirm(planId: string, hostContext: HostContext, code?: string): Promise<AgentResult>
+  revise(planId: string, hostContext: HostContext, args: Record<string, unknown>): Promise<AgentResult>
   chatStream(
     message: string,
     hostContext: HostContext,
@@ -215,6 +216,22 @@ export function createApiClient(fetchImpl: FetchImpl, config: ApiClientConfig): 
         method: 'POST',
         headers,
         body: JSON.stringify(body),
+      })
+      return parseResponse(res)
+    },
+
+    async revise(
+      planId: string,
+      hostContext: HostContext,
+      args: Record<string, unknown>,
+    ): Promise<AgentResult> {
+      // Edited confirm-card params. The server consumes the old plan and returns a
+      // fresh needs_confirmation/needs_verification for a NEW plan_id (or a refusal
+      // that leaves the original plan untouched).
+      const res = await doFetch(fetchImpl, `${apiBase}/v1/revise/${encodeURIComponent(planId)}`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ args, host_context: await withAuth(hostContext) }),
       })
       return parseResponse(res)
     },

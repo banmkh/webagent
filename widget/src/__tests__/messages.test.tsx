@@ -48,6 +48,7 @@ describe('AgentResultView answered', () => {
         verifyCode=""
         onVerifyCodeChange={noop}
         onConfirm={noop}
+        onRevise={noop}
         onVerify={noop}
         onCancel={noop}
       />,
@@ -84,6 +85,7 @@ describe('AgentResultView answered', () => {
         verifyCode=""
         onVerifyCodeChange={noop}
         onConfirm={noop}
+        onRevise={noop}
         onVerify={noop}
         onCancel={noop}
       />,
@@ -118,6 +120,7 @@ describe('AgentResultView answered', () => {
         verifyCode=""
         onVerifyCodeChange={noop}
         onConfirm={noop}
+        onRevise={noop}
         onVerify={noop}
         onCancel={noop}
       />,
@@ -150,6 +153,7 @@ describe('AgentResultView needs_confirmation', () => {
         verifyCode=""
         onVerifyCodeChange={noop}
         onConfirm={onConfirm}
+        onRevise={noop}
         onVerify={noop}
         onCancel={noop}
       />,
@@ -170,6 +174,7 @@ describe('AgentResultView needs_confirmation', () => {
         verifyCode=""
         onVerifyCodeChange={noop}
         onConfirm={onConfirm}
+        onRevise={noop}
         onVerify={noop}
         onCancel={noop}
       />,
@@ -190,6 +195,7 @@ describe('AgentResultView needs_confirmation', () => {
         verifyCode=""
         onVerifyCodeChange={noop}
         onConfirm={noop}
+        onRevise={noop}
         onVerify={noop}
         onCancel={noop}
       />,
@@ -223,6 +229,7 @@ describe('AgentResultView needs_verification', () => {
         verifyCode=""
         onVerifyCodeChange={noop}
         onConfirm={noop}
+        onRevise={noop}
         onVerify={noop}
         onCancel={noop}
       />,
@@ -242,6 +249,7 @@ describe('AgentResultView needs_verification', () => {
         verifyCode="123456"
         onVerifyCodeChange={noop}
         onConfirm={noop}
+        onRevise={noop}
         onVerify={onVerify}
         onCancel={noop}
       />,
@@ -262,6 +270,7 @@ describe('AgentResultView needs_verification', () => {
         verifyCode=""
         onVerifyCodeChange={onCodeChange}
         onConfirm={noop}
+        onRevise={noop}
         onVerify={onVerify}
         onCancel={noop}
       />,
@@ -279,6 +288,7 @@ describe('AgentResultView needs_verification', () => {
         verifyCode="654321"
         onVerifyCodeChange={onCodeChange}
         onConfirm={noop}
+        onRevise={noop}
         onVerify={onVerify}
         onCancel={noop}
       />,
@@ -301,6 +311,7 @@ describe('AgentResultView refused', () => {
         verifyCode=""
         onVerifyCodeChange={noop}
         onConfirm={noop}
+        onRevise={noop}
         onVerify={noop}
         onCancel={noop}
       />,
@@ -329,6 +340,7 @@ describe('Executed action results', () => {
         verifyCode=""
         onVerifyCodeChange={noop}
         onConfirm={noop}
+        onRevise={noop}
         onVerify={noop}
         onCancel={noop}
       />,
@@ -399,6 +411,7 @@ describe('Executed action results', () => {
         verifyCode=""
         onVerifyCodeChange={noop}
         onConfirm={noop}
+        onRevise={noop}
         onVerify={noop}
         onCancel={noop}
       />,

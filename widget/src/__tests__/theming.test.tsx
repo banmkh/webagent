@@ -9,7 +9,8 @@ import type { HostContext } from '../types'
 const hostContext: HostContext = { session_ref: 's', user_ref: 'u', page_url: 'https://host.example/page' }
 
 function makeApi(): ApiClient {
-  return { chat: vi.fn(), confirm: vi.fn(), chatStream: vi.fn(() => new Promise<void>(() => {})) }
+  return { chat: vi.fn(), confirm: vi.fn(),
+  revise: vi.fn(), chatStream: vi.fn(() => new Promise<void>(() => {})) }
 }
 
 describe('safeColor', () => {

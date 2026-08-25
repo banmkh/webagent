@@ -27,6 +27,7 @@ from copilot.action_manifest import resolve_action_args
 from copilot.actions import (
     ActionBuildCtx,
     ActionError,
+    editable_arg_specs,
     get_action,
     get_adapter,
 )
@@ -343,3 +344,93 @@ async def run_confirm(
         answer=answer,
         result=ExecutionResult(steps=[step]),
     )
+
+
+async def run_revise(
+    plan_id: str,
+    new_args: dict[str, Any],
+    host_context: dict[str, str],
+    store: Any,
+    correlation_id: str,
+    roles: "tuple[str, ...] | None" = None,
+) -> AgentResult:
+    """Revise pipeline: a user edit NEVER mutates the pending plan.
+
+    The edited args become a brand-new plan through the same validation the LLM's
+    args went through, and the original plan is consumed. Order of operations is
+    the security design:
+
+    1. Ownership read + role gate on a fresh host_context (same as run_confirm).
+    2. Validate the EDITED args first (required check + action.build allow-list /
+       IDOR rejection) with NO side effects — an invalid edit refuses and leaves
+       the original card usable.
+    3. Atomically claim the OLD plan (single-use: a revise consumes it exactly
+       like a confirm would, so edit-vs-confirm races resolve to one winner).
+    4. Persist the replacement as a NEW pending row with a fresh TTL, sensitivity
+       read from the registry (level non-downgrade by construction — the stored
+       int is never reused).
+    5. Return a fresh needs_confirmation / needs_verification card. No code is
+       required to revise an L3 plan; the REPLACEMENT still demands the second
+       factor at its own confirm.
+    """
+    cfg = load_config()
+    session_ref = host_context.get("session_ref", "")
+    user_ref = host_context.get("user_ref", "")
+
+    try:
+        plan_dict = await store.get_plan(plan_id, session_ref)
+    except PlanNotFound:
+        return AgentResult(status=STATUS_REFUSED, refusal_code="plan_not_found")
+
+    action_name: str = plan_dict.get("action_name", "")
+    action = get_action(action_name)
+    if action is None:
+        return AgentResult(status=STATUS_REFUSED, refusal_code="unknown_action")
+
+    registered_sensitivity = action.sensitivity
+
+    if action.allowed_roles and roles is not None:
+        if not (set(roles) & set(action.allowed_roles)):
+            return AgentResult(status=STATUS_REFUSED, refusal_code="role_not_permitted")
+
+    # Step 2: validate the edit BEFORE any side effect (mirrors plan_node).
+    for spec in action.args:
+        if spec.required and spec.name not in new_args:
+            return AgentResult(status=STATUS_REFUSED, refusal_code="invalid_args")
+    ctx = ActionBuildCtx(session_ref=session_ref, user_ref=user_ref)
+    try:
+        action.build(new_args, ctx)
+    except ActionError:
+        return AgentResult(status=STATUS_REFUSED, refusal_code="invalid_args")
+
+    # Step 3: consume the original atomically.
+    try:
+        await store.claim_plan(plan_id, session_ref)
+    except PlanNotFound:
+        return AgentResult(status=STATUS_REFUSED, refusal_code="plan_not_found")
+    except PlanConflict:
+        return AgentResult(status=STATUS_REFUSED, refusal_code="plan_not_pending")
+
+    # Step 4: the replacement plan — a first-class pending row.
+    new_plan_id = await store.create_plan(
+        action_name=action_name,
+        action_args=dict(new_args),
+        sensitivity_level=int(registered_sensitivity),
+        session_ref=session_ref,
+        correlation_id=correlation_id,
+        ttl_seconds=cfg.plan_ttl_seconds,
+    )
+
+    client_plan: dict[str, Any] = {
+        "action_name": action_name,
+        "action_args": dict(new_args),
+        "sensitivity": int(registered_sensitivity),
+        "plan_id": new_plan_id,
+        "editable_args": editable_arg_specs(action),
+        "revised_from": plan_id,
+    }
+    if registered_sensitivity == SensitivityLevel.L3_CRITICAL:
+        client_plan["consequences"] = action.consequences(new_args, ctx)
+        client_plan["verification_required"] = True
+        return AgentResult(status=STATUS_NEEDS_VERIFICATION, plan=client_plan)
+    return AgentResult(status=STATUS_NEEDS_CONFIRMATION, plan=client_plan)
