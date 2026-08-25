@@ -215,6 +215,53 @@
       ]
     },
     {
+      "name": "generate_game_content",
+      "description": "Write a polished store-page description/intro for a game from its title, genre and the dev's rough notes, plus spelling/grammar corrections for the dev's own text. Saves nothing \u2014 pair with create_game to publish.",
+      "sensitivity": "L1",
+      "method": "POST",
+      "path": "/api/copilot/tools/generate_game_content",
+      "roles": [
+        "dev"
+      ],
+      "args": [
+        {
+          "name": "brief",
+          "required": false,
+          "description": "The developer's rough notes or idea text to write the description from"
+        },
+        {
+          "name": "genre",
+          "required": false,
+          "description": "Genre"
+        },
+        {
+          "name": "length",
+          "required": false,
+          "description": "Length"
+        },
+        {
+          "name": "title",
+          "required": true,
+          "description": "Game title"
+        },
+        {
+          "name": "tone",
+          "required": false,
+          "description": "e.g. \"dark\", \"family-friendly\", \"comedic\""
+        }
+      ],
+      "body": {
+        "brief": "{brief}",
+        "genre": "{genre}",
+        "length": "{length}",
+        "title": "{title}",
+        "tone": "{tone}"
+      },
+      "consequences": [
+        "Generate store-page text (nothing is saved)"
+      ]
+    },
+    {
       "name": "get_balance",
       "description": "Get current wallet balance and the last 10 transactions.",
       "sensitivity": "L1",
