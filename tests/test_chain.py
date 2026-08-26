@@ -314,6 +314,56 @@ def test_ref_cannot_smuggle_an_id_key():
     assert "victim-7" not in json.dumps(body)
 
 
+# ── Resume after confirm: the confirm card says whether more steps follow ──────────
+
+
+def test_mid_chain_confirm_card_carries_chain_flag():
+    with patch("copilot.nodes.classify.llm.chat_completion", new_callable=AsyncMock) as mock_llm:
+        mock_llm.return_value = _llm(
+            action_name="create_game",
+            action_args={"title": "darkforest", "description": "$result:0.description"},
+            more_steps=True,
+        )
+        with TestClient(app) as client:
+            body = _chat(client, tool_results=[_result("generate_game_content", _GENERATED)]).json()
+            assert body["status"] == "needs_confirmation"
+            assert body["chain"] is True
+            # The confirmed step's descriptor itself carries no chain hint: the HOST owns the
+            # resume decision from the context it stashed when it received this card.
+            confirmed = client.post(
+                f"/v1/confirm/{body['plan']['plan_id']}", json={"host_context": _HOST_CTX}
+            ).json()
+            assert confirmed["status"] == "execute"
+            assert confirmed["chain"] is False
+
+
+def test_single_step_confirm_card_has_chain_false():
+    with patch("copilot.nodes.classify.llm.chat_completion", new_callable=AsyncMock) as mock_llm:
+        mock_llm.return_value = _llm(action_name="create_game", action_args={"title": "solo"})
+        with TestClient(app) as client:
+            body = _chat(client).json()
+    assert body["status"] == "needs_confirmation"
+    assert body["chain"] is False
+
+
+def test_revise_replacement_card_has_chain_false_host_rekeys(monkeypatch):
+    # A revised plan is a NEW plan_id; the planner has no chain state, so the replacement
+    # card reports chain:false and the host re-keys its stashed context via revised_from.
+    with patch("copilot.nodes.classify.llm.chat_completion", new_callable=AsyncMock) as mock_llm:
+        mock_llm.return_value = _llm(action_name="create_game",
+                                     action_args={"title": "darkforest"}, more_steps=True)
+        with TestClient(app) as client:
+            body = _chat(client).json()
+            assert body["chain"] is True
+            revised = client.post(
+                f"/v1/revise/{body['plan']['plan_id']}",
+                json={"args": {"title": "darkforest 2"}, "host_context": _HOST_CTX},
+            ).json()
+    assert revised["status"] == "needs_confirmation"
+    assert revised["plan"]["revised_from"] == body["plan"]["plan_id"]
+    assert revised["chain"] is False
+
+
 # ── Request hygiene ───────────────────────────────────────────────────────────────
 
 

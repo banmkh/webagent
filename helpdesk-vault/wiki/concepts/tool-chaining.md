@@ -42,7 +42,7 @@ Response additions:
 |---|---|
 | `execute.chain: bool` | classify's `more_steps` — the message asks for more after this tool. **Advisory**: the host executes, then calls back with `tool_results`; the host caps the loop (steam-clone: 3). `false` = today's single-step path. |
 | `{"status": "done", "answer": "…"}` | Only possible with non-empty `tool_results`: the executed tools fulfilled the request. The host maps it to the widget's `executed` shape (`answer` + all its `steps`). |
-| `needs_confirmation` / `needs_verification` mid-chain | Unchanged — the plan's args already carry the copied content, so the confirm card shows it and [[wiki/architecture/http-api/endpoints-chat|/v1/revise]] can edit it. **v1 limitation:** the chain does not resume after confirm. |
+| `needs_confirmation` / `needs_verification` mid-chain | The plan's args already carry the copied content, so the confirm card shows it and [[wiki/architecture/http-api/endpoints-chat|/v1/revise]] can edit it. Since 2026-08-26 (resume-after-confirm) these payloads also carry top-level `chain: bool` — see below. |
 
 ## Planner internals
 
@@ -68,6 +68,28 @@ Response additions:
   regex (summary = the quoted tail). Never applied to the action path — args must parse exactly.
 - `AgentResult.chain` rides through `respond_node` → `_dict_to_agent_result` → `to_dict()`
   (always present on `execute`).
+
+## Resume after confirm (2026-08-26)
+
+A chain whose middle step is L2/L3 no longer dies at the confirm card. The planner stays
+stateless — `tool_results` are ephemeral by design and are never persisted — so the **host**
+owns the resume:
+
+- The planner stamps `chain: true` on a `needs_confirmation` / `needs_verification` payload
+  when classify saw further steps (`more_steps`), exactly as it does on `execute`. The
+  descriptor returned by `/v1/confirm` carries `chain: false` (the plan row stores no chain
+  state), and a `/v1/revise` replacement card reports `chain: false` too — the host re-keys its
+  context to the new `plan_id` via `plan.revised_from`.
+- Host loop (steam-clone m2.5-c): on a `chain: true` card, stash `{message, history,
+  tool_results_so_far, user}` keyed by `plan_id` (TTL = plan TTL); on `/confirm` → execute →
+  run the tool → if a context exists for that plan_id, append the step and continue the same
+  bounded loop (`tool_results` callback → next `execute` / next card / `done`), then delete the
+  context. No context → today's single-step confirm. Contexts are per-user; a confirm from
+  another user never sees another's context (the planner already refuses cross-session
+  confirms).
+- Widget: a chained card renders a "More steps follow…" note (`ChainNote`, `messages.tsx`) so
+  the user knows approval isn't the end of the request.
+- Tests: `tests/test_chain.py` (`*_chain_flag`, `*_chain_false*`).
 
 ## Security notes
 

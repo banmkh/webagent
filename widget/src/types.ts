@@ -56,8 +56,10 @@ export interface Step {
 export type AgentResult =
   | { status: 'answered'; answer: string; citations?: Citation[] }
   | { status: 'needs_clarification'; question: string }
-  | { status: 'needs_confirmation'; plan: Plan }
-  | { status: 'needs_verification'; plan: Plan }
+  // chain (slice B resume-after-confirm): true when the user's request has further
+  // steps after this one — the host continues the chain once this plan is confirmed.
+  | { status: 'needs_confirmation'; plan: Plan; chain?: boolean }
+  | { status: 'needs_verification'; plan: Plan; chain?: boolean }
   | { status: 'executed'; answer?: string; result: { steps: Step[] } }
   | { status: 'refused'; refusal_code: string }
   | { status: 'blocked'; refusal_code: string }

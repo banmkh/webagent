@@ -115,6 +115,11 @@ class AgentResult:
             d["args"] = self.tool_args if self.tool_args is not None else {}
             d["plan_id"] = self.plan_id
             d["chain"] = bool(self.chain)
+        if self.status in (STATUS_NEEDS_CONFIRMATION, STATUS_NEEDS_VERIFICATION):
+            # Slice B resume-after-confirm: the host stashes chain context for this
+            # plan_id when true and continues the loop after /confirm. Always present
+            # on these statuses so the host never branches on absence.
+            d["chain"] = bool(self.chain)
         if self.answer:
             d["answer"] = self.answer
         if self.question:
