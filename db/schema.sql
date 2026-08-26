@@ -51,8 +51,15 @@ CREATE TABLE IF NOT EXISTS plan (
     correlation_id  TEXT NOT NULL DEFAULT '',
     expires_at      TIMESTAMPTZ NOT NULL,
     claimed         BOOLEAN NOT NULL DEFAULT false,
-    created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+    -- L3 second factor: HMAC digest of the one-time challenge code ('' = none
+    -- issued) and the number of wrong codes seen so far (plan burns at the cap).
+    verify_hash     TEXT NOT NULL DEFAULT '',
+    verify_attempts INT NOT NULL DEFAULT 0
 );
+-- Upgrade path for volumes created before the challenge columns existed.
+ALTER TABLE plan ADD COLUMN IF NOT EXISTS verify_hash TEXT NOT NULL DEFAULT '';
+ALTER TABLE plan ADD COLUMN IF NOT EXISTS verify_attempts INT NOT NULL DEFAULT 0;
 
 -- Versioned site profiles (F1 Phase 4): framing text drafted (e.g. LLM-generated) then
 -- human-activated; at most one active at a time. Warmed into the site_profile() singleton.

@@ -31,3 +31,16 @@ describe('chained confirm cards', () => {
     expect(screen.queryByText(/More steps follow/)).not.toBeInTheDocument()
   })
 })
+
+describe('verification hint', () => {
+  const l3 = { ...plan, sensitivity: '3', consequences: ['x'] }
+  it('tells the user the code was delivered by the site', () => {
+    view({ status: 'needs_verification', plan: { ...l3, verification_channel: 'host_delivered' } })
+    expect(screen.getByText(/one-time code to you through this site/)).toBeInTheDocument()
+  })
+  it('stays silent for the dev stub', () => {
+    view({ status: 'needs_verification', plan: { ...l3, verification_channel: 'dev_code' } })
+    expect(screen.queryByText(/one-time code/)).not.toBeInTheDocument()
+  })
+})
+

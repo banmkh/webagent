@@ -3,11 +3,17 @@
 evaluate(action) → GuardDecision
 enforce_verification(level, code, verifier) → None | raises VerificationError
 
-SecondFactorVerifier is a Protocol; DevStubVerifier is a DEV-ONLY implementation
-that accepts a static code from config. Swap for a real TOTP / SMS verifier in
-production.
+SecondFactorVerifier is a Protocol with two implementations:
+- ChallengeVerifier — the REAL second factor: a random one-time code minted per L3
+  plan, stored only as an HMAC on the plan row, delivered to the user out-of-band
+  by the trusted host backend (see app.py X-Copilot-Challenge), attempt-limited.
+- DevStubVerifier — DEV-ONLY static code from config (local testing without a
+  delivery channel; ignored outside dev mode).
 """
 
+import hashlib
+import hmac
+import secrets
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Protocol
 
@@ -46,6 +52,40 @@ class DevStubVerifier:
 
     def verify(self, code: str) -> bool:
         return bool(code) and code == self._dev_code
+
+
+CHALLENGE_DIGITS = 6
+
+
+def make_challenge_code() -> str:
+    """A fresh random numeric one-time code (CSPRNG, zero-padded)."""
+    return f"{secrets.randbelow(10 ** CHALLENGE_DIGITS):0{CHALLENGE_DIGITS}d}"
+
+
+def hash_challenge(code: str, session_ref: str, pepper: str) -> str:
+    """HMAC-SHA256 of the code, keyed by a server-side pepper and salted with the
+    owning session. Only this digest is stored; the plain code never touches the
+    plan store or logs. Offline brute force needs the pepper; online brute force is
+    stopped by the attempt limit."""
+    msg = f"{session_ref}:{code}".encode()
+    return hmac.new((pepper or "dev-pepper").encode(), msg, hashlib.sha256).hexdigest()
+
+
+class ChallengeVerifier:
+    """Compares a user-supplied code against the plan's stored challenge digest
+    in constant time. Digit-normalized: whitespace inside the code is ignored."""
+
+    def __init__(self, expected_hash: str, session_ref: str, pepper: str) -> None:
+        self._expected = expected_hash
+        self._session_ref = session_ref
+        self._pepper = pepper
+
+    def verify(self, code: str) -> bool:
+        if not code or not self._expected:
+            return False
+        normalized = "".join(code.split())
+        candidate = hash_challenge(normalized, self._session_ref, self._pepper)
+        return hmac.compare_digest(candidate, self._expected)
 
 
 def evaluate(action: "Action") -> GuardDecision:

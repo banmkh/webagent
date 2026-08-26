@@ -43,6 +43,9 @@ export interface Plan {
   editable_args?: EditableArgSpec[]
   // Set on plans produced by /v1/revise: the consumed plan this one replaced.
   revised_from?: string
+  // L3 only — how the user receives their one-time code: 'host_delivered' (the site
+  // sent it out-of-band, e.g. message/email), 'dev_code' (local dev stub), 'unavailable'.
+  verification_channel?: 'host_delivered' | 'dev_code' | 'unavailable'
 }
 
 export interface Step {

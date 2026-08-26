@@ -223,6 +223,18 @@ export interface VerificationProps {
   onCancel: () => void
 }
 
+// Where the user's one-time code comes from (L3). Presentation only — the server
+// decides which codes it accepts.
+function VerifyHint({ channel }: { channel?: string }): JSX.Element | null {
+  if (channel === 'host_delivered') {
+    return <div className="cp-chainnote">We sent a one-time code to you through this site (check your messages). Enter it to continue.</div>
+  }
+  if (channel === 'unavailable') {
+    return <div className="cp-chainnote">Verification is not available right now — this action can't be completed here.</div>
+  }
+  return null
+}
+
 function NeedsVerification({ result, pending, code, onCodeChange, onVerify, onRevise, onCancel }: VerificationProps): JSX.Element {
   const { plan } = result
   const [editing, setEditing] = useState(false)
@@ -257,6 +269,7 @@ function NeedsVerification({ result, pending, code, onCodeChange, onVerify, onRe
       <div className="cp-code">
         {/* Masked: the verification code is a secret second factor, so it renders as
             dots (•) like a password, not plain digits. */}
+      <VerifyHint channel={plan.verification_channel} />
         <input
           type="password"
           value={code}

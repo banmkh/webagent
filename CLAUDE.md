@@ -52,7 +52,8 @@ How the co-pilot reaches the host website — decided, and what is explicitly ou
 - **Never trust caller-supplied identity without the auth gate.** `session_ref`/`user_ref` are only trusted
   behind the `COPILOT_SERVICE_TOKEN` gate or an upstream auth proxy.
 - Deferred surfaces stay clean stubs/TODOs — no half-implementations: crawl+RAG knowledge base, DOM
-  grounding, UI-automation fallback adapter, real 2FA, DB persistence.
+  grounding, UI-automation fallback adapter, DB persistence. (Real L3 2FA shipped 2026-08-26:
+  host-delivered challenge codes — `helpdesk-vault/wiki/security/guardrails/verification.md`.)
 - Tests are the gate — keep `pytest` green; add tests with behavior. Docker builder-stage `pytest` is CI.
 - No `--no-verify`, no force-push to `main`, no destructive ops without explicit authorization.
 - Commit messages: imperative, scoped, why-not-what body. **No `Co-Authored-By: Claude` trailer.**
@@ -73,7 +74,8 @@ scope + plan approval gates. Worktrees branch off `origin/main`. See `.claude/co
 ## 8. Config (env)
 `OPENROUTER_API_KEY`, `COPILOT_MODEL`, `HOST_API_BASE_URL`, `COPILOT_SERVICE_TOKEN` (auth gate; empty = dev,
 unauthenticated), `COPILOT_DEV_MODE` (`true` dev default; `false` fail-fast on weak L3 verify code),
-`DEV_VERIFY_CODE`, `PLAN_TTL_SECONDS`. See `.env.example`.
+`DEV_VERIFY_CODE` (dev-mode fallback only), `COPILOT_VERIFY_PEPPER`, `COPILOT_VERIFY_MAX_ATTEMPTS`,
+`PLAN_TTL_SECONDS`. See `.env.example`.
 
 ## 9. Second Brain — the wiki (project backbone)
 

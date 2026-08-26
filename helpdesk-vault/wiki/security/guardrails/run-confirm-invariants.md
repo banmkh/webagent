@@ -1,7 +1,7 @@
 ---
 type: security
 tags: [run-confirm, invariants, verification, single-use, non-downgrade]
-updated: 2026-07-16
+updated: 2026-08-26
 status: current
 sources: ["src/copilot/graph.py"]
 ---
@@ -19,3 +19,5 @@ sources: ["src/copilot/graph.py"]
 Also invariant: **level non-downgrade** — sensitivity read from the registry, never a stored int.
 
 Hub: [[wiki/security/guardrails]]
+
+> **Invariant 3 update (2026-08-26):** when the plan carries a `verify_hash`, the check is `ChallengeVerifier` against the stored HMAC (dev mode also accepts the dev code); a miss is counted via `store.record_verify_failure` and the plan is burned at `COPILOT_VERIFY_MAX_ATTEMPTS` (`blocked verification_locked`). Plans without a digest keep the old dev-stub / prod hard-refuse behaviour. Details: [[wiki/security/guardrails/verification]].

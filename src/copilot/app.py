@@ -28,6 +28,7 @@ from copilot.actions import close_shared_adapter, init_shared_adapter
 from copilot.auth import verify_user_token
 from copilot.config import load_config, validate_config
 from copilot.chain import MAX_TOOL_RESULTS, sanitize_tool_results
+from copilot.guardrails import hash_challenge, make_challenge_code
 from copilot.history import sanitize_history
 from copilot.dashboard import DASHBOARD_HTML
 from copilot.graph import run_chat, run_confirm, run_revise
@@ -396,14 +397,40 @@ class _ChatError(Exception):
         self.message = message
 
 
+CHALLENGE_HEADER = "X-Copilot-Challenge"
+
+
+def _mint_challenge(session_ref: str, cfg: Any) -> tuple[str, str]:
+    """(code, digest) for a new L3 plan. Only in host_delegated mode: the caller is
+    the trusted host backend, which delivers the code to the user out-of-band and
+    receives it in a response HEADER — never the body, so a proxy that forwards the
+    JSON to the widget verbatim cannot leak it. In dispatch mode the widget talks
+    to us directly, so no challenge is minted (dev stub / prod hard-refuse apply)."""
+    if cfg.execution_mode != "host_delegated":
+        return "", ""
+    code = make_challenge_code()
+    return code, hash_challenge(code, session_ref, cfg.verify_pepper)
+
+
+def _stamp_verification_channel(result: AgentResult, code: str, cfg: Any) -> None:
+    """Tell the widget how the user gets their code (presentation only)."""
+    if result.status == STATUS_NEEDS_VERIFICATION and result.plan is not None:
+        result.plan["verification_channel"] = "host_delivered" if code else (
+            "dev_code" if cfg.dev_mode else "unavailable"
+        )
+
+
 async def _run_chat_and_persist(
-    req: ChatRequest, request: Request, cid: str
-) -> AgentResult:
+    req: ChatRequest, request: Request, cid: str, issue_challenge: bool = True
+) -> tuple[AgentResult, str]:
     """Run the chat graph and, for L2/L3, persist the plan and stamp its plan_id.
 
-    Identical logic behind the plain and streaming endpoints so the `result`
-    payload is byte-for-byte the same shape (contract streaming-v1). Raises
-    `_ChatError` on failure; the caller maps it to a JSON 500 or an SSE `error`.
+    Returns (result, challenge_code): the code is non-empty only for an L3 plan in
+    host_delegated mode when `issue_challenge` is True (the JSON endpoint). The
+    streaming endpoint passes False — an SSE body has no per-result header to carry
+    the code safely — so a stream-issued L3 plan falls back to the dev stub / prod
+    hard-refuse. Identical result payload behind both endpoints (contract
+    streaming-v1). Raises `_ChatError` on failure.
     """
     cfg_auth = load_config()
     hc = req.host_context.model_dump()
@@ -470,10 +497,14 @@ async def _run_chat_and_persist(
     except Exception as exc:
         raise _ChatError("internal_error", "An internal error occurred") from exc
 
+    challenge_code = ""
     if result.status in (STATUS_NEEDS_CONFIRMATION, STATUS_NEEDS_VERIFICATION):
         store = request.app.state.store
         cfg = load_config()
         internal_plan = final_state.get("plan") or {}
+        verify_hash = ""
+        if result.status == STATUS_NEEDS_VERIFICATION and issue_challenge:
+            challenge_code, verify_hash = _mint_challenge(req.host_context.session_ref, cfg)
         try:
             plan_id = await store.create_plan(
                 action_name=internal_plan.get("action_name", ""),
@@ -482,12 +513,14 @@ async def _run_chat_and_persist(
                 session_ref=req.host_context.session_ref,
                 correlation_id=cid,
                 ttl_seconds=cfg.plan_ttl_seconds,
+                verify_hash=verify_hash,
             )
         except Exception as exc:
             raise _ChatError("internal_error", "Failed to persist plan") from exc
         if result.plan is None:
             result.plan = {}
         result.plan["plan_id"] = plan_id
+        _stamp_verification_channel(result, challenge_code, cfg)
 
     elif result.status == STATUS_EXECUTE:
         # host_delegated L1 descriptor: persist an already-CLAIMED plan row so the
@@ -511,7 +544,7 @@ async def _run_chat_and_persist(
             raise _ChatError("internal_error", "Failed to persist plan") from exc
         result.plan_id = plan_id
 
-    return result
+    return result, challenge_code
 
 
 def _sse(event: str, data: dict[str, Any]) -> str:
@@ -550,10 +583,11 @@ async def chat(
 ) -> JSONResponse:
     cid = x_correlation_id or str(uuid.uuid4())
     try:
-        result = await _run_chat_and_persist(req, request, cid)
+        result, challenge_code = await _run_chat_and_persist(req, request, cid)
     except _ChatError as exc:
         return _error(exc.code, exc.message, cid, 500)
-    return JSONResponse(content=result.to_dict())
+    headers = {CHALLENGE_HEADER: challenge_code} if challenge_code else None
+    return JSONResponse(content=result.to_dict(), headers=headers)
 
 
 @app.post("/v1/chat/stream")
@@ -578,7 +612,7 @@ async def chat_stream(
         # result.to_dict() are deterministic today, but a future change to either
         # can't silently drop the terminal event.
         try:
-            result = await _run_chat_and_persist(req, request, cid)
+            result, _ = await _run_chat_and_persist(req, request, cid, issue_challenge=False)
             # Tokens only for the answered (L1 question) path; the client discards
             # them once `result` arrives, so an abstain that contradicts them is fine.
             if result.status == STATUS_ANSWERED and result.answer:
@@ -690,6 +724,7 @@ async def revise(
     store = request.app.state.store
 
     try:
+        challenge_code, verify_hash = _mint_challenge(hc.get("session_ref", ""), cfg_auth)
         result = await run_revise(
             plan_id=plan_id,
             new_args=dict(req.args),
@@ -697,11 +732,18 @@ async def revise(
             store=store,
             correlation_id=cid,
             roles=roles,
+            verify_hash=verify_hash,
         )
     except Exception:
         return _error("internal_error", "An internal error occurred", cid, 500)
 
-    return JSONResponse(content=result.to_dict())
+    # The minted code is only meaningful if the replacement is an L3 plan (run_revise
+    # stores the digest only then); otherwise it is discarded and no header is sent.
+    if result.status != STATUS_NEEDS_VERIFICATION:
+        challenge_code = ""
+    _stamp_verification_channel(result, challenge_code, cfg_auth)
+    headers = {CHALLENGE_HEADER: challenge_code} if challenge_code else None
+    return JSONResponse(content=result.to_dict(), headers=headers)
 
 
 @app.post("/v1/admin/crawl")
