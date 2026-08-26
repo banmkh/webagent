@@ -30,6 +30,18 @@ class CopilotState(TypedDict, total=False):
     # merged into host_context (logged), the persisted plan, or any log line.
     history: list[dict[str, str]]
 
+    # Slice B tool chaining: outputs of tools the HOST already executed for this same
+    # message, sanitized at the app seam (chain.sanitize_tool_results). EPHEMERAL and
+    # request-only exactly like history: read by classify (labeled context note) and
+    # plan_node ($result refs), NEVER merged into host_context, the persisted plan
+    # (only resolved arg values land there), or any log line.
+    tool_results: list[dict[str, Any]]
+
+    # Slice B: classify judged the user's message to have further steps after the
+    # action it just picked. Surfaced on the execute descriptor as "chain": true so
+    # the host loop calls back with tool_results. Advisory — the host caps the loop.
+    chain: bool
+
     # Standalone retrieval query for a follow-up ("its price" → "the price of <game>"),
     # emitted by classify (LLM standalone_query or deterministic fallback) and read by
     # retrieve. EPHEMERAL / request-only. Empty → retrieve falls back to `message`.

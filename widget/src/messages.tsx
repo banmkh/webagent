@@ -121,6 +121,7 @@ function ArgEditor({ plan, pending, onRevise, onClose }: ArgEditorProps): JSX.El
           {draft[spec.name].length > 80 ? (
             <textarea
               id={`cp-edit-${plan.plan_id}-${spec.name}`}
+              name={spec.name}
               rows={4}
               value={draft[spec.name]}
               disabled={pending}
@@ -129,6 +130,7 @@ function ArgEditor({ plan, pending, onRevise, onClose }: ArgEditorProps): JSX.El
           ) : (
             <input
               id={`cp-edit-${plan.plan_id}-${spec.name}`}
+              name={spec.name}
               type="text"
               value={draft[spec.name]}
               disabled={pending}

@@ -12,6 +12,9 @@ STATUS_EXECUTED = "executed"
 # terminal status hands the validated (tool_name, args) descriptor to the host
 # backend, which executes the tool in-process under the user's own session.
 STATUS_EXECUTE = "execute"
+# Slice B chaining terminal: with tool_results present, the planner judged the user's
+# request fulfilled by the tools the host already executed. Carries `answer` (narration).
+STATUS_DONE = "done"
 STATUS_REFUSED = "refused"
 STATUS_BLOCKED = "blocked"
 
@@ -22,6 +25,7 @@ _VALID_STATUSES = frozenset([
     STATUS_NEEDS_VERIFICATION,
     STATUS_EXECUTED,
     STATUS_EXECUTE,
+    STATUS_DONE,
     STATUS_REFUSED,
     STATUS_BLOCKED,
 ])
@@ -98,6 +102,9 @@ class AgentResult:
     tool_name: str = ""
     tool_args: dict[str, Any] | None = None
     plan_id: str = ""
+    # Slice B: True when the user's message has further steps after this tool — the
+    # host loop should execute it and call /v1/chat again with tool_results.
+    chain: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         d: dict[str, Any] = {"status": self.status}
@@ -107,6 +114,7 @@ class AgentResult:
             d["tool_name"] = self.tool_name
             d["args"] = self.tool_args if self.tool_args is not None else {}
             d["plan_id"] = self.plan_id
+            d["chain"] = bool(self.chain)
         if self.answer:
             d["answer"] = self.answer
         if self.question:

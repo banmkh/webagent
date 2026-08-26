@@ -6,6 +6,7 @@ Identifiers come from ActionBuildCtx (built from host_context), never from LLM a
 """
 
 from copilot.actions import ActionBuildCtx, ActionError, get_action
+from copilot.chain import ChainRefError, resolve_result_refs
 from copilot.result import STATUS_NEEDS_CLARIFICATION, STATUS_REFUSED
 from copilot.state import CopilotState
 
@@ -56,6 +57,18 @@ def plan_node(state: CopilotState) -> CopilotState:
                 "status": STATUS_REFUSED,
                 "refusal_code": "role_not_permitted",
             }
+
+    # Slice B: "$result:<i>.<field>" values copy an executed tool's output VERBATIM
+    # (only values are rewritten — never keys — and the result still goes through the
+    # allow-list/IDOR build below like any other arg). Unresolvable → clarification.
+    try:
+        action_args = resolve_result_refs(action_args, state.get("tool_results") or [])
+    except ChainRefError as exc:
+        return {
+            **state,
+            "status": STATUS_NEEDS_CLARIFICATION,
+            "question": f"I couldn't reuse an earlier result ({exc}). Could you restate what to use?",
+        }
 
     # Check required args before attempting build.
     for spec in action.args:

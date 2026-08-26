@@ -47,6 +47,10 @@ class Config:
     history_max_turns: int = 3                    # Prior turns injected for referent resolution; clamped [0,10] at load.
                                                  # 0 = feature off (kill switch).
     history_max_chars: int = 400                 # Per-turn text cap after sanitize (control chars stripped, then clamp).
+    # Slice B tool chaining: per-entry cap on an executed tool's output as rendered into the
+    # classify note (the full value is still available to "$result:" refs). Bounds the input
+    # the small classify model sees; generated descriptions run ~1-3k chars.
+    chain_output_max_chars: int = 6000
     knowledge_dir: str = "helpdesk-vault/knowledge"  # Directory of markdown/text docs for the RAG corpus
     kb_top_k: int = 4                            # Retriever top-K
     kb_min_score: float = 0.3                    # Retriever min cosine-score threshold (below → abstain)
@@ -108,6 +112,7 @@ def load_config() -> Config:
         # Hard clamp [0,10]: a misconfigured env var can't balloon the classify input budget.
         history_max_turns=max(0, min(10, int(os.environ.get("COPILOT_HISTORY_MAX_TURNS", "3")))),
         history_max_chars=max(0, int(os.environ.get("COPILOT_HISTORY_MAX_CHARS", "400"))),
+        chain_output_max_chars=max(200, int(os.environ.get("COPILOT_CHAIN_OUTPUT_MAX_CHARS", "6000"))),
         host_api_base_url=os.environ.get("HOST_API_BASE_URL", "http://localhost:8000"),
         dev_verify_code=os.environ.get("DEV_VERIFY_CODE", "000000"),
         plan_ttl_seconds=int(os.environ.get("PLAN_TTL_SECONDS", "900")),
