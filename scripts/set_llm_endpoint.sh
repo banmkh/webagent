@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # set_llm_endpoint.sh — repoint the copilot container's LLM backend in one shot.
 #
-# Rewrites COPILOT_LLM_BASE_URL (and optionally COPILOT_MODEL) in
-# docker-compose.override.yml, recreates the copilot container, and verifies the
-# new value landed. Made for ephemeral endpoints (trycloudflare tunnels rotate
+# Rewrites COPILOT_LLM_BASE_URL (and optionally COPILOT_MODEL) in .env — the single
+# source of truth; docker-compose.yml interpolates them — then recreates the copilot
+# container and verifies the new value landed. Made for ephemeral endpoints (trycloudflare tunnels rotate
 # their hostname on every restart).
 #
 # Usage:
@@ -15,9 +15,9 @@
 set -uo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-OVERRIDE="$REPO_ROOT/docker-compose.override.yml"
+ENV_FILE="$REPO_ROOT/.env"
 
-current() { grep -E '^\s+COPILOT_(LLM_BASE_URL|MODEL):' "$OVERRIDE" | sed 's/^ *//'; }
+current() { grep -E '^COPILOT_(LLM_BASE_URL|MODEL)=' "$ENV_FILE"; }
 
 if [ "${1:-}" = "--show" ]; then
   current
@@ -45,19 +45,20 @@ if [ "$FORCE" -ne 1 ]; then
   echo "probe: $URL/models OK"
 fi
 
-python3 - "$OVERRIDE" "$URL" "$MODEL" <<'PY'
+python3 - "$ENV_FILE" "$URL" "$MODEL" <<'PY'
 import re, sys
 path, url, model = sys.argv[1], sys.argv[2], sys.argv[3]
 text = open(path, encoding="utf-8").read()
-text, n = re.subn(r'^(\s+COPILOT_LLM_BASE_URL:\s*).*$',
-                  rf'\g<1>"{url}"', text, count=1, flags=re.M)
+# Exactly one active (uncommented) KEY=... line per key; commented examples are left alone.
+text, n = re.subn(r'^COPILOT_LLM_BASE_URL=.*$', f'COPILOT_LLM_BASE_URL={url}',
+                  text, count=1, flags=re.M)
 if n != 1:
-    sys.exit("COPILOT_LLM_BASE_URL line not found in override file")
+    sys.exit("COPILOT_LLM_BASE_URL= line not found in .env")
 if model:
-    text, n = re.subn(r'^(\s+COPILOT_MODEL:\s*)"[^"]*"$',
-                      rf'\g<1>"{model}"', text, count=1, flags=re.M)
+    text, n = re.subn(r'^COPILOT_MODEL=.*$', f'COPILOT_MODEL={model}',
+                      text, count=1, flags=re.M)
     if n != 1:
-        sys.exit("COPILOT_MODEL line not found in override file")
+        sys.exit("COPILOT_MODEL= line not found in .env")
 open(path, "w", encoding="utf-8").write(text)
 PY
 

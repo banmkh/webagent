@@ -12,6 +12,8 @@ services:
       EVAL_ENABLED: "${EVAL_ENABLED:-true}"
       # Per-request output cap — keep under the free-tier OpenRouter per-request ceiling.
       COPILOT_MAX_TOKENS: "${COPILOT_MAX_TOKENS:-768}"
+      # Classify-node cap; reasoning models need far more than the 128 default.
+      COPILOT_CLASSIFY_MAX_TOKENS: "${COPILOT_CLASSIFY_MAX_TOKENS:-128}"
       HOST_API_BASE_URL: "${HOST_API_BASE_URL:-http://host.docker.internal:8000}"
       DEV_VERIFY_CODE: "${DEV_VERIFY_CODE:-000000}"
       PLAN_TTL_SECONDS: "${PLAN_TTL_SECONDS:-900}"
@@ -60,6 +62,7 @@ services:
 
   db:
     image: pgvector/pgvector:pg16
+    restart: unless-stopped
     environment:
       POSTGRES_USER: copilot
       POSTGRES_PASSWORD: copilot

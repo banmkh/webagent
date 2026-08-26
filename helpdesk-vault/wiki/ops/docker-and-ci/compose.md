@@ -1,7 +1,7 @@
 ---
 type: ops
 tags: [ops, docker, compose]
-updated: 2026-07-16
+updated: 2026-08-26
 status: current
 sources: ["docker-compose.yml", "db/schema.sql"]
 ---
@@ -20,6 +20,12 @@ Two services.
 - `DATABASE_URL` is **hardcoded** to `postgresql://copilot:copilot@db:5432/copilot`
   (compose always runs the Postgres-backed path); other env vars pass through with
   defaults. Full reference: [[wiki/ops/configuration]].
+- **LLM backend + token caps come from `.env`** (`COPILOT_LLM_BASE_URL`, `COPILOT_MODEL`,
+  `COPILOT_MAX_TOKENS`, `COPILOT_CLASSIFY_MAX_TOKENS` — the last wired through on 2026-08-26,
+  default 128). Compose interpolates them from `.env`, so `.env` is the single source of truth;
+  `/set-llm <url> [model]` (`scripts/set_llm_endpoint.sh`) rewrites the two `KEY=` lines there
+  and recreates the container. An untracked `docker-compose.override.yml` must **not** set these
+  keys in `environment:` — it would silently shadow `.env` (that was the state until 2026-08-26).
 
 ### `db`
 
@@ -29,6 +35,8 @@ Two services.
   auto-applied on a **fresh** volume. For an already-initialized volume, the app's
   `ensure_schema()` covers the schema on startup. See [[wiki/knowledge/database]].
 - Healthcheck via `pg_isready`.
+- `restart: unless-stopped` (added 2026-08-26 — the container had silently stayed `Exited`
+  after a host reboot while `copilot` restarted, leaving the planner up with no plan store).
 
 Default compose credentials are local-dev only; production must supply real
 secrets, and `.env` is gitignored and must never be committed.
