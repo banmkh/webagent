@@ -112,3 +112,7 @@ User green-lit slice D with the ratified rule: an edit NEVER mutates the pending
 
 ## [2026-08-26] bugfix | non-UUID plan_id → plan_not_found, not 500; db restart policy → touched: src/copilot/store.py, tests/test_store_plan_id.py, docker-compose.yml, [[wiki/security/guardrails/plan-store-impls]], [[wiki/ops/docker-and-ci/compose]]
 Reported by the steam-clone session while verifying their m2.5-d revise proxy (their d09e94b): `POST /v1/revise/plan_doesnotexist` (and confirm) returned 500 internal_error because the uuid-typed `plan.id` column made psycopg raise before `PlanNotFound`. `PgPlanStore` now guards with `_is_uuid` and raises `PlanNotFound` without a DB round trip (6 new tests, suite 479). Same PR gives the compose `db` service `restart: unless-stopped` — it had stayed Exited after a reboot while the planner container auto-restarted.
+
+## [2026-08-26] update | LLM endpoint config consolidated into .env (user directive) → touched: docker-compose.yml, .env.example, scripts/set_llm_endpoint.sh, .claude/commands/set-llm.md, [[wiki/ops/docker-and-ci/compose]]
+User: "set endpoint in .env, not change too much in another file". The local override had been hardcoding COPILOT_LLM_BASE_URL/COPILOT_MODEL/token caps, shadowing .env. Now compose interpolates all four from .env (COPILOT_CLASSIFY_MAX_TOKENS newly passed through, default 128), the override no longer sets them, and /set-llm rewrites `.env` instead of the override. Verified: `docker compose config` and the live container env resolve to the same values as before.
+

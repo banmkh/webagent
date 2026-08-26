@@ -1,6 +1,6 @@
 ---
 name: set-llm
-description: "Repoint the copilot container's LLM backend (COPILOT_LLM_BASE_URL, optionally COPILOT_MODEL) in docker-compose.override.yml and recreate the container. Use when the user gives a new LLM endpoint URL — e.g. a rotated trycloudflare tunnel, a LAN llama.cpp server, or a shim — and says things like '/set-llm <url>', 'switch the LLM to X', 'new tunnel url', 'the endpoint changed'. Usage: /set-llm <base-url> [model] | /set-llm show"
+description: "Repoint the copilot container's LLM backend (COPILOT_LLM_BASE_URL, optionally COPILOT_MODEL) in .env (the single source of truth) and recreate the container. Use when the user gives a new LLM endpoint URL — e.g. a rotated trycloudflare tunnel, a LAN llama.cpp server, or a shim — and says things like '/set-llm <url>', 'switch the LLM to X', 'new tunnel url', 'the endpoint changed'. Usage: /set-llm <base-url> [model] | /set-llm show"
 ---
 
 # /set-llm — switch the copilot's LLM endpoint
@@ -8,8 +8,8 @@ description: "Repoint the copilot container's LLM backend (COPILOT_LLM_BASE_URL,
 Everything is done by `scripts/set_llm_endpoint.sh`; the command is a thin wrapper
 around it. The script normalizes the URL (appends `/v1` if missing), probes
 `<url>/models` first (refuses to touch config if unreachable — `--force` skips),
-rewrites the `COPILOT_LLM_BASE_URL` (and `COPILOT_MODEL` if a second arg is given)
-lines in `docker-compose.override.yml`, runs `docker compose up -d copilot`, and
+rewrites the `COPILOT_LLM_BASE_URL=` (and `COPILOT_MODEL=` if a second arg is given)
+lines in `.env` (docker-compose.yml interpolates them; the override file must NOT set them), runs `docker compose up -d copilot`, and
 verifies the container picked up the new value.
 
 ## Steps
@@ -41,8 +41,10 @@ verifies the container picked up the new value.
 
 ## Gotchas
 
-- `docker-compose.override.yml` is **local-only/untracked** — never commit it.
+- `.env` is **gitignored** — never commit it. `docker-compose.override.yml` (also untracked)
+  must not carry `COPILOT_LLM_BASE_URL`/`COPILOT_MODEL` — an `environment:` entry there
+  would silently shadow `.env`.
 - trycloudflare hostnames rotate every tunnel restart; that's the main use case.
-- Reasoning models (gemma-4-26B) need the existing `COPILOT_CLASSIFY_MAX_TOKENS: "1536"`
-  — the script never touches those lines.
+- Reasoning models (gemma-4-26B) need `COPILOT_CLASSIFY_MAX_TOKENS=3072` / `COPILOT_MAX_TOKENS=2048`
+  in `.env` — the script never touches those lines.
 - Rollback = run the command again with the previous URL (printed as `old:`).
