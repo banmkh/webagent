@@ -3,6 +3,7 @@
 from copilot.result import (
     STATUS_ANSWERED,
     STATUS_BLOCKED,
+    STATUS_DONE,
     STATUS_EXECUTE,
     STATUS_EXECUTED,
     STATUS_NEEDS_CLARIFICATION,
@@ -94,7 +95,12 @@ def respond_node(state: CopilotState) -> CopilotState:
             status=STATUS_EXECUTE,
             tool_name=state.get("tool_name", ""),
             tool_args=state.get("tool_args") or {},
+            chain=bool(state.get("chain")),
         )
+
+    elif status == STATUS_DONE:
+        # Slice B: the host's executed tools fulfilled the request; narration only.
+        result = AgentResult(status=STATUS_DONE, answer=state.get("answer", ""))
 
     elif status == STATUS_REFUSED:
         result = AgentResult(

@@ -27,6 +27,7 @@ from copilot import observability
 from copilot.actions import close_shared_adapter, init_shared_adapter
 from copilot.auth import verify_user_token
 from copilot.config import load_config, validate_config
+from copilot.chain import MAX_TOOL_RESULTS, sanitize_tool_results
 from copilot.history import sanitize_history
 from copilot.dashboard import DASHBOARD_HTML
 from copilot.graph import run_chat, run_confirm, run_revise
@@ -254,9 +255,41 @@ class HistoryTurn(BaseModel):
         return data
 
 
+class ToolResultModel(BaseModel):
+    """Slice B: one tool the HOST already executed for this same message (chain.py).
+
+    Provenance is the host backend; content is untrusted data. `output` is whatever JSON
+    the tool returned — kept as-is so "$result:<i>.<field>" refs resolve verbatim.
+    """
+
+    plan_id: str = ""
+    tool_name: str = ""
+    args: dict = {}
+    ok: bool = True
+    output: Any = None
+
+    @field_validator("plan_id", "tool_name", mode="before")
+    @classmethod
+    def _null_str_to_default(cls, v: object) -> object:
+        return "" if v is None else v
+
+    @field_validator("args", mode="before")
+    @classmethod
+    def _null_args_to_default(cls, v: object) -> object:
+        return {} if v is None else v
+
+    @field_validator("ok", mode="before")
+    @classmethod
+    def _null_ok_to_default(cls, v: object) -> object:
+        return True if v is None else v
+
+
 class ChatRequest(BaseModel):
     message: str
     host_context: HostContextModel = HostContextModel()
+    # Slice B tool chaining: outputs of tools the host executed earlier in THIS turn's loop.
+    # max_length is the DoS ceiling (422); absent/null → [] → no chaining (today's behaviour).
+    tool_results: list[ToolResultModel] = Field(default_factory=list, max_length=MAX_TOOL_RESULTS)
     # The last few prior turns, so follow-ups ("its price", "buy that one") resolve. max_length
     # is only a DoS ceiling (over-limit → 422); the server trims to the configured N regardless,
     # so a well-behaved client never approaches it.
@@ -270,6 +303,11 @@ class ChatRequest(BaseModel):
     @field_validator("history", mode="before")
     @classmethod
     def _null_history_to_default(cls, v: object) -> object:
+        return [] if v is None else v
+
+    @field_validator("tool_results", mode="before")
+    @classmethod
+    def _null_tool_results_to_default(cls, v: object) -> object:
         return [] if v is None else v
 
 
@@ -418,6 +456,9 @@ async def _run_chat_and_persist(
             cfg_auth.history_max_turns,
             cfg_auth.history_max_chars,
         ),
+        # Slice B: host-executed tool outputs for chaining. Sanitized here, ephemeral state
+        # only (never hc/logs/persisted plan) — see chain.py.
+        "tool_results": sanitize_tool_results([t.model_dump() for t in req.tool_results]),
         "authenticated": authenticated,
         "auth_user_ref": auth_user_ref,
         "auth_roles": auth_roles,

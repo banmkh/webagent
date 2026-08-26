@@ -22,3 +22,5 @@ in ephemeral request state, never in logs or the persisted plan.
 - History is UNTRUSTED: never an instruction source, banned from plan/action args.
 
 Back: [[wiki/concepts/site-profile]] · [[wiki/architecture/agent-graph]]
+
+> **See also** [[wiki/concepts/tool-chaining]] (slice B, 2026-08-26): distilled history text is deliberately NOT the channel for reusing a tool's output — structured `tool_results` are.

@@ -63,6 +63,7 @@ from copilot.store import PlanConflict, PlanNotFound
 
 
 def _after_classify(state: CopilotState) -> str:
+    # "done" (slice B chaining) already set status/answer in classify → straight to respond.
     if state.get("category") == "action":
         return "build_plan"
     if state.get("category") == "question":
@@ -204,6 +205,7 @@ def _dict_to_agent_result(d: dict[str, Any]) -> AgentResult:
         tool_name=d.get("tool_name", ""),
         tool_args=d.get("args"),
         plan_id=d.get("plan_id", ""),
+        chain=bool(d.get("chain", False)),
     )
 
 

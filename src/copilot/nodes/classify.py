@@ -9,11 +9,12 @@ import re
 
 from copilot import llm
 from copilot.actions import catalog
+from copilot.chain import tool_results_note
 from copilot.config import load_config
 from copilot.history import fallback_query, history_note, is_followup
 from copilot.site_profile import SiteProfile, site_profile
 from copilot.jsonutil import extract_json
-from copilot.result import STATUS_ANSWERED, STATUS_NEEDS_CLARIFICATION
+from copilot.result import STATUS_ANSWERED, STATUS_DONE, STATUS_NEEDS_CLARIFICATION
 from copilot.state import CopilotState
 
 logger = logging.getLogger(__name__)
@@ -99,6 +100,9 @@ def _build_system_prompt(profile: SiteProfile) -> str:
         "- NEVER include a sensitivity or risk field\n"
         "- Only choose \"action\" when the request clearly maps to ONE of the listed actions. "
         "If the user wants something not covered by the listed actions, use \"outlier\".\n"
+        "- If the user's message asks for MORE than this one action (e.g. \"write an intro and "
+        "then create the game\"), also include \"more_steps\": true so the next step can be "
+        "planned after this one runs; otherwise \"more_steps\": false.\n"
         "- Some actions say \"requires role: ...\". The user turn may start with a line "
         "\"[verified user roles: ...]\" — when it does, never pick an action whose required "
         "role the user lacks; pick the equivalent action available to their role instead "
@@ -151,6 +155,13 @@ async def classify_node(state: CopilotState) -> CopilotState:
                     "conversation above, suitable for a document search."
                 ),
             })
+    # Slice B: tools the host already executed for this same message, as a second labeled
+    # context-only note AFTER history and BEFORE the user turn. Adds the "done" category and
+    # the "$result:" copy shorthand (see chain.py). Absent → prompt is byte-identical to today.
+    tool_results = state.get("tool_results") or []
+    chain_note = tool_results_note(tool_results, cfg.chain_output_max_chars)
+    if chain_note:
+        messages.append({"role": "system", "content": chain_note})
     messages.append({"role": "user", "content": user_content})
     try:
         raw = await llm.chat_completion(
@@ -161,7 +172,9 @@ async def classify_node(state: CopilotState) -> CopilotState:
         )
         parsed = extract_json(raw)
         category = parsed.get("category", "outlier")
-        if category not in ("action", "question", "outlier"):
+        # "done" is only meaningful mid-chain; without tool_results it is treated as outlier.
+        allowed = ("action", "question", "outlier", "done") if tool_results else ("action", "question", "outlier")
+        if category not in allowed:
             category = "outlier"
     except Exception as exc:
         # Log the exception TYPE only (never the message: it may embed prompt
@@ -184,6 +197,17 @@ async def classify_node(state: CopilotState) -> CopilotState:
             result["retrieval_query"] = fallback_query(msg, history)
         return result
 
+    if category == "done":
+        summary = parsed.get("summary") if isinstance(parsed, dict) else None
+        if not isinstance(summary, str) or not summary.strip():
+            summary = "Done — the requested steps have been completed."
+        return {
+            **state,
+            "category": "done",
+            "status": STATUS_DONE,
+            "answer": summary.strip()[:2000],
+        }
+
     if category == "outlier":
         return {
             **state,
@@ -196,9 +220,12 @@ async def classify_node(state: CopilotState) -> CopilotState:
         }
 
     # category == "action"
+    action_args = parsed.get("action_args", {})
     return {
         **state,
         "category": "action",
         "action_name": parsed.get("action_name", ""),
-        "action_args": parsed.get("action_args", {}),
+        "action_args": action_args if isinstance(action_args, dict) else {},
+        # Advisory chain hint for the host loop (respond → execute descriptor "chain").
+        "chain": parsed.get("more_steps") is True,
     }
