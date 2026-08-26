@@ -138,3 +138,23 @@ def resolve_result_refs(
                 continue
         resolved[key] = value
     return resolved
+
+
+_DONE_RE = re.compile(r'"category"\s*:\s*"done"')
+_SUMMARY_RE = re.compile(r'"summary"\s*:\s*"(.*)"\s*}?\s*(?:```)?\s*$', re.DOTALL)
+
+
+def lenient_done(raw: str) -> str | None:
+    """Recover a mid-chain "done" verdict from a completion that is not strict JSON.
+
+    Observed live (2026-08-26): the model wrote ``"summary": "... your game "darkforest" ..."``
+    — unescaped quotes inside the free-text summary — so extract_json raised and a correct
+    "done" degraded to outlier. Returns the summary (possibly "") when the raw text carries a
+    ``"category": "done"`` verdict, else None. Only ever consulted when tool_results are present
+    and strict parsing failed; never used for the action path (whose args must parse exactly).
+    """
+    if not raw or not _DONE_RE.search(raw):
+        return None
+    m = _SUMMARY_RE.search(raw.strip())
+    return m.group(1).strip() if m else ""
+

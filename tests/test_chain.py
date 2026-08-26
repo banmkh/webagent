@@ -222,6 +222,46 @@ def test_done_without_summary_gets_default_text():
     assert body["status"] == "done" and body["answer"]
 
 
+_LIVE_BROKEN_DONE = (
+    '```json\n{\n  "category": "done",\n  "summary": "I have generated a polished store description '
+    'for your game "darkforest" and successfully created the game listing with a price of $12.00."\n}\n```'
+)
+
+
+def test_done_with_unescaped_quotes_in_summary_is_recovered():
+    # Observed live 2026-08-26: correct verdict, invalid JSON (quotes inside the prose).
+    with patch("copilot.nodes.classify.llm.chat_completion", new_callable=AsyncMock) as mock_llm:
+        mock_llm.return_value = _LIVE_BROKEN_DONE
+        with TestClient(app) as client:
+            body = _chat(client, tool_results=[_result("generate_game_content", _GENERATED)]).json()
+    assert body["status"] == "done"
+    assert body["answer"].startswith("I have generated a polished store description for your game \"darkforest\"")
+    assert body["answer"].endswith("$12.00.")
+
+
+def test_broken_done_without_tool_results_still_outlier():
+    with patch("copilot.nodes.classify.llm.chat_completion", new_callable=AsyncMock) as mock_llm:
+        mock_llm.return_value = _LIVE_BROKEN_DONE
+        with TestClient(app) as client:
+            assert _chat(client).json()["status"] == "needs_clarification"
+
+
+def test_broken_action_json_mid_chain_is_not_recovered_as_done():
+    with patch("copilot.nodes.classify.llm.chat_completion", new_callable=AsyncMock) as mock_llm:
+        mock_llm.return_value = '{"category": "action", "action_name": "create_game", "action_args": {"title": "a "b""}}'
+        with TestClient(app) as client:
+            body = _chat(client, tool_results=[_result("generate_game_content", _GENERATED)]).json()
+    assert body["status"] == "needs_clarification"
+
+
+def test_lenient_done_unit():
+    assert chain.lenient_done("") is None
+    assert chain.lenient_done('{"category": "action"}') is None
+    assert chain.lenient_done('{"category": "done"}') == ""
+    assert chain.lenient_done('{"category":"done","summary":"plain"}') == "plain"
+    assert chain.lenient_done(_LIVE_BROKEN_DONE).endswith("$12.00.")
+
+
 def test_done_without_tool_results_is_treated_as_outlier():
     with patch("copilot.nodes.classify.llm.chat_completion", new_callable=AsyncMock) as mock_llm:
         mock_llm.return_value = _llm("done", summary="nothing ran")

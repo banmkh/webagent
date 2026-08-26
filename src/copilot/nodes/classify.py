@@ -9,7 +9,7 @@ import re
 
 from copilot import llm
 from copilot.actions import catalog
-from copilot.chain import tool_results_note
+from copilot.chain import lenient_done, tool_results_note
 from copilot.config import load_config
 from copilot.history import fallback_query, history_note, is_followup
 from copilot.site_profile import SiteProfile, site_profile
@@ -163,6 +163,7 @@ async def classify_node(state: CopilotState) -> CopilotState:
     if chain_note:
         messages.append({"role": "system", "content": chain_note})
     messages.append({"role": "user", "content": user_content})
+    raw = ""
     try:
         raw = await llm.chat_completion(
             messages,
@@ -177,13 +178,21 @@ async def classify_node(state: CopilotState) -> CopilotState:
         if category not in allowed:
             category = "outlier"
     except Exception as exc:
-        # Log the exception TYPE only (never the message: it may embed prompt
-        # content or key fragments). A silent swallow here once hid a hard 402.
-        logger.warning(
-            "classify LLM call failed (%s); falling back to outlier", type(exc).__name__
-        )
-        category = "outlier"
-        parsed = {}
+        # Mid-chain, a "done" verdict with a free-text summary is the one shape the model
+        # regularly emits as NON-strict JSON (unescaped quotes in the prose). Recover it
+        # deterministically rather than degrading a correct verdict to outlier.
+        recovered = lenient_done(raw) if tool_results else None
+        if recovered is not None:
+            category = "done"
+            parsed = {"summary": recovered}
+        else:
+            # Log the exception TYPE only (never the message: it may embed prompt
+            # content or key fragments). A silent swallow here once hid a hard 402.
+            logger.warning(
+                "classify LLM call failed (%s); falling back to outlier", type(exc).__name__
+            )
+            category = "outlier"
+            parsed = {}
 
     if category == "question":
         result = {**state, "category": "question"}

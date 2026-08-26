@@ -61,6 +61,11 @@ Response additions:
   keys are never rewritten, so a ref can't widen the allow-list and `*_id` keys are still
   IDOR-rejected. Out-of-range index, missing field, or a ref into a tool that reported
   `ok: false` → `needs_clarification` ("I couldn't reuse an earlier result…"), never a 500.
+- **Lenient `done` recovery** (`chain.lenient_done`): live on 2026-08-26 gemma answered
+  `{"category":"done","summary":"… your game "darkforest" …"}` — a correct verdict with unescaped
+  quotes in the prose, so strict `extract_json` raised and it degraded to outlier. When strict
+  parsing fails AND `tool_results` are present, a `"category": "done"` verdict is recovered by
+  regex (summary = the quoted tail). Never applied to the action path — args must parse exactly.
 - `AgentResult.chain` rides through `respond_node` → `_dict_to_agent_result` → `to_dict()`
   (always present on `execute`).
 
