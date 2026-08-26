@@ -14,7 +14,7 @@ sources: ["src/copilot/actions.py", "src/copilot/guardrails.py", "src/copilot/st
 - [[wiki/security/guardrails/httpcall-rederivation]] — HTTPCall rebuilt at dispatch, never stored
 - [[wiki/security/guardrails/plan-claim]] — atomic single-use plan gate + protocol
 - [[wiki/security/guardrails/plan-store-impls]] — Pg vs in-memory store
-- [[wiki/security/guardrails/verification]] — L3 verify before claim (retryable)
+- [[wiki/security/guardrails/verification]] — L3 second factor: host-delivered challenge code, verify before claim, attempt cap
 - [[wiki/security/guardrails/run-confirm-invariants]] — the five `run_confirm` invariants
 - [[wiki/security/guardrails/prompt-injection]] — untrusted-corpus containment
 - [[wiki/security/guardrails/logging-hygiene]] — log exception type, never secrets

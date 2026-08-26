@@ -47,6 +47,10 @@ class PlanStore(Protocol):
         """Atomic single-use claim. Returns plan dict or raises PlanConflict."""
         ...
 
+    async def record_verify_failure(self, plan_id: str, session_ref: str) -> int:
+        """Count one wrong L3 challenge code; returns the new attempt total."""
+        ...
+
 
 class InMemoryPlanStore:
     """In-memory PlanStore for dev / tests.
@@ -76,6 +80,7 @@ class InMemoryPlanStore:
         session_ref: str,
         correlation_id: str,
         ttl_seconds: int,
+        verify_hash: str = "",
     ) -> str:
         plan_id = str(uuid.uuid4())
         expires_at = datetime.datetime.now(tz=datetime.timezone.utc) + datetime.timedelta(
@@ -91,6 +96,8 @@ class InMemoryPlanStore:
                 "correlation_id": correlation_id,
                 "expires_at": expires_at,
                 "status": "pending",
+                "verify_hash": verify_hash,
+                "verify_attempts": 0,
             }
         return plan_id
 
@@ -117,6 +124,15 @@ class InMemoryPlanStore:
             return dict(plan)
 
 
+    async def record_verify_failure(self, plan_id: str, session_ref: str) -> int:
+        async with self._lock:
+            plan = self._plans.get(plan_id)
+            if plan is None or plan["session_ref"] != session_ref:
+                raise PlanNotFound(plan_id)
+            plan["verify_attempts"] = int(plan.get("verify_attempts", 0)) + 1
+            return plan["verify_attempts"]
+
+
 def _row_to_plan(row: dict[str, Any]) -> dict[str, Any]:
     """Map a DB `plan` row to the dict shape callers expect from InMemoryPlanStore.
 
@@ -132,6 +148,8 @@ def _row_to_plan(row: dict[str, Any]) -> dict[str, Any]:
         "correlation_id": row["correlation_id"],
         "expires_at": row["expires_at"],
         "status": "executed" if row["claimed"] else "pending",
+        "verify_hash": row.get("verify_hash") or "",
+        "verify_attempts": int(row.get("verify_attempts") or 0),
     }
 
 
@@ -164,6 +182,7 @@ class PgPlanStore:
         session_ref: str,
         correlation_id: str,
         ttl_seconds: int,
+        verify_hash: str = "",
     ) -> str:
         from psycopg.types.json import Json  # lazy: only when Pg store is used
 
@@ -175,8 +194,8 @@ class PgPlanStore:
         async with conn:
             await conn.execute(
                 "INSERT INTO plan (id, action_name, action_args, sensitivity, "
-                "session_ref, correlation_id, expires_at, claimed) "
-                "VALUES (%s, %s, %s, %s, %s, %s, %s, false)",
+                "session_ref, correlation_id, expires_at, claimed, verify_hash) "
+                "VALUES (%s, %s, %s, %s, %s, %s, %s, false, %s)",
                 (
                     plan_id,
                     action_name,
@@ -185,6 +204,7 @@ class PgPlanStore:
                     session_ref,
                     correlation_id,
                     expires_at,
+                    verify_hash,
                 ),
             )
         return plan_id
@@ -210,7 +230,7 @@ class PgPlanStore:
                     "UPDATE plan SET claimed=true "
                     "WHERE id=%s AND session_ref=%s AND claimed=false AND expires_at>now() "
                     "RETURNING id, action_name, action_args, sensitivity, session_ref, "
-                    "correlation_id, expires_at, claimed",
+                    "correlation_id, expires_at, claimed, verify_hash, verify_attempts",
                     (plan_id, session_ref),
                 )
                 row = await cur.fetchone()
@@ -222,6 +242,22 @@ class PgPlanStore:
             raise PlanNotFound(plan_id)
         raise PlanConflict(plan_id)
 
+    async def record_verify_failure(self, plan_id: str, session_ref: str) -> int:
+        if not _is_uuid(plan_id):
+            raise PlanNotFound(plan_id)
+        conn = await db.connect_async(self._dsn)
+        async with conn:
+            async with conn.cursor() as cur:
+                await cur.execute(
+                    "UPDATE plan SET verify_attempts = verify_attempts + 1 "
+                    "WHERE id=%s AND session_ref=%s RETURNING verify_attempts",
+                    (plan_id, session_ref),
+                )
+                row = await cur.fetchone()
+        if row is None:
+            raise PlanNotFound(plan_id)
+        return int(row[0])
+
     async def _fetch(
         self, plan_id: str, session_ref: str, conn: Any = None
     ) -> dict[str, Any] | None:
@@ -232,8 +268,8 @@ class PgPlanStore:
             async with conn.cursor() as cur:
                 await cur.execute(
                     "SELECT id, action_name, action_args, sensitivity, session_ref, "
-                    "correlation_id, expires_at, claimed FROM plan "
-                    "WHERE id=%s AND session_ref=%s",
+                    "correlation_id, expires_at, claimed, verify_hash, verify_attempts "
+                    "FROM plan WHERE id=%s AND session_ref=%s",
                     (plan_id, session_ref),
                 )
                 row = await cur.fetchone()

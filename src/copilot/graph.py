@@ -32,7 +32,12 @@ from copilot.actions import (
     get_adapter,
 )
 from copilot.config import load_config
-from copilot.guardrails import DevStubVerifier, VerificationError, enforce_verification
+from copilot.guardrails import (
+    ChallengeVerifier,
+    DevStubVerifier,
+    VerificationError,
+    enforce_verification,
+)
 from copilot.narrate import narrate_result
 from copilot.nodes.classify import classify_node
 from copilot.nodes.evaluate import evaluate_node
@@ -265,15 +270,37 @@ async def run_confirm(
     # A failed verify returns blocked without consuming the plan, so the user can
     # retry with the correct code on the same plan_id.
     if registered_sensitivity == SensitivityLevel.L3_CRITICAL:
-        if not cfg.dev_mode:
-            # No real 2FA verifier is wired in non-dev mode.
-            # Hard-refuse rather than fall back to the dev stub.
-            return AgentResult(status=STATUS_BLOCKED, refusal_code="verification_unavailable")
-        verifier = DevStubVerifier(cfg.dev_verify_code)
-        try:
-            enforce_verification(registered_sensitivity, code, verifier)
-        except VerificationError:
-            return AgentResult(status=STATUS_BLOCKED, refusal_code="verification_failed")
+        verify_hash = str(plan_dict.get("verify_hash") or "")
+        if verify_hash:
+            # REAL second factor: a one-time challenge was minted for this plan and
+            # delivered out-of-band by the host (app.py X-Copilot-Challenge). Compare
+            # against the stored digest; count failures; burn the plan at the cap so
+            # a 6-digit code can't be brute-forced online. In dev mode the static dev
+            # code is also accepted (local testing without a delivery channel).
+            challenge_ok = ChallengeVerifier(verify_hash, session_ref, cfg.verify_pepper).verify(code or "")
+            dev_ok = cfg.dev_mode and DevStubVerifier(cfg.dev_verify_code).verify(code or "")
+            if not (challenge_ok or dev_ok):
+                try:
+                    attempts = await store.record_verify_failure(plan_id, session_ref)
+                except PlanNotFound:
+                    return AgentResult(status=STATUS_REFUSED, refusal_code="plan_not_found")
+                if attempts >= cfg.verify_max_attempts:
+                    try:
+                        await store.claim_plan(plan_id, session_ref)  # burn: single-use consumed
+                    except (PlanNotFound, PlanConflict):
+                        pass
+                    return AgentResult(status=STATUS_BLOCKED, refusal_code="verification_locked")
+                return AgentResult(status=STATUS_BLOCKED, refusal_code="verification_failed")
+        else:
+            if not cfg.dev_mode:
+                # No challenge was issued for this plan (dispatch mode / streaming
+                # chat) and the dev stub is not allowed outside dev mode: hard-refuse.
+                return AgentResult(status=STATUS_BLOCKED, refusal_code="verification_unavailable")
+            verifier = DevStubVerifier(cfg.dev_verify_code)
+            try:
+                enforce_verification(registered_sensitivity, code, verifier)
+            except VerificationError:
+                return AgentResult(status=STATUS_BLOCKED, refusal_code="verification_failed")
 
     # Step 3: Atomic single-use claim — second claim raises PlanConflict.
     try:
@@ -355,6 +382,7 @@ async def run_revise(
     store: Any,
     correlation_id: str,
     roles: "tuple[str, ...] | None" = None,
+    verify_hash: str = "",
 ) -> AgentResult:
     """Revise pipeline: a user edit NEVER mutates the pending plan.
 
@@ -421,6 +449,9 @@ async def run_revise(
         session_ref=session_ref,
         correlation_id=correlation_id,
         ttl_seconds=cfg.plan_ttl_seconds,
+        # A replacement L3 plan gets its OWN fresh challenge (the old code dies with the
+        # old plan); the app seam mints it and hands it to the host. Ignored for L1/L2.
+        verify_hash=verify_hash if registered_sensitivity == SensitivityLevel.L3_CRITICAL else "",
     )
 
     client_plan: dict[str, Any] = {

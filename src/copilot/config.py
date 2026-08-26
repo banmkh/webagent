@@ -51,6 +51,9 @@ class Config:
     # classify note (the full value is still available to "$result:" refs). Bounds the input
     # the small classify model sees; generated descriptions run ~1-3k chars.
     chain_output_max_chars: int = 6000
+    # Real L3 second factor (challenge codes, guardrails.ChallengeVerifier):
+    verify_max_attempts: int = 3   # wrong codes before the plan is burned (verification_locked)
+    verify_pepper: str = ""        # HMAC key for stored challenge digests; falls back to service_token
     knowledge_dir: str = "helpdesk-vault/knowledge"  # Directory of markdown/text docs for the RAG corpus
     kb_top_k: int = 4                            # Retriever top-K
     kb_min_score: float = 0.3                    # Retriever min cosine-score threshold (below → abstain)
@@ -115,6 +118,8 @@ def load_config() -> Config:
         chain_output_max_chars=max(200, int(os.environ.get("COPILOT_CHAIN_OUTPUT_MAX_CHARS", "6000"))),
         host_api_base_url=os.environ.get("HOST_API_BASE_URL", "http://localhost:8000"),
         dev_verify_code=os.environ.get("DEV_VERIFY_CODE", "000000"),
+        verify_max_attempts=max(1, int(os.environ.get("COPILOT_VERIFY_MAX_ATTEMPTS", "3"))),
+        verify_pepper=os.environ.get("COPILOT_VERIFY_PEPPER", "") or os.environ.get("COPILOT_SERVICE_TOKEN", ""),
         plan_ttl_seconds=int(os.environ.get("PLAN_TTL_SECONDS", "900")),
         service_token=os.environ.get("COPILOT_SERVICE_TOKEN", ""),
         dev_mode=dev_mode,
