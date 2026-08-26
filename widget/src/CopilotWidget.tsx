@@ -173,7 +173,20 @@ export function CopilotWidget({ api, hostContext, accent, position, title }: Cop
     if (pending) return
     dispatch({ type: 'confirmSent' })
     setVerifyCode('')
-    await runApiCall(() => api.confirm(planId, hostContext, code))
+    try {
+      const result = await api.confirm(planId, hostContext, code)
+      if (result.status === 'blocked' && result.refusal_code === 'verification_failed') {
+        // A wrong code leaves the plan pending server-side (verify-before-claim, below
+        // the attempt cap) — keep the Verify card live so the user can retry instead of
+        // burying it under a blocked turn. A lock-out (verification_locked) or any other
+        // outcome resolves the card as usual.
+        dispatch({ type: 'error', error: { code: 'verification_failed', message: 'Wrong code — check the message you received and try again' } })
+      } else {
+        dispatch({ type: 'receive', result })
+      }
+    } catch (err) {
+      dispatch({ type: 'error', error: toApiError(err) })
+    }
   }
 
   async function handleRevise(planId: string, args: Record<string, unknown>): Promise<void> {
