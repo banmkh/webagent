@@ -16,20 +16,25 @@ def extract_json(text: str) -> dict:
 
     Tries a bare parse, then a ```json``` fence, then the first `{...}` span.
     Raises ValueError if nothing parses to a JSON object.
+
+    `strict=False`: models that retype a long multi-line value (a generated
+    description) into a JSON string tend to leave raw newlines/tabs inside it,
+    which the strict parser rejects as control characters. Accepting them is
+    lossless — the value is exactly what the model wrote.
     """
     text = text.strip()
     try:
-        obj = json.loads(text)
+        obj = json.loads(text, strict=False)
     except json.JSONDecodeError:
         obj = None
     if obj is None:
         m = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", text, re.DOTALL)
         if m:
-            obj = json.loads(m.group(1))
+            obj = json.loads(m.group(1), strict=False)
         else:
             m = re.search(r"\{.*\}", text, re.DOTALL)
             if m:
-                obj = json.loads(m.group(0))
+                obj = json.loads(m.group(0), strict=False)
             else:
                 raise ValueError("No JSON object found")
     if not isinstance(obj, dict):

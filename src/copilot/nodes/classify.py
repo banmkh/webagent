@@ -188,8 +188,12 @@ async def classify_node(state: CopilotState) -> CopilotState:
         else:
             # Log the exception TYPE only (never the message: it may embed prompt
             # content or key fragments). A silent swallow here once hid a hard 402.
+            # Shape metadata only (never content): distinguishes an empty completion
+            # (reasoning starved the token cap) from unparseable JSON.
             logger.warning(
-                "classify LLM call failed (%s); falling back to outlier", type(exc).__name__
+                "classify LLM call failed (%s); falling back to outlier "
+                "[raw_len=%d has_brace=%s tool_results=%d]",
+                type(exc).__name__, len(raw or ""), "{" in (raw or ""), len(tool_results),
             )
             category = "outlier"
             parsed = {}
