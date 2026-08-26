@@ -254,6 +254,19 @@ def test_broken_action_json_mid_chain_is_not_recovered_as_done():
     assert body["status"] == "needs_clarification"
 
 
+def test_retyped_description_with_raw_newlines_parses():
+    # Model retyped the multi-line description instead of using a $result ref; the raw
+    # newlines inside the JSON string must not sink a correct action verdict.
+    raw = ('{"category": "action", "action_name": "create_game", "action_args": {"title": "d", '
+           '"description": "Line one.\n\nLine two with a tab\there."}, "more_steps": false}')
+    with patch("copilot.nodes.classify.llm.chat_completion", new_callable=AsyncMock) as mock_llm:
+        mock_llm.return_value = raw
+        with TestClient(app) as client:
+            body = _chat(client, tool_results=[_result("generate_game_content", _GENERATED)]).json()
+    assert body["status"] == "needs_confirmation"
+    assert body["plan"]["action_args"]["description"] == "Line one.\n\nLine two with a tab\there."
+
+
 def test_lenient_done_unit():
     assert chain.lenient_done("") is None
     assert chain.lenient_done('{"category": "action"}') is None
