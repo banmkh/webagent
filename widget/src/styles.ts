@@ -139,6 +139,7 @@ export const WIDGET_CSS = `
 .cp-conseq { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .cp-conseq li { display: flex; align-items: flex-start; gap: 7px; font-size: .96em; color: var(--cp-ink-soft); }
 .cp-conseq li::before { content: "—"; color: var(--cp-chip); }
+.cp-chainnote { margin: 6px 0 2px; font-size: 12px; opacity: .8; font-style: italic; }
 .cp-argname { color: var(--cp-ink); font-weight: 600; }
 .cp-editor { margin-top: 10px; }
 .cp-editrow { margin-top: 8px; }

@@ -174,6 +174,13 @@ export interface ConfirmationProps {
   onCancel: () => void
 }
 
+// Shown on a confirm/verify card that sits mid-chain: after approval the host keeps
+// going with the rest of the user's request, so the user knows this isn't the last step.
+function ChainNote({ chain }: { chain?: boolean }): JSX.Element | null {
+  if (!chain) return null
+  return <div className="cp-chainnote">More steps follow — after you approve this, the assistant continues with the rest of your request.</div>
+}
+
 function NeedsConfirmation({ result, pending, onConfirm, onRevise, onCancel }: ConfirmationProps): JSX.Element {
   const { plan } = result
   const [editing, setEditing] = useState(false)
@@ -188,6 +195,7 @@ function NeedsConfirmation({ result, pending, onConfirm, onRevise, onCancel }: C
       ) : (
         <>
           <PlanArgList plan={plan} />
+          <ChainNote chain={result.chain} />
           <div className="cp-acts">
             <button className="cp-btn cp-primary" disabled={pending} onClick={() => onConfirm(plan.plan_id)}>
               Confirm
@@ -238,6 +246,7 @@ function NeedsVerification({ result, pending, code, onCodeChange, onVerify, onRe
         <span className="cp-lv">verify</span>
       </div>
       <PlanArgList plan={plan} />
+      <ChainNote chain={result.chain} />
       {plan.consequences && plan.consequences.length > 0 && (
         <ul className="cp-conseq">
           {plan.consequences.map((consequence, i) => (
