@@ -135,6 +135,17 @@ def _row_to_plan(row: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _is_uuid(value: str) -> bool:
+    """Guard for the uuid-typed `plan.id` column: a caller-supplied id that isn't a
+    UUID can never match a row, and passing it through would make psycopg raise
+    (InvalidTextRepresentation) — surfacing as a 500 instead of `plan_not_found`."""
+    try:
+        uuid.UUID(str(value))
+    except (ValueError, AttributeError, TypeError):
+        return False
+    return True
+
+
 class PgPlanStore:
     """Postgres-backed PlanStore. Survives restarts; claim is atomic across workers.
 
@@ -179,12 +190,16 @@ class PgPlanStore:
         return plan_id
 
     async def get_plan(self, plan_id: str, session_ref: str) -> dict[str, Any]:
+        if not _is_uuid(plan_id):
+            raise PlanNotFound(plan_id)
         row = await self._fetch(plan_id, session_ref)
         if row is None:
             raise PlanNotFound(plan_id)
         return _row_to_plan(row)
 
     async def claim_plan(self, plan_id: str, session_ref: str) -> dict[str, Any]:
+        if not _is_uuid(plan_id):
+            raise PlanNotFound(plan_id)
         # Atomic single-use claim: the conditional UPDATE either flips claimed on a
         # still-pending, unexpired, owned row (RETURNING it) or affects nothing.
         # Two concurrent claims serialize on the row lock — exactly one wins.

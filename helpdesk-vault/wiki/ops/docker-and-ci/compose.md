@@ -1,7 +1,7 @@
 ---
 type: ops
 tags: [ops, docker, compose]
-updated: 2026-07-16
+updated: 2026-08-26
 status: current
 sources: ["docker-compose.yml", "db/schema.sql"]
 ---
@@ -29,6 +29,8 @@ Two services.
   auto-applied on a **fresh** volume. For an already-initialized volume, the app's
   `ensure_schema()` covers the schema on startup. See [[wiki/knowledge/database]].
 - Healthcheck via `pg_isready`.
+- `restart: unless-stopped` (added 2026-08-26 — the container had silently stayed `Exited`
+  after a host reboot while `copilot` restarted, leaving the planner up with no plan store).
 
 Default compose credentials are local-dev only; production must supply real
 secrets, and `.env` is gitignored and must never be committed.
