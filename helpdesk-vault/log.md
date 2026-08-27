@@ -155,3 +155,6 @@ Same 100 flows: 84/100 ok (was 46), successful mean 13.9 s / median 9.4 s (was 4
 ## [2026-08-27] feature | manifest `enum` args: rendered to the LLM, enforced planner-side → touched: src/copilot/{actions,action_manifest}.py, src/copilot/nodes/classify.py, scripts/build_steamclone_manifest.py, manifests/steamclone-tools.actions.json, tests/test_action_manifest.py (+2), [[wiki/concepts/host-actions/manifest-schema]], [[wiki/concepts/host-actions/steamclone-manifest]]
 Load test found the model sending `length: "one-line"` (host 422) because the catalog listed only arg names. The builder now carries the host schema's `enum` into `args[].enum`; `ArgSpec.enum` renders as `(optional, one of a|b|c)` in the classify prompt, the manifest build refuses other values (→ needs_clarification naming the set), and `editable_args` exposes it. Suite 529.
 
+## [2026-08-27] analysis | dev flows after enum fix + steam-clone content_llm fixes → touched: [[wiki/ops/latency-baseline]]
+20 dev flows: generate 10/10 (21.6 s mean, was 108 s), chain 9/10 (49.7 s, was 0/10), zero 422s, 0 empty descriptions; 1 content_llm_bad_output survived their retry-once. System-wide now ~7 s actions / ~12 s Q&A / ~22 s generate / ~50 s chains.
+
