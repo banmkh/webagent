@@ -128,6 +128,11 @@ def from_registry(reg: dict) -> dict:
                 "required": pname in required,
                 "description": prop.get("description") or prop.get("title", ""),
             }
+            enum = prop.get("enum") or next(
+                (b.get("enum") for b in prop.get("anyOf", []) if isinstance(b, dict) and b.get("enum")), None
+            )
+            if enum and all(isinstance(v, str) for v in enum):
+                arg["enum"] = list(enum)  # host Literal → closed set (rendered + enforced planner-side)
             if pname.endswith("_id"):
                 arg["resource"] = True
             args.append(arg)

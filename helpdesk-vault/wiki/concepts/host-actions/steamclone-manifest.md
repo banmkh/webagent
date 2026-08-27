@@ -1,7 +1,7 @@
 ---
 type: concept
 tags: [actions, manifest, steam-clone, derivation]
-updated: 2026-08-13
+updated: 2026-08-27
 status: current
 sources: ["scripts/derive_manifest.py", "scripts/build_steamclone_manifest.py", "manifests/steamclone.actions.json", "manifests/steamclone-tools.actions.json"]
 ---
@@ -75,3 +75,6 @@ See the full derivation mapping and skip list: [[wiki/concepts/host-actions/deri
   the host loop should eventually pass tool outputs as structured context.
 
 ↩ Hub: [[wiki/concepts/host-actions]]
+
+> **2026-08-27:** regenerated with `enum` support — `generate_game_content.length` now advertises `short|medium|long` (see [[wiki/concepts/host-actions/manifest-schema]]). Catalog still 32 tools, 15 L1 / 11 L2 / 6 L3.
+

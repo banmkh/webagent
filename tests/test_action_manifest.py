@@ -368,3 +368,69 @@ async def test_resolve_overwrites_any_injected_id():
         action, {"title": "Cheap Game", "game_id": "expensive-freebie"}, ActionBuildCtx(), adapter
     )
     assert args["game_id"] == "cheap"
+
+
+# --- enum (closed-set) args: rendered to the LLM, enforced before the host sees them ----
+
+_ENUM_MANIFEST = {
+    "version": 1,
+    "actions": [
+        {
+            "name": "gen_text",
+            "description": "Generate text.",
+            "sensitivity": "L1",
+            "method": "POST",
+            "path": "/api/copilot/tools/gen_text",
+            "args": [
+                {"name": "title", "required": True},
+                {"name": "length", "required": False, "enum": ["short", "medium", "long"]},
+            ],
+        }
+    ],
+}
+
+
+def test_enum_arg_parsed_rendered_and_enforced(tmp_path, monkeypatch):
+    import json as _json
+
+    from copilot import actions as _actions
+    from copilot.actions import ActionBuildCtx, ActionError, editable_arg_specs, get_action
+    from copilot.nodes.classify import _build_system_prompt
+    from copilot.site_profile import site_profile
+
+    path = tmp_path / "m.json"
+    path.write_text(_json.dumps(_ENUM_MANIFEST))
+    monkeypatch.setenv("COPILOT_ACTIONS_MANIFEST_PATH", str(path))
+    _actions.reset_catalog()
+    try:
+        action = get_action("gen_text")
+        assert action is not None
+        assert next(a for a in action.args if a.name == "length").enum == ("short", "medium", "long")
+        assert "length (optional, one of short|medium|long)" in _build_system_prompt(site_profile())
+        assert {"name": "length", "required": False, "description": "", "enum": ["short", "medium", "long"]} in editable_arg_specs(action)
+        ctx = ActionBuildCtx(session_ref="s", user_ref="u")
+        action.build({"title": "t", "length": "short"}, ctx)  # allowed value passes
+        action.build({"title": "t"}, ctx)  # omitted optional passes
+        with pytest.raises(ActionError, match="length must be one of short\\|medium\\|long"):
+            action.build({"title": "t", "length": "one-line"}, ctx)
+    finally:
+        _actions.reset_catalog()
+
+
+def test_enum_must_be_non_empty_string_list(tmp_path, monkeypatch):
+    import json as _json
+
+    from copilot import actions as _actions
+    from copilot.action_manifest import ManifestError
+
+    bad = _json.loads(_json.dumps(_ENUM_MANIFEST))
+    bad["actions"][0]["args"][1]["enum"] = [1, 2]
+    path = tmp_path / "m.json"
+    path.write_text(_json.dumps(bad))
+    monkeypatch.setenv("COPILOT_ACTIONS_MANIFEST_PATH", str(path))
+    _actions.reset_catalog()
+    try:
+        with pytest.raises(ManifestError, match="enum must be a non-empty list of strings"):
+            _actions.catalog()
+    finally:
+        _actions.reset_catalog()

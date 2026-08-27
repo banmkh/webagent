@@ -59,8 +59,11 @@ def _build_system_prompt(profile: SiteProfile) -> str:
     for action in actions:
         arg_parts: list[str] = []
         for spec in action.args:
-            suffix = " (required)" if spec.required else " (optional)"
-            arg_parts.append(spec.name + suffix)
+            suffix = "required" if spec.required else "optional"
+            if spec.enum:
+                # Closed set → the model copies one of these; anything else is refused.
+                suffix += ", one of " + "|".join(spec.enum)
+            arg_parts.append(f"{spec.name} ({suffix})")
         arg_str = ", ".join(arg_parts) if arg_parts else "none"
         lines.append(f"  - {action.name}: {action.description} | args: {arg_str}")
 

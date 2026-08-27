@@ -164,6 +164,13 @@ def _validate_manifest_args(
     for spec in specs:
         if spec.required and (spec.name not in args or args[spec.name] in (None, "")):
             raise ActionError(f"{action_name}: {spec.name} is required")
+        # Closed-set args: refuse an invented value here (→ needs_clarification naming the
+        # allowed values) instead of letting the host 422 it after a full round-trip.
+        if spec.enum and spec.name in args and args[spec.name] not in (None, ""):
+            if str(args[spec.name]) not in spec.enum:
+                raise ActionError(
+                    f"{action_name}: {spec.name} must be one of {'|'.join(spec.enum)}"
+                )
 
 
 def _make_build(
@@ -222,8 +229,17 @@ def _build_action(spec: dict[str, Any]) -> Action:
             )
         if a.get("resource"):
             resource_args.add(aname)
+        enum = a.get("enum")
+        if enum is not None and (not isinstance(enum, list) or not enum
+                                 or not all(isinstance(v, str) for v in enum)):
+            raise ManifestError(f"action {spec['name']!r}: arg {aname!r} enum must be a non-empty list of strings")
         specs.append(
-            ArgSpec(name=aname, required=bool(a.get("required", False)), description=a.get("description", ""))
+            ArgSpec(
+                name=aname,
+                required=bool(a.get("required", False)),
+                description=a.get("description", ""),
+                enum=tuple(enum) if enum else None,
+            )
         )
 
     resolve = _validate_resolve(spec)

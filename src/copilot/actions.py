@@ -43,7 +43,8 @@ def editable_arg_specs(action: "Action") -> list[dict[str, Any]]:
     value re-enters through the same `action.build()` validation as an LLM value.
     """
     return [
-        {"name": a.name, "required": a.required, "description": a.description}
+        {"name": a.name, "required": a.required, "description": a.description,
+         **({"enum": list(a.enum)} if a.enum else {})}
         for a in action.args
     ]
 
@@ -53,6 +54,10 @@ class ArgSpec:
     name: str
     required: bool
     description: str = ""
+    # Closed set of allowed values (host schema `enum` / Literal). Rendered into the
+    # classify catalog so the LLM never invents a value, enforced server-side before
+    # the host sees it, and offered to the confirm-card edit form.
+    enum: tuple[str, ...] | None = None
 
 
 @dataclasses.dataclass
