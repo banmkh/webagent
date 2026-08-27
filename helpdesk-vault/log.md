@@ -143,3 +143,6 @@ bob_dev on /dev: "Put darkforest2 on sale with a 35% discount ending 2026-12-31.
 ## [2026-08-27] analysis | 100-flow latency load test through the full system → new: [[wiki/ops/latency-baseline]]; touched: [[index]]
 User: "test 100 times … 10 question types … gamer and developer". 49 clean flows on 08-26 (2 concurrent): simple L1/L2 mean 29 s, docs Q&A ~99 s, 11/49 hit steam-clone's 120 s planner timeout; 4-concurrent was worse. 51 flows on 08-27 after a host reboot were degraded by 27 planner→LLM APITimeoutErrors (tunnel, transient) — the LLM server itself measured unchanged. Also found: post-reboot container DNS failure (fixed by restart) and a `length: "one-line"` 422 (manifest lacks enum values). Levers documented; none applied.
 
+## [2026-08-27] analysis | load test run 3 after llama.cpp hyperparameter change → touched: [[wiki/ops/latency-baseline]]
+User changed server params (n_ctx 70k→10k over 4 slots, sampling). Single classify call 26.5s→9.6s, but 100-flow run: simple flows unchanged (mean 28.6s), 54/100 failures (24 host 504s + 30 planner APITimeoutErrors) cascading in the second half. Direct probe: prompts >~2.5k tokens return 200/finish=length/empty content — per-slot context silently exceeded. Recommended restoring a large context while keeping the faster sampling. Outlier case (off-topic) handled 10/10.
+
