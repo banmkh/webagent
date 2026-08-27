@@ -45,7 +45,35 @@ One additional real defect: a chain flow got **422** because the model set `leng
 `generate_game_content` — the catalog line does not tell the model the allowed values
 (`short|medium|long`). Fix: carry enum/allowed values from the host schema into the manifest arg description.
 
-## Combined
+## Run 3 — 100 flows after the user's llama.cpp hyperparameter change (2026-08-27)
+
+Server now: `n_ctx 10240` over 4 slots (**≈2,560 tokens per slot**, was 70k), temp 1.0 / top_p 0.95 /
+top_k 64 / min_p 0.05. Direct probe: the classify call dropped from 26.5 s / 451 tokens to **9–10 s /
+287 tokens** (half the hidden reasoning, ~32 tok/s). But the reduced context bit hard in the full run:
+
+| Request type | n | ok | mean s | median | 120 s 504s | masked LLM timeouts |
+|---|---|---|---|---|---|---|
+| G3 wishlist (L1) | 10 | 6 | 18.4 | 18.6 | 0 | 4 |
+| G5 wishlist add/remove (L2) | 10 | 8 | 17.0 | 15.7 | 0 | 2 |
+| G4 search zombie games (L1) | 10 | 8 | 46.1 | 42.0 | 0 | 2 |
+| D3 create game (L2) | 10 | 5 | 31.3 | 29.2 | 0 | 5 |
+| G1 docs Q&A | 10 | 3 | 96.7 | 87.8 | 4 | 3 |
+| G2 docs Q&A | 10 | 0 | — | — | 5 | 5 |
+| D1 docs Q&A | 10 | 2 | 101.0 | 101.0 | 5 | 3 |
+| D4 generate description | 10 | 1 | 177 | — | 7 | 2 |
+| D5 chain | 10 | 0 | — | — | 3 | 4 (+1 `length` 422) |
+| O1 outlier (off-topic) | 10 | 10 | 46.1 | 50.4 | 0 | 0 (correctly clarified) |
+
+Successful non-outlier flows n=33: mean 43.6 s / median 26.9 s; simple L1/L2 mean **28.6 s** (baseline 28.8)
+— i.e. no end-to-end gain. Failures: 24 host 504s + 30 planner-side `APITimeoutError`s (surfacing as
+`needs_clarification`); **14/50 failures in the first half vs 40/50 in the second** — a cascade.
+Direct probe explains it: prompts above ~2.5k tokens (docs-Q&A answer with RAG chunks, chain callbacks,
+long generate briefs) get HTTP 200 with `finish_reason=length` and empty content — the slot context is
+silently exceeded, the model burns its whole budget on reasoning garbage, slots stay busy for minutes, and
+everything behind them times out. **Recommendation: keep the new sampling/throughput settings, restore a
+large context (e.g. `--ctx-size 32768` with 4 slots → 8k per slot, or fewer slots).**
+
+## Combined (runs 1–2)
 
 Successful flows across both parts n=55: weighted mean ≈ 49.5 s, median ≈ 31 s. Gamer flows are faster
 (mean ~44 s) than dev flows (~57 s) because dev flows include generation/chains.
