@@ -237,7 +237,12 @@
         {
           "name": "length",
           "required": false,
-          "description": "Length"
+          "description": "Length",
+          "enum": [
+            "short",
+            "medium",
+            "long"
+          ]
         },
         {
           "name": "title",

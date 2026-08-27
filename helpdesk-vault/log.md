@@ -152,3 +152,6 @@ Root cause of the load-test cascade corrected (per-slot ctx is 10k; the killer i
 ## [2026-08-27] analysis | load test run 4 after thinking-off + streaming → touched: [[wiki/ops/latency-baseline]]
 Same 100 flows: 84/100 ok (was 46), successful mean 13.9 s / median 9.4 s (was 48.8 / 31.3); simple actions 7.4 s (was 28.8), docs Q&A 12.3 s (was 99), outlier 10/10 clarified, zero planner LLM failures, wall 28 min (was 59). Remaining 16 failures are all dev generate/chain flows waiting on steam-clone's content_llm (thinking on, non-streamed, 90–127 s) — recipe sent to the steam-clone session.
 
+## [2026-08-27] feature | manifest `enum` args: rendered to the LLM, enforced planner-side → touched: src/copilot/{actions,action_manifest}.py, src/copilot/nodes/classify.py, scripts/build_steamclone_manifest.py, manifests/steamclone-tools.actions.json, tests/test_action_manifest.py (+2), [[wiki/concepts/host-actions/manifest-schema]], [[wiki/concepts/host-actions/steamclone-manifest]]
+Load test found the model sending `length: "one-line"` (host 422) because the catalog listed only arg names. The builder now carries the host schema's `enum` into `args[].enum`; `ArgSpec.enum` renders as `(optional, one of a|b|c)` in the classify prompt, the manifest build refuses other values (→ needs_clarification naming the set), and `editable_args` exposes it. Suite 529.
+
