@@ -116,6 +116,14 @@ failures; wall 28 min (was 59). The only failures left are the two dev flows tha
 `content_llm` (`generate_game_content`) — it still runs the same gemma with thinking on and no streaming
 (90–127 s → tunnel 524 / host 504). Same two flags on their side should close that.
 
+## Dev flows after both sides' fixes (2026-08-27, 20 flows)
+
+Steam-clone applied thinking-off + streaming in `content_llm.py` (cb38ee0) and a retry-once on
+`content_llm_bad_output` (5e33a13); helpdesk shipped enum args (PR #21). Result: **generate 10/10 ok, mean
+21.6 s** (was 108 s, 4/10); **chain intro→create 9/10 ok, mean 49.7 s end-to-end incl. confirm** (was 0/10);
+zero `length` 422s; the one failure was a `content_llm_bad_output` that survived the retry (~3 % of content
+calls). Full-system picture now: simple actions ~7 s, docs Q&A ~12 s, generate ~22 s, chains ~50 s.
+
 ## Levers (remaining)
 
 1. Disable/cap the model's thinking for classify/narrate/answer calls (biggest win, est. 3–5×).
