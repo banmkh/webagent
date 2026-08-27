@@ -84,7 +84,18 @@ Classify prompt ≈ 1,700 tokens (32-tool catalog + site rules); the model emitt
 reasoning before a 261-char JSON verdict — 451 completion tokens at 17 tok/s = 26 s. Docs Q&A = two such
 calls (classify + answer over RAG chunks).
 
-## Levers (not applied)
+## Applied 2026-08-27 — `COPILOT_LLM_THINKING` + `COPILOT_LLM_STREAM` (`src/copilot/llm.py`)
+
+Correction to run 3's diagnosis: `/slots` shows **10,240 tokens per slot**, so prompts were not
+exceeding context. The real mechanism (stress probe: 6 long requests on 4 slots): the GPU's ~32 tok/s is
+shared, queued/reasoning-heavy requests send no bytes for >100 s, and the Cloudflare quick tunnel
+returns **HTTP 524 after ~125 s**; retries pile up and the second half of a run cascades. Two client-side
+levers, both verified against the live server: `chat_template_kwargs.enable_thinking=false` → the
+"Reply OK" probe returns 2 tokens with zero reasoning; `stream=true` → first bytes in 1.1 s. The client
+now defaults to thinking OFF + streaming ON whenever `COPILOT_LLM_BASE_URL` points at a local backend
+(env-overridable; OpenRouter untouched). Tests: `tests/test_llm_options.py`.
+
+## Levers (remaining)
 
 1. Disable/cap the model's thinking for classify/narrate/answer calls (biggest win, est. 3–5×).
 2. Role-filtered catalog in the classify prompt (dev sees ~10 tools, not 32).

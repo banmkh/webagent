@@ -56,6 +56,44 @@ def _get_max_tokens() -> int:
         return 768
 
 
+def _local_backend() -> bool:
+    """True when COPILOT_LLM_BASE_URL points at our own OpenAI-compatible server
+    (llama.cpp / vLLM / shim) rather than OpenRouter."""
+    return bool(os.environ.get("COPILOT_LLM_BASE_URL"))
+
+
+def thinking_enabled() -> bool | None:
+    """Whether to ask the backend to run its "thinking" phase.
+
+    COPILOT_LLM_THINKING = on | off | auto (default). auto → OFF on a local backend
+    (gemma-4 spent 300–1,000 hidden reasoning tokens per classify call — 26 s → 9 s
+    without it, load test 2026-08-27) and untouched (None → no parameter sent) on
+    OpenRouter, whose routes may reject unknown template kwargs.
+    """
+    v = os.environ.get("COPILOT_LLM_THINKING", "auto").strip().lower()
+    if v in ("on", "true", "1"):
+        return True
+    if v in ("off", "false", "0"):
+        return False
+    return False if _local_backend() else None
+
+
+def stream_enabled() -> bool:
+    """Stream tokens from the backend and assemble them (same return value).
+
+    COPILOT_LLM_STREAM = on | off | auto (default). auto → ON for a local backend:
+    a Cloudflare tunnel cuts any response that sends no bytes for ~100 s (HTTP 524),
+    which is exactly a long non-streamed generation queued behind busy slots.
+    Streaming sends the first bytes within ~1 s, so the connection stays alive.
+    """
+    v = os.environ.get("COPILOT_LLM_STREAM", "auto").strip().lower()
+    if v in ("on", "true", "1"):
+        return True
+    if v in ("off", "false", "0"):
+        return False
+    return _local_backend()
+
+
 def _is_retryable(exc: Exception) -> bool:
     if isinstance(exc, MalformedCompletionError):
         return True
@@ -80,13 +118,30 @@ async def chat_completion(
     client = _get_client()
     resolved_model = model if model is not None else _get_model()
     resolved_max_tokens = max_tokens if max_tokens is not None else _get_max_tokens()
+    kwargs: dict = {}
+    thinking = thinking_enabled()
+    if thinking is not None:
+        # llama.cpp / vLLM honour the chat template's thinking switch via this kwarg.
+        kwargs["extra_body"] = {"chat_template_kwargs": {"enable_thinking": thinking}}
+    stream = stream_enabled()
     for attempt in range(1, _MAX_ATTEMPTS + 1):
         try:
+            if stream:
+                response = await client.chat.completions.create(
+                    model=resolved_model,
+                    messages=messages,
+                    temperature=temperature,
+                    max_tokens=resolved_max_tokens,
+                    stream=True,
+                    **kwargs,
+                )
+                return await _collect_stream(response)
             response = await client.chat.completions.create(
                 model=resolved_model,
                 messages=messages,
                 temperature=temperature,
                 max_tokens=resolved_max_tokens,
+                **kwargs,
             )
             if not getattr(response, "choices", None):
                 raise MalformedCompletionError("completion has no choices")
@@ -96,3 +151,27 @@ async def chat_completion(
                 raise
             await asyncio.sleep(_BACKOFF_SECONDS * attempt)
     raise AssertionError("unreachable")  # loop always returns or raises
+
+
+async def _collect_stream(response) -> str:
+    """Assemble the visible content from a streamed completion.
+
+    Reasoning deltas (``delta.reasoning_content``) are ignored — callers only ever
+    consumed the visible content. A stream that yields no chunks at all is treated
+    like a body without choices (retryable MalformedCompletionError).
+    """
+    parts: list[str] = []
+    saw_chunk = False
+    async for chunk in response:
+        saw_chunk = True
+        choices = getattr(chunk, "choices", None) or []
+        if not choices:
+            continue
+        delta = getattr(choices[0], "delta", None)
+        text = getattr(delta, "content", None) if delta is not None else None
+        if text:
+            parts.append(text)
+    if not saw_chunk:
+        raise MalformedCompletionError("stream yielded no chunks")
+    return "".join(parts)
+
