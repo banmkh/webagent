@@ -146,3 +146,6 @@ User: "test 100 times … 10 question types … gamer and developer". 49 clean f
 ## [2026-08-27] analysis | load test run 3 after llama.cpp hyperparameter change → touched: [[wiki/ops/latency-baseline]]
 User changed server params (n_ctx 70k→10k over 4 slots, sampling). Single classify call 26.5s→9.6s, but 100-flow run: simple flows unchanged (mean 28.6s), 54/100 failures (24 host 504s + 30 planner APITimeoutErrors) cascading in the second half. Direct probe: prompts >~2.5k tokens return 200/finish=length/empty content — per-slot context silently exceeded. Recommended restoring a large context while keeping the faster sampling. Outlier case (off-topic) handled 10/10.
 
+## [2026-08-27] feature | LLM client: thinking off + streaming for local backends → touched: src/copilot/llm.py, tests/test_llm_options.py (+4), .env.example, [[wiki/ops/latency-baseline]]
+Root cause of the load-test cascade corrected (per-slot ctx is 10k; the killer is the Cloudflare tunnel's ~100 s no-bytes cut → 524 under shared-GPU queueing) and two verified levers shipped: `enable_thinking=false` via chat_template_kwargs (classify 26 s → ~9 s, zero hidden reasoning) and streamed completions assembled client-side (first bytes ~1 s). Defaults apply only when COPILOT_LLM_BASE_URL is set; `COPILOT_LLM_THINKING` / `COPILOT_LLM_STREAM` override. Suite 527.
+
