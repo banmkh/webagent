@@ -40,6 +40,7 @@ Start: [[overview]] — end-to-end synthesis · [[log]] — append-only change r
 
 ## Ops
 - [[wiki/ops/docker-and-ci|Docker & CI]] — built image = passed test gate
+- [[wiki/ops/latency-baseline|Latency Baseline]] — 100-flow load test 2026-08-26/27: simple actions ~29 s, prose paths 90–160 s, timeout findings
 - [[wiki/ops/configuration|Configuration]] — every env key, grouped by domain
 - [[wiki/ops/testing|Testing]] — offline-first suite layout
 
