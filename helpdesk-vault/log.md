@@ -149,3 +149,6 @@ User changed server params (n_ctx 70k→10k over 4 slots, sampling). Single clas
 ## [2026-08-27] feature | LLM client: thinking off + streaming for local backends → touched: src/copilot/llm.py, tests/test_llm_options.py (+4), .env.example, [[wiki/ops/latency-baseline]]
 Root cause of the load-test cascade corrected (per-slot ctx is 10k; the killer is the Cloudflare tunnel's ~100 s no-bytes cut → 524 under shared-GPU queueing) and two verified levers shipped: `enable_thinking=false` via chat_template_kwargs (classify 26 s → ~9 s, zero hidden reasoning) and streamed completions assembled client-side (first bytes ~1 s). Defaults apply only when COPILOT_LLM_BASE_URL is set; `COPILOT_LLM_THINKING` / `COPILOT_LLM_STREAM` override. Suite 527.
 
+## [2026-08-27] analysis | load test run 4 after thinking-off + streaming → touched: [[wiki/ops/latency-baseline]]
+Same 100 flows: 84/100 ok (was 46), successful mean 13.9 s / median 9.4 s (was 48.8 / 31.3); simple actions 7.4 s (was 28.8), docs Q&A 12.3 s (was 99), outlier 10/10 clarified, zero planner LLM failures, wall 28 min (was 59). Remaining 16 failures are all dev generate/chain flows waiting on steam-clone's content_llm (thinking on, non-streamed, 90–127 s) — recipe sent to the steam-clone session.
+

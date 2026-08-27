@@ -95,6 +95,27 @@ levers, both verified against the live server: `chat_template_kwargs.enable_thin
 now defaults to thinking OFF + streaming ON whenever `COPILOT_LLM_BASE_URL` points at a local backend
 (env-overridable; OpenRouter untouched). Tests: `tests/test_llm_options.py`.
 
+## Run 4 — 100 flows with thinking off + streaming (2026-08-27, same server params as run 3)
+
+| Request type | ok/10 | mean s | median | min | max | 504s |
+|---|---|---|---|---|---|---|
+| G3 wishlist (L1) | 10 | 6.6 | 6.8 | 4.3 | 9.9 | 0 |
+| G5 wishlist add/remove (L2+confirm) | 10 | 6.8 | 6.4 | 5.4 | 9.5 | 0 |
+| G4 search zombie games (L1) | 10 | 6.9 | 5.9 | 4.8 | 11.2 | 0 |
+| O1 outlier (off-topic → clarification) | 10 | 6.7 | 5.8 | 4.6 | 10.9 | 0 |
+| D3 create game (L2+confirm) | 10 | 9.2 | 9.2 | 8.0 | 10.7 | 0 |
+| G1 docs Q&A | 10 | 11.8 | 12.1 | 9.3 | 14.8 | 0 |
+| D1 docs Q&A | 10 | 11.7 | 11.8 | 9.5 | 14.3 | 0 |
+| G2 docs Q&A | 10 | 13.3 | 13.7 | 11.1 | 15.4 | 0 |
+| D4 generate description (steam-clone content LLM) | 4 | 108 | 108 | 90 | 127 | 6 |
+| D5 chain intro→create (needs the content LLM) | 0 | — | — | — | — | 10 |
+
+**84/100 ok; successful flows mean 13.9 s / median 9.4 s** (was 48.8 / 31.3). Simple L1/L2: **7.4 s mean**
+(was 28.8). Docs Q&A: **12.3 s mean** (was 99). Gamer 60/60 ok, mean 8.7 s. Zero planner-side LLM
+failures; wall 28 min (was 59). The only failures left are the two dev flows that call steam-clone's own
+`content_llm` (`generate_game_content`) — it still runs the same gemma with thinking on and no streaming
+(90–127 s → tunnel 524 / host 504). Same two flags on their side should close that.
+
 ## Levers (remaining)
 
 1. Disable/cap the model's thinking for classify/narrate/answer calls (biggest win, est. 3–5×).
