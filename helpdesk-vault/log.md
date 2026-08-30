@@ -166,3 +166,6 @@ Tunnel to the local gemma died; user moved to OpenRouter `z-ai/glm-4.7-flash` (r
 
 ## [2026-08-31] feature | capabilities intent — "what can you do?" answered from the catalog → touched: [[wiki/concepts/capabilities-intent]] (new), [[wiki/llm/failure-modes/classify-capability-bias]], [[wiki/llm/failure-modes/defenses-queued]], index
 User asked what happens on "what tool that i can use?" — answer was an abstain (the Q&A generator is built without the catalog by design) or, model-dependent, an outlier. New `src/copilot/capabilities.py`: anchored regex short-circuit before the LLM + `capabilities` classify category; reply rendered from the host's per-request `tools` verbatim (its list IS the permission) or the static registry under the same role gate as plan_node, grouped by L1/L2/L3 tier. Never LLM-written, zero tokens on the regex path. Suite 595.
+
+## [2026-08-31] docs | README — per-request catalog, capabilities intent, OpenRouter latency → touched: README.md only (wiki pages already current)
+Added the per-request `tools` catalog to the host_delegated overview + chaining section, the capabilities short-circuit to the graph section and demo table, OpenRouter (glm-4.7-flash, reasoning off) latency note, repo-map row for capabilities.py.
