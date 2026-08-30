@@ -59,7 +59,7 @@ class CopilotState(TypedDict, total=False):
     correlation_id: str
 
     # Classify node output
-    category: str   # "action" | "question" | "outlier"
+    category: str   # "action" | "question" | "capabilities" | "outlier" | "greeting" | "done"
     action_name: str
     action_args: dict[str, Any]
 

@@ -1,4 +1,4 @@
-"""Classify node: determines category (action/question/outlier).
+"""Classify node: determines category (action/question/capabilities/outlier).
 
 Temperature 0. Parse failure / low-confidence / unknown → outlier.
 The classify prompt NEVER asks the LLM for a sensitivity level or any *_id field.
@@ -7,7 +7,7 @@ The classify prompt NEVER asks the LLM for a sensitivity level or any *_id field
 import logging
 import re
 
-from copilot import llm
+from copilot import capabilities, llm
 from copilot.actions import catalog
 from copilot.chain import lenient_done, tool_results_note
 from copilot.config import load_config
@@ -90,12 +90,14 @@ def _build_system_prompt(profile: SiteProfile, actions: "list | None" = None) ->
         "Categories:\n"
         "- action: the user wants to perform a supported action\n"
         "- question: the user has a question or needs information\n"
+        "- capabilities: the user asks what this assistant can do, which actions/tools/features "
+        "are available to them, or how to use this chat (not a question about the site itself)\n"
         "- outlier: the message is unclear, off-topic, or cannot be classified\n"
         "\n"
         "Available actions:\n"
         f"{actions_block}\n"
         "\n"
-        f'Respond ONLY with a JSON object: {{"category": "<action|question|outlier>", '
+        f'Respond ONLY with a JSON object: {{"category": "<action|question|capabilities|outlier>", '
         f'"intent": "<one sentence>", "action_name": "<{action_names}|>", "action_args": {{}}}}\n'
         "Rules:\n"
         "- action_name is only set when category == \"action\"\n"
@@ -115,11 +117,31 @@ def _build_system_prompt(profile: SiteProfile, actions: "list | None" = None) ->
     )
 
 
+def _capabilities_reply(state: CopilotState) -> CopilotState:
+    """Deterministic "what can I do?" answer from the catalog this request plans against:
+    the host's `tools` (verbatim — its list IS the permission) or the static registry
+    filtered by the caller's verified roles. Never an LLM-written list."""
+    scoped = state.get("tools")
+    actions = capabilities.visible_actions(
+        list(scoped.values()) if scoped is not None else catalog(),
+        scoped is not None,
+        state.get("auth_user_ref") or "",
+        state.get("auth_roles") or [],
+    )
+    return {
+        **state,
+        "category": "capabilities",
+        "status": STATUS_ANSWERED,
+        "answer": capabilities.render(actions),
+    }
+
+
 async def classify_node(state: CopilotState) -> CopilotState:
     """Classify the user message.
 
-    A bare greeting short-circuits to a friendly canned reply (no LLM call).
-    Otherwise the LLM classifies; on LLM/parse failure → outlier.
+    A bare greeting or a "what can you do?" question short-circuits to a canned /
+    catalog-derived reply (no LLM call). Otherwise the LLM classifies; on LLM/parse
+    failure → outlier.
     """
     msg = state.get("message", "")
 
@@ -131,6 +153,9 @@ async def classify_node(state: CopilotState) -> CopilotState:
             "status": STATUS_ANSWERED,
             "answer": _GREETING_REPLY,
         }
+    # Capabilities short-circuit: same properties, answer rendered from the catalog.
+    if capabilities.detect(msg):
+        return _capabilities_reply(state)
 
     cfg = load_config()
     # Prepend the VERIFIED roles (from the signed JWT — never client-claimed) so
@@ -180,7 +205,9 @@ async def classify_node(state: CopilotState) -> CopilotState:
         parsed = extract_json(raw)
         category = parsed.get("category", "outlier")
         # "done" is only meaningful mid-chain; without tool_results it is treated as outlier.
-        allowed = ("action", "question", "outlier", "done") if tool_results else ("action", "question", "outlier")
+        allowed = ("action", "question", "capabilities", "outlier")
+        if tool_results:
+            allowed += ("done",)
         if category not in allowed:
             category = "outlier"
     except Exception as exc:
@@ -215,6 +242,10 @@ async def classify_node(state: CopilotState) -> CopilotState:
         elif history and is_followup(msg):
             result["retrieval_query"] = fallback_query(msg, history)
         return result
+
+    if category == "capabilities":
+        # The LLM only routes here; the list itself is never LLM-written.
+        return _capabilities_reply(state)
 
     if category == "done":
         summary = parsed.get("summary") if isinstance(parsed, dict) else None
