@@ -33,6 +33,7 @@ Start: [[overview]] — end-to-end synthesis · [[log]] — append-only change r
 - [[wiki/concepts/site-profile|Site Profile]] — per-site framing; draft → review → activate
 - [[wiki/concepts/conversation-memory|Conversation Memory]] — client-sends-history follow-up resolution
 - [[wiki/concepts/tool-chaining|Tool Chaining]] — host loop feeds `tool_results` back; `chain`/`done`, verbatim `$result:` refs
+- [[wiki/concepts/capabilities-intent|Capabilities Intent]] — "what can you do?" answered deterministically from the request's catalog, pre-LLM short-circuit
 
 ## Widget
 - [[wiki/widget/embedding|Embedding]] — script-tag mount, Shadow DOM, host context
