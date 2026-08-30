@@ -6,9 +6,17 @@ actions** on the user's behalf, dropped into any site as a single `<script>` wid
 
 - `POST /v1/chat` · `POST /v1/chat/stream` — classify → answer or plan an action, routed by
   server-authoritative sensitivity.
-- `POST /v1/confirm/{plan_id}` — execute a previously proposed L2/L3 action after confirmation.
+- `POST /v1/confirm/{plan_id}` — execute a previously proposed L2/L3 action after confirmation
+  (L3: with the one-time code the host delivered to the user).
+- `POST /v1/revise/{plan_id}` — the user edited a confirm card's parameters; a brand-new plan goes
+  through full validation, the old one is consumed.
 - `POST /v1/admin/*` — crawl/ingest docs, observability, and the site-profile drafter.
 - `GET /healthz` — liveness probe.
+
+Two execution modes (`COPILOT_EXECUTION_MODE`): **`dispatch`** — the co-pilot calls the host's API
+itself; **`host_delegated`** (the steam-clone deployment) — the co-pilot is a *plan-only* planner behind
+the host backend, which executes tools in-process under the user's own session and can chain several
+tools per message.
 
 > All diagrams below are Mermaid — GitHub renders them inline.
 
@@ -46,10 +54,33 @@ flowchart LR
 
     Widget -- "chat + history + tokens" --> API
     Graph -- "classify / answer / draft" --> LLM
-    Graph -- "execute action (forward user token)" --> HostAPI
+    Graph -- "dispatch mode: execute action (forward user token)" --> HostAPI
     Graph --> KB
     Graph --> PG
     Widget -. "mint copilot JWT + api_token" .-> HostAPI
+```
+
+In **host_delegated** mode the arrows change: the widget talks to the *host backend*, which proxies to
+the co-pilot with the user's verified identity and roles, receives `{"status":"execute","tool_name",
+"args","plan_id"}` descriptors, runs the tool in-process, and feeds structured `tool_results` back for
+the next step.
+
+```mermaid
+sequenceDiagram
+    participant W as Widget
+    participant H as Host backend (:8000)
+    participant CP as Co-pilot planner (:8095)
+    W->>H: "write an intro for darkforest, then create it at $12"
+    H->>CP: /v1/chat {message, host_context{user_ref, roles}}
+    CP-->>H: execute generate_game_content, chain:true
+    H->>H: run tool in-process (audit row)
+    H->>CP: /v1/chat + tool_results[{output}]
+    CP-->>H: needs_confirmation create_game (description = "$result:0.description", verbatim), chain:false
+    H-->>W: confirm card (editable)
+    W->>H: confirm (or revise, then confirm)
+    H->>CP: /v1/confirm/{plan_id}
+    CP-->>H: execute create_game
+    H->>H: run tool → executed
 ```
 
 ---
@@ -88,6 +119,10 @@ flowchart TD
 Sensitivity is **server-owned** (the LLM can never set or lower it): `L1` executes autonomously,
 `L2`/`L3` return a plan the user must confirm (`L3` adds a second factor). Every action re-derives
 its HTTP call at dispatch and rejects any LLM-supplied identifier (IDOR guard).
+
+Result statuses: `answered` · `needs_clarification` · `needs_confirmation` · `needs_verification` ·
+`executed` · `execute` (host_delegated descriptor) · `done` (a chain's terminal narration) · `refused` ·
+`blocked`. Confirm/verify cards and descriptors carry `chain: bool` so the host knows more steps follow.
 
 ---
 
@@ -209,6 +244,44 @@ stateDiagram-v2
 
 ---
 
+## 8. Tool chaining and resume-after-confirm (host_delegated)
+
+One message can drive several tools. The host executes an `execute` descriptor and calls `/v1/chat`
+again with the same message plus `tool_results` — the *structured* output of what already ran. The
+planner sees them as a labeled context-only note and either picks the next action or declares `done`.
+Arg values may reference an earlier output verbatim (`"$result:0.description"`), resolved server-side
+before validation, so generated text is never re-typed by the model. A chain that pauses on an L2/L3
+card resumes after the user confirms (the host keeps the chain context; the planner stays stateless).
+
+## 9. Editable confirm cards
+
+Every confirm/verify card lists the exact parameters (from the action's declared allow-list,
+including closed sets like `length: short|medium|long`) and offers **Edit**. An edit never mutates the
+pending plan: the edited values go through the identical validation as LLM values, the old plan is
+atomically consumed, and a fresh card is issued (`plan.revised_from`).
+
+## 10. Real L3 second factor
+
+When a plan reaches L3 the planner mints a random 6-digit one-time code, stores only its HMAC, and hands
+the code to the host backend in the `X-Copilot-Challenge` **response header** (never the body, so a
+passthrough proxy can't leak it). The host delivers it out-of-band (steam-clone: an in-app message); the
+user types it into the Verify card. Wrong codes are counted; the third burns the plan
+(`verification_locked`). Dev mode still accepts `DEV_VERIFY_CODE` as a fallback.
+
+## 11. Performance (measured)
+
+100 real user flows through the steam-clone site (gamer + dev, 10 request types, 2 concurrent,
+gemma-4-26B on llama.cpp behind a Cloudflare tunnel):
+
+| Request | before | after (`COPILOT_LLM_THINKING=off`, streaming) |
+|---|---|---|
+| Simple actions (wishlist, search, create + confirm) | ~29 s | **~7 s** |
+| Docs Q&A | ~99 s, frequent timeouts | **~12 s** |
+| Generate a store description | ~108 s | **~22 s** |
+| Multi-step chain (intro → create → confirm) | never completed | **~50 s** |
+
+Details, per-run tables and the remaining levers: `helpdesk-vault/wiki/ops/latency-baseline.md`.
+
 ## Repository map
 
 | Path | What |
@@ -216,7 +289,11 @@ stateDiagram-v2
 | `src/copilot/nodes/` | The 9 graph nodes (classify · retrieve · generate · evaluate · manager · plan · guard · execute · respond) |
 | `src/copilot/site_profile.py` · `profile_store.py` · `profile_drafter.py` | Per-site prompt framing + the draft→activate flow |
 | `src/copilot/history.py` | Conversation-memory sanitize / inject / follow-up resolution |
-| `src/copilot/actions.py` · `action_manifest.py` | Host-declared actions, sensitivity, IDOR guard |
+| `src/copilot/actions.py` · `action_manifest.py` | Host-declared actions, sensitivity, IDOR guard, closed-set (`enum`) args |
+| `src/copilot/chain.py` | Tool chaining: `tool_results` sanitizing, `$result:` refs, `done` recovery |
+| `src/copilot/guardrails.py` | Sensitivity routing + the L3 challenge-code verifier |
+| `src/copilot/llm.py` | LLM client (retries; thinking-off + streaming defaults for local backends) |
+| `scripts/build_steamclone_manifest.py` · `manifests/` | Generates the host action catalog from the steam-clone tool registry |
 | `src/copilot/result.py` | `AgentResult`/`StepResult` contract + failed-step error surfacing (`error_summary`) |
 | `src/copilot/db.py` · `store.py` | Postgres/pgvector schema + plan/profile stores |
 | `widget/src/` | The embeddable widget (shadow-DOM, streaming, persistence, history distiller) |
@@ -241,6 +318,11 @@ pip install -e ".[dev]"
 uvicorn copilot.app:app --reload
 ```
 
+`.env` is the single source of truth for the LLM endpoint (`COPILOT_LLM_BASE_URL`, `COPILOT_MODEL`,
+token caps); `/set-llm <url>` (Claude Code command) rewrites it and recreates the container when a tunnel
+rotates. Key switches: `COPILOT_EXECUTION_MODE=dispatch|host_delegated`, `COPILOT_LLM_THINKING`,
+`COPILOT_LLM_STREAM`, `COPILOT_VERIFY_PEPPER`, `COPILOT_VERIFY_MAX_ATTEMPTS`. See `.env.example`.
+
 ## Tests & Docker
 
 ```sh
@@ -252,33 +334,42 @@ The builder stage bakes the ONNX embedding model *before* copying source, so
 code edits reuse the cached model layer (no re-download, and a HuggingFace
 outage can't block the gate) and the runtime image embeds with no network.
 
+## Demo script — the developer flow (chaining, editing, approval, 2FA)
+
+Log into the host as a **dev** (`bob_dev` / `password123`) and open the Dev Dashboard.
+
+| # | Say this | What happens |
+|---|----------|--------------|
+| 1 | `Write an intro for darkforest2 — an adventure horror sequel where the child returns to the forest to rescue a friend — then create that game for me at 15 dollars.` | intro generated → **Confirm** card for `create_game` carrying the *generated* intro (~4 min through the tunnel with the content LLM). Click **Edit** to change the price, then **Confirm**. |
+| 2 | (as an **admin**, e.g. `molly_admin`) `Approve the game darkforest2.` | `approve_game` Confirm card → approved (new games start `pending`; sales need approval first). |
+| 3 | (as the dev) `Put darkforest2 on sale with a 20% discount ending 2026-12-31.` | **Verify** card: a one-time code arrives in your site **Messages** inbox; type it → executed. A wrong code is retryable; the third wrong code cancels the plan. In dev mode `000000` also works. |
+
 ## Demo script — every gamer action via natural language
 
-The full 15-action sweep used to test the steam-clone integration end-to-end
-(2026-07-16, all passing). Log into the host as a **gamer** and type these into
-the widget verbatim. L2 actions show a **Confirm** card; L3 actions ask for a
-verification code — in dev mode the stub code is `000000`.
+Log into the host as a **gamer** (`alice_gamer` / `password123`) and type these into the widget
+verbatim. L2 actions show a **Confirm** card; L3 actions ask for the verification code (see above).
 
 | # | Say this | Action | Level | What you'll see |
 |---|----------|--------|-------|-----------------|
-| 1 | `who am i?` | `whoami` | L1 | your profile, executed instantly |
-| 2 | `show my profile` | `get_profile` | L1 | id / email / role / balance |
+| 1 | `show my profile` | `get_profile` | L1 | id / email / role / balance, executed instantly |
+| 2 | `show my wishlist` | `list_wishlist` | L1 | your wishlist (`add Palworld to my wishlist` is the L2 twin) |
 | 3 | `check my wallet balance` | `get_balance` | L1 | balance + recent transactions |
 | 4 | `show me racing games in the store` | `list_games` | L1 | genre-filtered store search |
 | 5 | `show details of Portal 2` | `get_game` | L1 | title resolved to its id server-side |
 | 6 | `list my owned games` | `list_owned` | L1 | your library |
 | 7 | `show me the community user directory` | `browse_directory` | L1 | public profiles |
 | 8 | `show the community feed` | `list_feed` | L1 | recent posts |
-| 9 | `show my direct message conversations` | `list_dms` | L1 | your DM threads |
+| 9 | `what is this website about?` | — (docs Q&A) | — | grounded answer with citations from the site's help pages |
 | 10 | `update my bio to 'Testing the co-pilot'` | `update_social_profile` | L2 | Confirm card → bio updated |
 | 11 | `get a download link for Wreckfest` | `get_download_link` | L2 | Confirm card → link (404 if the seed game has no uploaded file) |
 | 12 | `redeem the game key ABCD-1234-EFGH` | `redeem_key` | L2 | Confirm card → clean 404 for an invalid key (error-path demo) |
 | 13 | `change my email to alice@steamclone.test` | `update_profile` | L2 | Confirm card → 422 **with the validator's reason** (`.test` is a reserved TLD — error-surfacing demo; use a real domain to succeed) |
-| 14 | `topup my wallet with 25` | `topup_wallet` | L3 | Verify card → code `000000` → balance +25 |
-| 15 | `buy DiRT Rally` | `purchase_game` | L3 | title resolved → Verify card → code `000000` → game in library (409 if already owned) |
+| 14 | `topup my wallet with 25` | `topup_wallet` | L3 | Verify card → inbox code (dev: `000000`) → balance +25 |
+| 15 | `buy DiRT Rally` | `purchase_game` | L3 | title resolved → Verify card → inbox code → game in library (409 if already owned) |
 
 Notes for a smooth demo: #13 and #12 are *deliberate* failures showing how the
 widget surfaces backend reasons; #15 needs a game the account doesn't own yet;
-follow-ups like "how much does it cost?" after #5 exercise conversation memory.
+follow-ups like "how much does it cost?" after #5 exercise conversation memory;
+an off-topic request ("what's the weather in Hanoi?") is politely declined.
 
 See `helpdesk-vault/` for the deep-dive wiki (architecture, security model, RAG pipeline, per-feature concepts).
