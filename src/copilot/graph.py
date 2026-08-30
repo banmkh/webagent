@@ -23,7 +23,7 @@ from typing import Any
 
 from langgraph.graph import END, START, StateGraph
 
-from copilot.action_manifest import resolve_action_args
+from copilot.action_manifest import ManifestError, action_from_snapshot, resolve_action_args
 from copilot.actions import (
     ActionBuildCtx,
     ActionError,
@@ -214,6 +214,33 @@ def _dict_to_agent_result(d: dict[str, Any]) -> AgentResult:
     )
 
 
+def tools_specs_for(tools: "dict[str, Any] | None", name: str) -> "dict[str, Any] | None":
+    """Raw host spec for `name` from a request-scoped catalog (Actions carry it as `.spec`)."""
+    action = (tools or {}).get(name)
+    return getattr(action, "spec", None) if action is not None else None
+
+
+def _plan_action(plan_dict: dict[str, Any], tools: "dict[str, Any] | None"):
+    """Resolve the Action a stored plan executes with, honouring the host-scoped catalog.
+
+    Returns (action, host_scoped, refusal_code). Order: a catalog sent WITH this request
+    wins (fresh-context re-derive — an action missing from it means the user lost access);
+    else the snapshot stored at plan time (what the user was shown); else the registry.
+    """
+    name = plan_dict.get("action_name", "")
+    if tools is not None:
+        action = tools.get(name)
+        return action, True, ("role_not_permitted" if action is None else "")
+    snapshot = plan_dict.get("tool_spec")
+    if snapshot:
+        try:
+            return action_from_snapshot(snapshot), True, ""
+        except (ManifestError, KeyError):
+            return None, True, "unknown_action"
+    action = get_action(name)
+    return action, False, ("unknown_action" if action is None else "")
+
+
 async def run_confirm(
     plan_id: str,
     host_context: dict[str, str],
@@ -222,6 +249,7 @@ async def run_confirm(
     correlation_id: str,
     bearer: str | None = None,
     roles: "tuple[str, ...] | None" = None,
+    tools: "dict[str, Any] | None" = None,
 ) -> AgentResult:
     """Confirm pipeline: verify → claim → re-derive call → execute.
 
@@ -250,11 +278,12 @@ async def run_confirm(
     action_name: str = plan_dict.get("action_name", "")
     action_args: dict[str, Any] = plan_dict.get("action_args", {})
 
-    action = get_action(action_name)
+    action, host_scoped, refusal = _plan_action(plan_dict, tools)
     if action is None:
-        return AgentResult(status=STATUS_REFUSED, refusal_code="unknown_action")
+        return AgentResult(status=STATUS_REFUSED, refusal_code=refusal or "unknown_action")
 
-    # Level non-downgrade: always read from the registry, not the stored int.
+    # Level non-downgrade: always read from the registry (or the host's spec snapshot /
+    # freshly sent catalog), not the stored int — never from anything the LLM produced.
     registered_sensitivity = action.sensitivity
 
     # Role gate (defense in depth — plan_node already refused before storing, but
@@ -262,7 +291,7 @@ async def run_confirm(
     # VERIFIED JWT roles from the confirm request's own auth boundary; None means
     # the caller was not role-verified (open/dev mode) and the gate is skipped,
     # mirroring the opt-in auth model.
-    if action.allowed_roles and roles is not None:
+    if not host_scoped and action.allowed_roles and roles is not None:
         if not (set(roles) & set(action.allowed_roles)):
             return AgentResult(status=STATUS_REFUSED, refusal_code="role_not_permitted")
 
@@ -383,6 +412,7 @@ async def run_revise(
     correlation_id: str,
     roles: "tuple[str, ...] | None" = None,
     verify_hash: str = "",
+    tools: "dict[str, Any] | None" = None,
 ) -> AgentResult:
     """Revise pipeline: a user edit NEVER mutates the pending plan.
 
@@ -413,13 +443,16 @@ async def run_revise(
         return AgentResult(status=STATUS_REFUSED, refusal_code="plan_not_found")
 
     action_name: str = plan_dict.get("action_name", "")
-    action = get_action(action_name)
+    action, host_scoped, refusal = _plan_action(plan_dict, tools)
     if action is None:
-        return AgentResult(status=STATUS_REFUSED, refusal_code="unknown_action")
+        return AgentResult(status=STATUS_REFUSED, refusal_code=refusal or "unknown_action")
+    # The replacement plan keeps a host spec snapshot: the fresh one when the host sent its
+    # catalog with this request, else the one the original plan was made with.
+    tool_snapshot = (tools_specs_for(tools, action_name) if tools is not None else None) or plan_dict.get("tool_spec")
 
     registered_sensitivity = action.sensitivity
 
-    if action.allowed_roles and roles is not None:
+    if not host_scoped and action.allowed_roles and roles is not None:
         if not (set(roles) & set(action.allowed_roles)):
             return AgentResult(status=STATUS_REFUSED, refusal_code="role_not_permitted")
 
@@ -452,6 +485,7 @@ async def run_revise(
         # A replacement L3 plan gets its OWN fresh challenge (the old code dies with the
         # old plan); the app seam mints it and hands it to the host. Ignored for L1/L2.
         verify_hash=verify_hash if registered_sensitivity == SensitivityLevel.L3_CRITICAL else "",
+        tool_spec=tool_snapshot,
     )
 
     client_plan: dict[str, Any] = {

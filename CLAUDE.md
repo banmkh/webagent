@@ -37,6 +37,10 @@ How the co-pilot reaches the host website — decided, and what is explicitly ou
   `ui_automation` adapter drives the page programmatically (DOM/form fill + click, browser-driver /
   Playwright-style). Today it's `_UiAutomationStub` raising `NotImplementedError`. Dynamic UI grounding
   (capturing the active page's DOM/buttons/forms on demand) belongs to this later slice.
+- **Per-request catalog (host_delegated, 2026-08-30):** the host may send `tools` with each planner
+  call — exactly the tools this user may use; the planner plans only against them and snapshots the
+  chosen spec on the plan (`helpdesk-vault/wiki/concepts/host-actions/per-request-catalog.md`). The
+  static manifest is the fallback when no catalog is sent.
 - **NOT MCP.** The co-pilot does **not** use MCP (Model Context Protocol) to talk to the host website.
   Its "tools" are the internal, server-authoritative `Action` registry (Python + HTTP), never MCP tools.
 - **MCP is dev-time only.** Any MCP servers (e.g. `context7`) are used by the Claude Code build tooling,

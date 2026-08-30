@@ -53,8 +53,9 @@ def _site_ref(profile: SiteProfile) -> str:
     return profile.domain.strip() or profile.name.strip() or "a website"
 
 
-def _build_system_prompt(profile: SiteProfile) -> str:
-    actions = catalog()
+def _build_system_prompt(profile: SiteProfile, actions: "list | None" = None) -> str:
+    # `actions` = the request-scoped catalog when the host sent `tools`; else the registry.
+    actions = catalog() if actions is None else actions
     lines: list[str] = []
     for action in actions:
         arg_parts: list[str] = []
@@ -144,7 +145,9 @@ async def classify_node(state: CopilotState) -> CopilotState:
     # then the follow-up instruction, then the user turn LAST. History never enters the builder
     # and carries no routing authority — roles come only from auth_roles above.
     history = state.get("history") or []
-    messages = [{"role": "system", "content": _build_system_prompt(site_profile())}]
+    scoped = state.get("tools")
+    messages = [{"role": "system", "content": _build_system_prompt(
+        site_profile(), list(scoped.values()) if scoped is not None else None)}]
     note = history_note(history)
     if note:
         messages.append({"role": "system", "content": note})

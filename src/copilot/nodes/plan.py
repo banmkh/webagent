@@ -5,7 +5,7 @@ Sensitivity is always read from get_action().sensitivity — the LLM output is i
 Identifiers come from ActionBuildCtx (built from host_context), never from LLM args.
 """
 
-from copilot.actions import ActionBuildCtx, ActionError, get_action
+from copilot.actions import ActionBuildCtx, ActionError, lookup_action
 from copilot.chain import ChainRefError, resolve_result_refs
 from copilot.result import STATUS_NEEDS_CLARIFICATION, STATUS_REFUSED
 from copilot.state import CopilotState
@@ -35,7 +35,8 @@ def plan_node(state: CopilotState) -> CopilotState:
             "refusal_code": "authentication_required",
         }
 
-    action = get_action(action_name)
+    scoped_tools = state.get("tools")
+    action = lookup_action(action_name, scoped_tools)
     if action is None:
         return {
             **state,
@@ -49,7 +50,9 @@ def plan_node(state: CopilotState) -> CopilotState:
     # only for a VERIFIED caller (auth_user_ref non-empty): open/dev deployments
     # without an auth key have no verified roles and skip the gate, mirroring the
     # opt-in auth model.
-    if action.allowed_roles and state.get("auth_user_ref"):
+    # Host-scoped catalog: the host already filtered tools for this user, so its list IS
+    # the permission; the planner's role gate only applies to the static registry.
+    if scoped_tools is None and action.allowed_roles and state.get("auth_user_ref"):
         user_roles = set(state.get("auth_roles") or [])
         if not (user_roles & set(action.allowed_roles)):
             return {

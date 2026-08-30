@@ -81,6 +81,7 @@ class InMemoryPlanStore:
         correlation_id: str,
         ttl_seconds: int,
         verify_hash: str = "",
+        tool_spec: dict[str, Any] | None = None,
     ) -> str:
         plan_id = str(uuid.uuid4())
         expires_at = datetime.datetime.now(tz=datetime.timezone.utc) + datetime.timedelta(
@@ -98,6 +99,7 @@ class InMemoryPlanStore:
                 "status": "pending",
                 "verify_hash": verify_hash,
                 "verify_attempts": 0,
+                "tool_spec": dict(tool_spec) if tool_spec else None,
             }
         return plan_id
 
@@ -150,6 +152,7 @@ def _row_to_plan(row: dict[str, Any]) -> dict[str, Any]:
         "status": "executed" if row["claimed"] else "pending",
         "verify_hash": row.get("verify_hash") or "",
         "verify_attempts": int(row.get("verify_attempts") or 0),
+        "tool_spec": row.get("tool_spec") or None,
     }
 
 
@@ -183,6 +186,7 @@ class PgPlanStore:
         correlation_id: str,
         ttl_seconds: int,
         verify_hash: str = "",
+        tool_spec: dict[str, Any] | None = None,
     ) -> str:
         from psycopg.types.json import Json  # lazy: only when Pg store is used
 
@@ -194,8 +198,8 @@ class PgPlanStore:
         async with conn:
             await conn.execute(
                 "INSERT INTO plan (id, action_name, action_args, sensitivity, "
-                "session_ref, correlation_id, expires_at, claimed, verify_hash) "
-                "VALUES (%s, %s, %s, %s, %s, %s, %s, false, %s)",
+                "session_ref, correlation_id, expires_at, claimed, verify_hash, tool_spec) "
+                "VALUES (%s, %s, %s, %s, %s, %s, %s, false, %s, %s)",
                 (
                     plan_id,
                     action_name,
@@ -205,6 +209,7 @@ class PgPlanStore:
                     correlation_id,
                     expires_at,
                     verify_hash,
+                    Json(dict(tool_spec)) if tool_spec else None,
                 ),
             )
         return plan_id
@@ -230,7 +235,7 @@ class PgPlanStore:
                     "UPDATE plan SET claimed=true "
                     "WHERE id=%s AND session_ref=%s AND claimed=false AND expires_at>now() "
                     "RETURNING id, action_name, action_args, sensitivity, session_ref, "
-                    "correlation_id, expires_at, claimed, verify_hash, verify_attempts",
+                    "correlation_id, expires_at, claimed, verify_hash, verify_attempts, tool_spec",
                     (plan_id, session_ref),
                 )
                 row = await cur.fetchone()
@@ -268,7 +273,7 @@ class PgPlanStore:
             async with conn.cursor() as cur:
                 await cur.execute(
                     "SELECT id, action_name, action_args, sensitivity, session_ref, "
-                    "correlation_id, expires_at, claimed, verify_hash, verify_attempts "
+                    "correlation_id, expires_at, claimed, verify_hash, verify_attempts, tool_spec "
                     "FROM plan WHERE id=%s AND session_ref=%s",
                     (plan_id, session_ref),
                 )

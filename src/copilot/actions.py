@@ -95,6 +95,9 @@ class Action:
     # restriction. Enforced server-side in plan_node / run_confirm against the
     # VERIFIED roles from the signed JWT — the LLM never sets or sees this.
     allowed_roles: "frozenset[str] | None" = None
+    # Raw host spec this Action was built from (request-scoped catalogs only) — snapshotted
+    # onto the plan row so confirm/revise re-derive from what the user was shown.
+    spec: "dict[str, Any] | None" = None
 
 
 def _validate_args(
@@ -320,6 +323,16 @@ def catalog() -> list[Action]:
 def get_action(name: str) -> Action | None:
     """Look up an action by name. Returns None if not found."""
     return _get_catalog().get(name)
+
+
+def lookup_action(name: str, tools: "dict[str, Action] | None") -> Action | None:
+    """Resolve an action against the request-scoped catalog when the host sent one
+    (`tools` is a dict, possibly empty → nothing outside it exists), else the static
+    registry. Nodes must use this instead of get_action() so a host-scoped request can
+    never reach a tool the host did not offer."""
+    if tools is not None:
+        return tools.get(name)
+    return get_action(name)
 
 
 # ── Execution adapters ────────────────────────────────────────────────────────

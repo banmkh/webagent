@@ -17,11 +17,11 @@ from copilot.result import (
 from copilot.state import CopilotState
 
 
-def _editable_args_for(action_name: str | None) -> list[dict]:
+def _editable_args_for(action_name: str | None, tools: dict | None = None) -> list[dict]:
     """Declared arg specs for the confirm-card edit UI ([] if unknown)."""
-    from copilot.actions import editable_arg_specs, get_action
+    from copilot.actions import editable_arg_specs, lookup_action
 
-    action = get_action(action_name or "")
+    action = lookup_action(action_name or "", tools)
     return editable_arg_specs(action) if action is not None else []
 
 
@@ -64,7 +64,7 @@ def respond_node(state: CopilotState) -> CopilotState:
             "action_name": plan.get("action_name"),
             "action_args": plan.get("action_args"),
             "sensitivity": plan.get("sensitivity"),
-            "editable_args": _editable_args_for(plan.get("action_name")),
+            "editable_args": _editable_args_for(plan.get("action_name"), state.get("tools")),
         }
         result = AgentResult(
             status=STATUS_NEEDS_CONFIRMATION, plan=client_plan, chain=bool(state.get("chain"))
@@ -78,7 +78,7 @@ def respond_node(state: CopilotState) -> CopilotState:
             "sensitivity": plan.get("sensitivity"),
             "consequences": plan.get("consequences", []),
             "verification_required": True,
-            "editable_args": _editable_args_for(plan.get("action_name")),
+            "editable_args": _editable_args_for(plan.get("action_name"), state.get("tools")),
         }
         result = AgentResult(
             status=STATUS_NEEDS_VERIFICATION, plan=client_plan, chain=bool(state.get("chain"))

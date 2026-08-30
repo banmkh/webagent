@@ -30,6 +30,14 @@ class CopilotState(TypedDict, total=False):
     # merged into host_context (logged), the persisted plan, or any log line.
     history: list[dict[str, str]]
 
+    # Per-request tool catalog (host_delegated): when the host sends `tools`, this is
+    # {name: Action} built from its specs and the ONLY catalog this request may use
+    # (classify prompt, plan, guard, execute, respond). None → static registry.
+    # `tool_specs` keeps the raw host specs so the chosen one is snapshotted on the
+    # persisted plan (confirm/revise re-derive from it). Request-scoped, never logged.
+    tools: dict[str, Any] | None
+    tool_specs: dict[str, dict[str, Any]]
+
     # Slice B tool chaining: outputs of tools the HOST already executed for this same
     # message, sanitized at the app seam (chain.sanitize_tool_results). EPHEMERAL and
     # request-only exactly like history: read by classify (labeled context note) and

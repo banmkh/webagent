@@ -28,6 +28,7 @@ Start: [[overview]] — end-to-end synthesis · [[log]] — append-only change r
 ## Concepts
 - [[wiki/concepts/actions-and-adapters|Actions & Adapters]] — registry, validation, narration, not-MCP
 - [[wiki/concepts/host-actions|Host Actions]] — host-declared manifest, IDOR guard, title-resolve, tokens
+- [[wiki/concepts/host-actions/per-request-catalog|Per-request Tool Catalog]] — host sends `tools` per call; planner plans only against them, snapshots the spec on the plan
 - [[wiki/concepts/abstain-and-critic|Abstain & Critic]] — two abstain layers + manager-bounded critic
 - [[wiki/concepts/site-profile|Site Profile]] — per-site framing; draft → review → activate
 - [[wiki/concepts/conversation-memory|Conversation Memory]] — client-sends-history follow-up resolution
