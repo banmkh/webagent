@@ -6,7 +6,7 @@ Uses get_adapter() factory so call sites are decoupled from adapter constructors
 """
 
 from copilot.action_manifest import resolve_action_args
-from copilot.actions import ActionBuildCtx, ActionError, get_action, get_adapter
+from copilot.actions import ActionBuildCtx, ActionError, get_adapter, lookup_action
 from copilot.config import load_config
 from copilot.narrate import narrate_result
 from copilot.result import STATUS_EXECUTE, STATUS_EXECUTED, STATUS_REFUSED, error_summary
@@ -23,7 +23,7 @@ async def execute_node(state: CopilotState) -> CopilotState:
     action_args = plan.get("action_args", {})
     host_context = state.get("host_context", {})
 
-    action = get_action(action_name)
+    action = lookup_action(action_name, state.get("tools"))
     if action is None:
         return {**state, "status": STATUS_REFUSED, "refusal_code": "unknown_action"}
 

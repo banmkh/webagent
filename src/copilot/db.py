@@ -66,11 +66,15 @@ CREATE TABLE IF NOT EXISTS plan (
     -- L3 second factor: HMAC digest of the one-time challenge code ('' = none
     -- issued) and the number of wrong codes seen so far (plan burns at the cap).
     verify_hash     TEXT NOT NULL DEFAULT '',
-    verify_attempts INT NOT NULL DEFAULT 0
+    verify_attempts INT NOT NULL DEFAULT 0,
+    -- Snapshot of the HOST-supplied tool spec the plan was made from (per-request
+    -- catalog); NULL for plans planned against the static manifest.
+    tool_spec       JSONB
 );
 -- Upgrade path for volumes created before the challenge columns existed.
 ALTER TABLE plan ADD COLUMN IF NOT EXISTS verify_hash TEXT NOT NULL DEFAULT '';
 ALTER TABLE plan ADD COLUMN IF NOT EXISTS verify_attempts INT NOT NULL DEFAULT 0;
+ALTER TABLE plan ADD COLUMN IF NOT EXISTS tool_spec JSONB;
 
 -- Versioned site profiles (F1 Phase 4). Framing text only, stored as JSONB. A profile is
 -- DRAFTED (e.g. LLM-generated from the site's description/docs) and only takes effect once a

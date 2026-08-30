@@ -21,12 +21,13 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from copilot import observability
 from copilot.actions import close_shared_adapter, init_shared_adapter
 from copilot.auth import verify_user_token
 from copilot.config import load_config, validate_config
+from copilot.action_manifest import MAX_REQUEST_TOOLS, ManifestError, build_request_tools
 from copilot.chain import MAX_TOOL_RESULTS, sanitize_tool_results
 from copilot.guardrails import hash_challenge, make_challenge_code
 from copilot.history import sanitize_history
@@ -285,9 +286,36 @@ class ToolResultModel(BaseModel):
         return True if v is None else v
 
 
+class ToolSpecModel(BaseModel):
+    """One entry of a per-request tool catalog (host_delegated): the HOST sends exactly
+    the tools this user may use right now. Same shape as a manifest action minus
+    method/path. Validated structurally here; semantically by build_request_tools."""
+
+    model_config = ConfigDict(extra="ignore")
+    name: str
+    description: str = ""
+    sensitivity: str = "L2"
+    args: list[dict] = []
+    consequences: list[str] = []
+    roles: list[str] | None = None  # accepted, ignored — the host already filtered
+
+
+def _request_tools(specs: "list[ToolSpecModel] | None") -> "dict | None":
+    """None when the host sent no catalog (static registry applies); else {name: Action}.
+    Raises _ChatError("invalid_tools") on a malformed catalog."""
+    if specs is None:
+        return None
+    try:
+        return build_request_tools([t.model_dump() for t in specs])
+    except ManifestError as exc:
+        raise _ChatError("invalid_tools", f"tools: {exc}") from exc
+
+
 class ChatRequest(BaseModel):
     message: str
     host_context: HostContextModel = HostContextModel()
+    # Per-request tool catalog (host_delegated). Absent/null → static registry.
+    tools: list[ToolSpecModel] | None = Field(default=None, max_length=MAX_REQUEST_TOOLS)
     # Slice B tool chaining: outputs of tools the host executed earlier in THIS turn's loop.
     # max_length is the DoS ceiling (422); absent/null → [] → no chaining (today's behaviour).
     tool_results: list[ToolResultModel] = Field(default_factory=list, max_length=MAX_TOOL_RESULTS)
@@ -315,6 +343,8 @@ class ChatRequest(BaseModel):
 class ConfirmRequest(BaseModel):
     host_context: HostContextModel = HostContextModel()
     code: str = ""
+    # Optional fresh per-request catalog: if sent and it lacks the plan's action, refuse.
+    tools: list[ToolSpecModel] | None = Field(default=None, max_length=MAX_REQUEST_TOOLS)
 
     # L2 confirms carry no verification code; tolerate an explicit JSON null
     # (and a null host_context) the same way an omitted field is tolerated.
@@ -337,6 +367,7 @@ class ReviseRequest(BaseModel):
     """
 
     args: dict = {}
+    tools: list[ToolSpecModel] | None = Field(default=None, max_length=MAX_REQUEST_TOOLS)
     host_context: HostContextModel = HostContextModel()
 
     @field_validator("args", mode="before")
@@ -472,9 +503,13 @@ async def _run_chat_and_persist(
             if auth.authenticated
             else ""
         )
+    scoped_tools = _request_tools(req.tools)
     state: dict[str, Any] = {
         "message": req.message,
         "host_context": hc,
+        # Per-request catalog (host-filtered) or None → static registry. Request-only.
+        "tools": scoped_tools,
+        "tool_specs": {name: a.spec for name, a in (scoped_tools or {}).items() if a.spec},
         # Prior turns for referent resolution. Sanitized HERE and placed ONLY in the ephemeral
         # state — never merged into hc (logged) or the persisted plan. Empty when the feature is
         # off (history_max_turns=0) or nothing survives sanitizing.
@@ -514,6 +549,7 @@ async def _run_chat_and_persist(
                 correlation_id=cid,
                 ttl_seconds=cfg.plan_ttl_seconds,
                 verify_hash=verify_hash,
+                tool_spec=state["tool_specs"].get(internal_plan.get("action_name", "")),
             )
         except Exception as exc:
             raise _ChatError("internal_error", "Failed to persist plan") from exc
@@ -538,6 +574,7 @@ async def _run_chat_and_persist(
                 session_ref=req.host_context.session_ref,
                 correlation_id=cid,
                 ttl_seconds=cfg.plan_ttl_seconds,
+                tool_spec=state["tool_specs"].get(internal_plan.get("action_name", "")),
             )
             await store.claim_plan(plan_id, req.host_context.session_ref)
         except Exception as exc:
@@ -585,7 +622,7 @@ async def chat(
     try:
         result, challenge_code = await _run_chat_and_persist(req, request, cid)
     except _ChatError as exc:
-        return _error(exc.code, exc.message, cid, 500)
+        return _error(exc.code, exc.message, cid, 422 if exc.code == "invalid_tools" else 500)
     headers = {CHALLENGE_HEADER: challenge_code} if challenge_code else None
     return JSONResponse(content=result.to_dict(), headers=headers)
 
@@ -681,7 +718,10 @@ async def confirm(
             correlation_id=cid,
             bearer=bearer,
             roles=roles,
+            tools=_request_tools(req.tools),
         )
+    except _ChatError as exc:
+        return _error(exc.code, exc.message, cid, 422)
     except Exception:
         return _error("internal_error", "An internal error occurred", cid, 500)
 
@@ -733,7 +773,10 @@ async def revise(
             correlation_id=cid,
             roles=roles,
             verify_hash=verify_hash,
+            tools=_request_tools(req.tools),
         )
+    except _ChatError as exc:
+        return _error(exc.code, exc.message, cid, 422)
     except Exception:
         return _error("internal_error", "An internal error occurred", cid, 500)
 

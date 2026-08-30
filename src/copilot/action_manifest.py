@@ -46,6 +46,8 @@ catalog enforces, applied to declared actions:
 
 from __future__ import annotations
 
+import dataclasses
+
 import json
 import os
 import re
@@ -277,6 +279,39 @@ def _validate_resolve(spec: dict[str, Any]) -> dict[str, Any] | None:
         raise ManifestError(f"action {name!r}: resolve 'into' cannot be an identity id ({into!r})")
     # `into` is server-produced, so it may be a *_id (that is the whole point).
     return resolve
+
+
+MAX_REQUEST_TOOLS = 64
+
+
+def build_request_tools(specs: list[dict[str, Any]]) -> dict[str, Action]:
+    """Per-request tool catalog (host_delegated): the HOST sends exactly the tools this
+    user may use right now, and the planner plans against those instead of the static
+    manifest. Same entry shape as a manifest action minus method/path (inert under
+    host_delegated — defaulted to the gateway convention). Raises ManifestError on a
+    malformed spec, a duplicate name, or too many tools.
+    """
+    if len(specs) > MAX_REQUEST_TOOLS:
+        raise ManifestError(f"too many tools: {len(specs)} > {MAX_REQUEST_TOOLS}")
+    tools: dict[str, Action] = {}
+    for spec in specs:
+        if not isinstance(spec, dict):
+            raise ManifestError("tool entry must be an object")
+        spec = dict(spec)
+        spec.setdefault("method", "POST")
+        spec.setdefault("path", f"/api/copilot/tools/{spec.get('name', '')}")
+        action = _build_action(spec)
+        if action.name in tools:
+            raise ManifestError(f"duplicate tool name: {action.name!r}")
+        tools[action.name] = dataclasses.replace(action, spec=spec)
+    return tools
+
+
+def action_from_snapshot(spec: dict[str, Any]) -> Action:
+    """Rebuild the Action a stored plan was made with, from the host spec snapshot on the
+    plan row — so /confirm and /revise re-derive sensitivity/args from what the user was
+    shown, without the host resending its catalog."""
+    return build_request_tools([spec])[spec["name"]]
 
 
 def parse_manifest(data: dict[str, Any]) -> list[Action]:

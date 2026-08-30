@@ -60,7 +60,7 @@ def _plan_state(**over):
 
 
 def _run_plan(state):
-    with patch("copilot.nodes.plan.get_action", side_effect=_ACTIONS.get):
+    with patch("copilot.nodes.plan.lookup_action", side_effect=_ACTIONS.get):
         return plan_node(state)
 
 
