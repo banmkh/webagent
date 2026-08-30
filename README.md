@@ -61,9 +61,10 @@ flowchart LR
 ```
 
 In **host_delegated** mode the arrows change: the widget talks to the *host backend*, which proxies to
-the co-pilot with the user's verified identity and roles, receives `{"status":"execute","tool_name",
-"args","plan_id"}` descriptors, runs the tool in-process, and feeds structured `tool_results` back for
-the next step.
+the co-pilot with the user's verified identity and roles **and a per-request `tools` catalog — exactly
+the tools this user may use** (the host's list *is* the permission; the planner never second-guesses
+it). The host receives `{"status":"execute","tool_name","args","plan_id"}` descriptors, runs the tool
+in-process, and feeds structured `tool_results` back for the next step.
 
 ```mermaid
 sequenceDiagram
@@ -71,7 +72,7 @@ sequenceDiagram
     participant H as Host backend (:8000)
     participant CP as Co-pilot planner (:8095)
     W->>H: "write an intro for darkforest, then create it at $12"
-    H->>CP: /v1/chat {message, host_context{user_ref, roles}}
+    H->>CP: /v1/chat {message, host_context{user_ref, roles}, tools[...role-filtered catalog]}
     CP-->>H: execute generate_game_content, chain:true
     H->>H: run tool in-process (audit row)
     H->>CP: /v1/chat + tool_results[{output}]
@@ -88,8 +89,11 @@ sequenceDiagram
 ## 2. A chat turn — the agent graph
 
 Every turn compiles to one `StateGraph`. `classify` routes into **action**, **question**, or a
-terminal **outlier/greeting**. Questions run a retrieval-grounded answer with a bounded critic
-loop; actions are planned, guarded by sensitivity, then executed (or held for confirmation).
+terminal **outlier/greeting/capabilities**. Questions run a retrieval-grounded answer with a bounded
+critic loop; actions are planned, guarded by sensitivity, then executed (or held for confirmation).
+"What can you do / what tools can I use?" is answered **deterministically** from the request's own
+tool catalog, grouped by sensitivity tier — common phrasings short-circuit before any LLM call, and
+the list is never LLM-written (`src/copilot/capabilities.py`).
 
 ```mermaid
 flowchart TD
@@ -97,7 +101,7 @@ flowchart TD
 
     classify -->|action| build_plan
     classify -->|question| retrieve
-    classify -->|outlier / greeting| respond
+    classify -->|outlier / greeting / capabilities| respond
 
     build_plan --> guard
     guard -->|L1 autonomous| execute
@@ -253,6 +257,13 @@ Arg values may reference an earlier output verbatim (`"$result:0.description"`),
 before validation, so generated text is never re-typed by the model. A chain that pauses on an L2/L3
 card resumes after the user confirms (the host keeps the chain context; the planner stays stateless).
 
+**Per-request tool catalog** — each planner call may carry `tools`: the exact actions *this* user may
+use, already role-filtered by the host (steam-clone: 22 gamer / 18 dev tools). The classify prompt
+lists exactly those tools, anything else is `unknown_action`, and the chosen spec (sensitivity, args,
+enums, consequences) is **snapshotted onto the plan**, so confirm/revise work without resending the
+catalog — and a fresh catalog that no longer contains the action refuses with `role_not_permitted`.
+Absent `tools`, the static manifest + the planner's own role gate apply unchanged.
+
 ## 9. Editable confirm cards
 
 Every confirm/verify card lists the exact parameters (from the action's declared allow-list,
@@ -281,6 +292,9 @@ gemma-4-26B on llama.cpp behind a Cloudflare tunnel):
 | Multi-step chain (intro → create → confirm) | never completed | **~50 s** |
 
 Details, per-run tables and the remaining levers: `helpdesk-vault/wiki/ops/latency-baseline.md`.
+The same switches apply to hosted backends: on OpenRouter (`z-ai/glm-4.7-flash`, reasoning
+disabled) a classify round-trip is **1–2 s**, and capability/greeting replies are **<50 ms** (no
+LLM call at all).
 
 ## Repository map
 
@@ -291,6 +305,7 @@ Details, per-run tables and the remaining levers: `helpdesk-vault/wiki/ops/laten
 | `src/copilot/history.py` | Conversation-memory sanitize / inject / follow-up resolution |
 | `src/copilot/actions.py` · `action_manifest.py` | Host-declared actions, sensitivity, IDOR guard, closed-set (`enum`) args |
 | `src/copilot/chain.py` | Tool chaining: `tool_results` sanitizing, `$result:` refs, `done` recovery |
+| `src/copilot/capabilities.py` | "What can you do?" — deterministic catalog-derived reply, pre-LLM short-circuit |
 | `src/copilot/guardrails.py` | Sensitivity routing + the L3 challenge-code verifier |
 | `src/copilot/llm.py` | LLM client (retries; thinking-off + streaming defaults for local backends) |
 | `scripts/build_steamclone_manifest.py` · `manifests/` | Generates the host action catalog from the steam-clone tool registry |
@@ -366,6 +381,7 @@ verbatim. L2 actions show a **Confirm** card; L3 actions ask for the verificatio
 | 13 | `change my email to alice@steamclone.test` | `update_profile` | L2 | Confirm card → 422 **with the validator's reason** (`.test` is a reserved TLD — error-surfacing demo; use a real domain to succeed) |
 | 14 | `topup my wallet with 25` | `topup_wallet` | L3 | Verify card → inbox code (dev: `000000`) → balance +25 |
 | 15 | `buy DiRT Rally` | `purchase_game` | L3 | title resolved → Verify card → inbox code → game in library (409 if already owned) |
+| 16 | `what can you do?` | — (capabilities) | — | instant tiered list of *your* available actions — rendered from the catalog, no LLM call |
 
 Notes for a smooth demo: #13 and #12 are *deliberate* failures showing how the
 widget surfaces backend reasons; #15 needs a game the account doesn't own yet;
