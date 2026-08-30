@@ -91,3 +91,17 @@ async def test_empty_stream_is_retried_then_fails(monkeypatch):
         with pytest.raises(llm.MalformedCompletionError):
             await llm.chat_completion([{"role": "user", "content": "hi"}])
     assert len(calls) == llm._MAX_ATTEMPTS
+
+
+@pytest.mark.asyncio
+async def test_openrouter_explicit_thinking_off_uses_reasoning_param(monkeypatch):
+    monkeypatch.delenv("COPILOT_LLM_BASE_URL", raising=False)
+    monkeypatch.setenv("COPILOT_LLM_THINKING", "off")
+    monkeypatch.delenv("COPILOT_LLM_STREAM", raising=False)
+    calls = []
+    plain = SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content="ok"))])
+    with patch.object(llm, "_get_client", return_value=_client(calls, plain)):
+        assert await llm.chat_completion([{"role": "user", "content": "hi"}]) == "ok"
+    assert calls[0]["extra_body"] == {"reasoning": {"enabled": False}}
+    assert "stream" not in calls[0]
+

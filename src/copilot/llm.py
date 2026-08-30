@@ -68,7 +68,8 @@ def thinking_enabled() -> bool | None:
     COPILOT_LLM_THINKING = on | off | auto (default). auto → OFF on a local backend
     (gemma-4 spent 300–1,000 hidden reasoning tokens per classify call — 26 s → 9 s
     without it, load test 2026-08-27) and untouched (None → no parameter sent) on
-    OpenRouter, whose routes may reject unknown template kwargs.
+    OpenRouter. An explicit on/off on OpenRouter is sent as its unified
+    `reasoning: {"enabled": …}` parameter (GLM/DeepSeek/Qwen reason by default).
     """
     v = os.environ.get("COPILOT_LLM_THINKING", "auto").strip().lower()
     if v in ("on", "true", "1"):
@@ -121,8 +122,12 @@ async def chat_completion(
     kwargs: dict = {}
     thinking = thinking_enabled()
     if thinking is not None:
-        # llama.cpp / vLLM honour the chat template's thinking switch via this kwarg.
-        kwargs["extra_body"] = {"chat_template_kwargs": {"enable_thinking": thinking}}
+        if _local_backend():
+            # llama.cpp / vLLM honour the chat template's thinking switch via this kwarg.
+            kwargs["extra_body"] = {"chat_template_kwargs": {"enable_thinking": thinking}}
+        else:
+            # OpenRouter's unified reasoning control (GLM / DeepSeek / Qwen reason by default).
+            kwargs["extra_body"] = {"reasoning": {"enabled": thinking}}
     stream = stream_enabled()
     for attempt in range(1, _MAX_ATTEMPTS + 1):
         try:
