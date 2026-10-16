@@ -20,3 +20,6 @@ helpdesk-vault/PROGRESS_REPORT.txt
 # Local auth demo keys — never commit
 secrets/
 docker-compose.override.yml
+
+# Personal monthly acceptance reports — not project content
+nghiemthu*.md
