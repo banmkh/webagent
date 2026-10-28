@@ -51,6 +51,7 @@ from copilot.nodes.retrieve import retrieve_node
 from copilot.result import (
     STATUS_ANSWERED,
     STATUS_BLOCKED,
+    STATUS_DONE,
     STATUS_EXECUTE,
     STATUS_EXECUTED,
     STATUS_NEEDS_CLARIFICATION,
@@ -102,7 +103,7 @@ def _after_manager(state: CopilotState) -> str:
 def _after_guard(state: CopilotState) -> str:
     # Terminal status from plan_node (needs_clarification / refused) → respond
     existing_status = state.get("status", "")
-    if existing_status in (STATUS_NEEDS_CLARIFICATION, STATUS_REFUSED):
+    if existing_status in (STATUS_DONE, STATUS_NEEDS_CLARIFICATION, STATUS_REFUSED):
         return "respond"
 
     gd = state.get("guard_decision")

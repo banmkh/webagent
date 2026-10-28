@@ -55,6 +55,10 @@ class CopilotState(TypedDict, total=False):
     # NEVER merged into host_context, the persisted plan, or any log line.
     dom_snapshot: dict[str, Any] | None
     ui_action: Any
+    # Trusted summary of the previous UI step of this loop ({tool, fingerprints, args}), read from
+    # the stored plan (never from the client) so plan_node can refuse an identical repeat.
+    # EPHEMERAL, never logged.
+    ui_last_step: dict[str, Any] | None
 
     # Standalone retrieval query for a follow-up ("its price" → "the price of <game>"),
     # emitted by classify (LLM standalone_query or deterministic fallback) and read by

@@ -103,6 +103,7 @@ class DomElementModel(BaseModel):
     data_hint: str = Field("", max_length=120)
     sensitive: bool = False
     disabled: bool = False
+    has_value: bool = False  # widget-reported, untrusted: the field is non-empty (never its value)
     options: list[DomOptionModel] = Field(default_factory=list, max_length=50)
 
 
@@ -212,6 +213,8 @@ def parse_snapshot(raw: dict[str, Any], cfg: "Config") -> dict[str, Any]:
             "action_origin": action_origin,
             "action_route": action_route,
         }
+        # One non-sensitive bit of field state for the prompt; never a level or fingerprint input.
+        el["has_value"] = bool(m.get("has_value", False)) and not _is_sensitive(el)
         el["preimage"] = _preimage(el)
         el["fingerprint"] = hashlib.sha256(el["preimage"].encode("utf-8")).hexdigest()
         if el["ref"] in elements:
@@ -319,6 +322,20 @@ def _guide_match(entry: Any, el: dict[str, Any], page_route: str) -> bool:
     return False
 
 
+def _is_sensitive(el: dict[str, Any]) -> bool:
+    """R2: password / card / one-time-code style fields, by flag, type, autocomplete or name."""
+    is_field = str(el["tag"]).lower() in _FIELD_TAGS
+    ac = str(el.get("autocomplete", "")).lower()
+    field_text = _norm(" ".join(str(el.get(k, "")) for k in ("name", "dom_key", "placeholder", "label")))
+    return bool(
+        el.get("sensitive")
+        or str(el["type"]).lower() == "password"
+        or ac.startswith("cc-")
+        or ac in _SENSITIVE_AUTOCOMPLETE
+        or (is_field and (SENSITIVE_TOKENS & set(field_text.split()) or _first_match(field_text, _SENSITIVE_PHRASES)))
+    )
+
+
 def _refuse_if_structurally_invalid(tool: str, el: dict[str, Any]) -> None:
     """R4: the tool must fit the element."""
     tag, typ, role = str(el["tag"]).lower(), str(el["type"]).lower(), str(el["role"]).lower()
@@ -387,16 +404,8 @@ def evaluate_element(
         raise UiRefusal("ui_unknown_element", "R1")
     tag = str(el["tag"]).lower()
     is_field = tag in _FIELD_TAGS
-    ac = str(el.get("autocomplete", "")).lower()
-    field_text = _norm(" ".join(str(el.get(k, "")) for k in ("name", "dom_key", "placeholder", "label")))
     # R2 — sensitive fields
-    if (
-        el.get("sensitive")
-        or str(el["type"]).lower() == "password"
-        or ac.startswith("cc-")
-        or ac in _SENSITIVE_AUTOCOMPLETE
-        or (is_field and (SENSITIVE_TOKENS & set(field_text.split()) or _first_match(field_text, _SENSITIVE_PHRASES)))
-    ):
+    if _is_sensitive(el):
         raise UiRefusal("ui_sensitive_field", "R2")
     # R3 — navigation / submission leaving the pinned origin
     origin = snapshot["origin"]
@@ -522,6 +531,8 @@ def ui_rules_block() -> str:
         "- Fill all the text fields of the current page with ONE ui_fill.\n"
         "- Refer to elements ONLY by a ref (e1, e2, ...) copied from the latest snapshot.\n"
         "- Values come only from the user's own words; never invent one.\n"
+        "- A field marked filled already has a value; do not fill it again unless the user asked "
+        "to change it.\n"
         "- Act only toward what the user asked; click nothing else.\n"
         "- NEVER touch password, card or verification-code fields.\n"
         "- When the request is fulfilled, respond with category \"done\" and a \"summary\".\n"
@@ -760,6 +771,8 @@ def render_snapshot_note(snapshot: dict[str, Any], nonce: str) -> str:
             parts.append(f"form={el['form_method'] or 'post'}")
         if el["disabled"]:
             parts.append("disabled")
+        if el["has_value"] and el["tag"].lower() in _FIELD_TAGS:
+            parts.append("filled")
         if el["sensitive"]:
             parts.append("SENSITIVE")
         if el["options"]:

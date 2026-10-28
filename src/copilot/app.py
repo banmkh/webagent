@@ -481,6 +481,27 @@ def _stamp_verification_channel(result: AgentResult, code: str, cfg: Any) -> Non
         )
 
 
+async def _last_ui_step(request: Request, tool_results: list[dict[str, Any]], session_ref: str) -> dict[str, Any] | None:
+    """Summary of the previous UI step, read from the STORED plan (owner-checked), so plan_node
+    can refuse an identical repeat. Only a successful widget-reported last result qualifies, so a
+    failed step can be retried. Any miss is silent: the guard simply does not apply."""
+    last = tool_results[-1] if tool_results else None
+    if not last or last.get("source") != "widget" or last.get("ok") is not True or not last.get("plan_id"):
+        return None
+    try:
+        plan = await request.app.state.store.get_plan(last["plan_id"], session_ref)
+    except Exception:
+        return None
+    spec = plan.get("tool_spec") or {}
+    if spec.get("kind") != "ui":
+        return None
+    return {
+        "tool": plan.get("action_name", ""),
+        "fingerprints": [e.get("fingerprint", "") for e in spec.get("elements", [])],
+        "args": plan.get("action_args") or {},
+    }
+
+
 def _log_chat_usage(req: ChatRequest, cid: str, result: "AgentResult | None") -> None:
     """Emit the per-request LLM usage line (counts only). Never fails a chat."""
     try:
@@ -606,6 +627,9 @@ async def _chat_and_persist(
     if snapshot is not None:
         # Untrusted page data: request-only state (never hc / logs / the persisted plan).
         state["dom_snapshot"] = snapshot
+        last_step = await _last_ui_step(request, state["tool_results"], req.host_context.session_ref)
+        if last_step is not None:
+            state["ui_last_step"] = last_step
     try:
         result, final_state = await run_chat(state)
     except Exception as exc:

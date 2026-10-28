@@ -838,3 +838,14 @@ Open `http://localhost:8080/demo-shop.html`. Full-document navigations end the l
 - Measurement results are **not** recorded: live measurement deferred (≤20 calls, free models, user approval).
 
 **Open questions:** none. All DISCUSS decisions are applied as binding.
+
+
+---
+
+## 9. Post-measurement fix 2026-10-29
+
+Live task D showed the model re-planning the same `ui_fill` every step until the 8-step cap, because the snapshot carries no field state.
+
+- **Repeat guard (server-authoritative).** `app.py` reads the LAST widget `tool_result`; only if it is `ok: true` with a `plan_id` does it load that plan (`get_plan`, owner-checked). A missing plan or a non-`kind:"ui"` spec is ignored silently. The trusted summary `ui_last_step = {tool, fingerprints, args}` goes in ephemeral state, never logged. After `bind_step` succeeds, `plan_node` compares tool, ordered fingerprints and normalized args; on a match it returns `status: done` ("That step was just completed (<verb> "<first label>"); stopping so it isn't repeated."), using the frozen label and no values. No plan is persisted. A failed previous result does not trigger it, so a retry works. The guard compares against the previous step only (the last result).
+- **`has_value`.** `DomElementModel.has_value: bool = False` is one widget-reported, untrusted bit of non-sensitive field state, never the value. `parse_snapshot` forces it False for sensitive, password and cc fields (the R2 detection). It renders as `filled` inside the nonce fence and is never an input to level rules, preimages or fingerprints, so widget preimage parity is unchanged. The UI rules say a filled field is not filled again unless the user asked.
+- **Limitation.** An intentional identical repeat (clicking "Add to cart" twice for 2 items) is stopped; the user re-asks.

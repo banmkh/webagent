@@ -27,6 +27,8 @@ export interface DomElement {
   data_hint: string
   sensitive: boolean
   disabled: boolean
+  // Boolean only: whether the control currently holds a value. The value itself is never read out.
+  has_value: boolean
   options: DomOption[]
 }
 
@@ -159,6 +161,18 @@ function dataHint(el: Element): string {
 
 // Describes one element in the wire shape (minus `ref`). Also used by the executor to recompute
 // the preimage right before acting.
+function hasValue(el: Element, tag: string, type: string): boolean {
+  if (tag === 'textarea') return (el as HTMLTextAreaElement).value !== ''
+  if (tag === 'select') return (el as HTMLSelectElement).selectedIndex > 0
+  if (tag !== 'input') return false
+  if (type === 'checkbox' || type === 'radio') return (el as HTMLInputElement).checked
+  return FILL_TYPES.has(type) && (el as HTMLInputElement).value !== ''
+}
+
+const FILL_TYPES = new Set([
+  '', 'text', 'search', 'email', 'tel', 'url', 'number', 'date', 'month', 'week', 'time', 'datetime-local',
+])
+
 export function describe(el: Element, doc: Document): ElementDesc {
   const tag = el.tagName.toLowerCase()
   const isAnchor = tag === 'a'
@@ -175,6 +189,7 @@ export function describe(el: Element, doc: Document): ElementDesc {
     placeholder: normalizeLabel(el.getAttribute('placeholder') ?? '', 80),
     autocomplete: normalizeLabel(el.getAttribute('autocomplete') ?? '', 64),
   }
+  const sensitive = detectSensitive(base)
   return {
     ...base,
     href: isAnchor ? cleanUrl((el as HTMLAnchorElement).href, 512) : '',
@@ -183,8 +198,9 @@ export function describe(el: Element, doc: Document): ElementDesc {
     form_method: form ? normalizeLabel(form.method, 8) : '',
     form_action: form ? cleanUrl(form.action, 512) : '',
     data_hint: dataHint(el),
-    sensitive: detectSensitive(base),
+    sensitive,
     disabled: el.matches(':disabled'),
+    has_value: !sensitive && hasValue(el, tag, base.type),
     options:
       tag === 'select'
         ? Array.from((el as HTMLSelectElement).options)

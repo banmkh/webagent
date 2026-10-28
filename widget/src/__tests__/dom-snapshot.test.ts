@@ -124,3 +124,30 @@ describe('describe() server parity', () => {
     expect(f.disabled).toBe(true)
   })
 })
+
+describe('has_value', () => {
+  it('is a boolean for filled/empty controls and never leaks the value', () => {
+    body(`<input id="a" aria-label="A" /><input id="b" aria-label="B" /><textarea id="c" aria-label="C"></textarea>
+      <select id="d" aria-label="D"><option>x</option><option>y</option></select>
+      <select id="e" aria-label="E"><option>x</option><option>y</option></select>
+      <input type="checkbox" id="f" aria-label="F" /><input type="checkbox" id="g" aria-label="G" />
+      <input type="password" id="p" aria-label="P" />`)
+    const q = (id: string) => document.getElementById(id) as HTMLInputElement
+    q('a').value = 'filled-secret'
+    q('c').value = 'area-secret'
+    ;(document.getElementById('d') as HTMLSelectElement).selectedIndex = 1
+    q('f').checked = true
+    q('p').value = 'pw-secret'
+    const { payload } = snap()
+    expect(payload.elements.map((e) => e.has_value)).toEqual([true, false, true, true, false, true, false, false])
+    const json = JSON.stringify(payload)
+    for (const v of ['filled-secret', 'area-secret', 'pw-secret']) expect(json).not.toContain(v)
+  })
+
+  it('does not change the preimage', () => {
+    body('<input id="a" aria-label="A" />')
+    const before = snap().registry.get('e1')!.preimage
+    ;(document.getElementById('a') as HTMLInputElement).value = 'x'
+    expect(snap().registry.get('e1')!.preimage).toBe(before)
+  })
+})

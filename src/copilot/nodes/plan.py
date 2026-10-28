@@ -8,7 +8,7 @@ Identifiers come from ActionBuildCtx (built from host_context), never from LLM a
 from copilot import ui_agent
 from copilot.actions import ActionBuildCtx, ActionError, lookup_action
 from copilot.chain import ChainRefError, resolve_result_refs
-from copilot.result import STATUS_NEEDS_CLARIFICATION, STATUS_REFUSED
+from copilot.result import STATUS_DONE, STATUS_NEEDS_CLARIFICATION, STATUS_REFUSED
 from copilot.site_profile import site_profile
 from copilot.state import CopilotState
 
@@ -50,6 +50,20 @@ def plan_node(state: CopilotState) -> CopilotState:
             )
         except ui_agent.UiRefusal as refusal:
             return {**state, "status": STATUS_REFUSED, "refusal_code": refusal.code}
+        last = state.get("ui_last_step")
+        if last and last == {
+            "tool": action_name,
+            "fingerprints": [e["fingerprint"] for e in bound.action.spec["elements"]],
+            "args": bound.args,
+        }:
+            verb = {"ui_click": "clicked", "ui_fill": "filled", "ui_select": "selected"}[action_name]
+            label = bound.action.spec["elements"][0]["label"]
+            return {
+                **state,
+                "category": "done",
+                "status": STATUS_DONE,
+                "answer": f'That step was just completed ({verb} "{label}"); stopping so it isn\'t repeated.',
+            }
         plan: dict = {
             "action_name": action_name,
             "action_args": bound.args,

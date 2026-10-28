@@ -533,3 +533,108 @@ def test_widget_result_url_is_normalized(client):
     note = next(x["content"] for x in m.await_args.args[0] if x["content"].startswith("Tools ALREADY"))
     assert "SECRET-Q1" not in note and "`" not in note and "<<<" not in note and ">>>" not in note
     assert "/shop.html#/cart" in note
+
+
+# ── Repeat guard / has_value ──────────────────────────────────────────────────
+
+FILL = {"fields": [{"target": "e6", "value": "Nguyen Van A"}]}
+FILL_MSG = "my name is Nguyen Van A"
+
+
+def first_step(client, name, args, **kw):
+    body = run(client, name, args, **kw).json()
+    assert body["status"] == "execute", body
+    return body
+
+
+def result_for(body, ok=True):
+    return {"plan_id": body["plan_id"], "tool_name": body["tool_name"], "args": {}, "ok": ok,
+            "output": {"outcome": "x", "url": "/shop.html"}}
+
+
+def plan_count(client):
+    return len(client.app.state.store._plans)
+
+
+def test_repeat_fill_is_done_and_not_dispatched(client):
+    first = first_step(client, "ui_fill", FILL, message=FILL_MSG)
+    before = plan_count(client)
+    with patch("copilot.nodes.execute.get_adapter", new=Mock()) as adapter:
+        body = run(client, "ui_fill", FILL, message=FILL_MSG, tool_results=[result_for(first)]).json()
+    assert body["status"] == "done"
+    assert body["answer"] == 'That step was just completed (filled "Full name"); stopping so it isn\'t repeated.'
+    assert "Nguyen" not in body["answer"]
+    adapter.assert_not_called()
+    assert plan_count(client) == before
+
+
+def test_repeat_click_same_element_is_done(client):
+    first = first_step(client, "ui_click", {"target": "e2"})
+    body = click_ref(client, "e2", tool_results=[result_for(first)]).json()
+    assert body["status"] == "done" and 'clicked "Add Blue shirt to cart"' in body["answer"]
+
+
+def test_same_tool_different_target_proceeds(client):
+    first = first_step(client, "ui_click", {"target": "e2"})
+    assert click_ref(client, "e1", tool_results=[result_for(first)]).json()["status"] == "execute"
+
+
+def test_same_target_different_args_proceeds(client):
+    first = first_step(client, "ui_fill", FILL, message=FILL_MSG)
+    other = {"fields": [{"target": "e6", "value": "Nguyen"}]}
+    body = run(client, "ui_fill", other, message=FILL_MSG, tool_results=[result_for(first)]).json()
+    assert body["status"] == "execute"
+
+
+def test_previous_failure_allows_retry(client):
+    first = first_step(client, "ui_click", {"target": "e2"})
+    assert click_ref(client, "e2", tool_results=[result_for(first, ok=False)]).json()["status"] == "execute"
+
+
+def test_plan_of_other_session_is_ignored(client):
+    first = first_step(client, "ui_click", {"target": "e2"})
+    other = {**HC, "session_ref": "sess-other"}
+    body = click_ref(client, "e2", tool_results=[result_for(first)], host_context=other).json()
+    assert body["status"] == "execute"
+
+
+def test_unknown_plan_id_is_ignored(client):
+    res = {"plan_id": "nope", "tool_name": "ui_click", "args": {}, "ok": True, "output": {}}
+    assert click_ref(client, "e2", tool_results=[res]).json()["status"] == "execute"
+
+
+def snapshot_with_value(**kw):
+    snap = shop_snapshot()
+    snap["elements"][5].update(has_value=True, **kw)
+    return snap
+
+
+def test_has_value_rendered_as_filled(client):
+    with patch("copilot.nodes.classify.llm.chat_completion", new_callable=AsyncMock) as m:
+        m.return_value = '{"category":"outlier"}'
+        chat(client, "hello again", snapshot=snapshot_with_value())
+    note = next(x["content"] for x in m.await_args.args[0] if x["content"].startswith("PAGE SNAPSHOT"))
+    line = next(l for l in note.splitlines() if l.startswith("e6 "))
+    assert line.endswith("filled") and "already has a value" in m.await_args.args[0][0]["content"]
+
+
+def test_has_value_forced_false_on_sensitive_field(client):
+    snap = shop_snapshot()
+    snap["elements"][8].update(has_value=True)  # the password field
+    snap["elements"][5].update(has_value=True, autocomplete="cc-number")
+    with patch("copilot.nodes.classify.llm.chat_completion", new_callable=AsyncMock) as m:
+        m.return_value = '{"category":"outlier"}'
+        chat(client, "hello again", snapshot=snap)
+    note = next(x["content"] for x in m.await_args.args[0] if x["content"].startswith("PAGE SNAPSHOT"))
+    assert "filled" not in note
+
+
+def test_has_value_does_not_change_fingerprint():
+    from copilot.config import load_config
+    from copilot.ui_agent import parse_snapshot
+
+    cfg = load_config()
+    a = parse_snapshot(shop_snapshot(), cfg)["elements"]["e6"]
+    b = parse_snapshot(snapshot_with_value(), cfg)["elements"]["e6"]
+    assert b["has_value"] and not a["has_value"]
+    assert a["preimage"] == b["preimage"] and a["fingerprint"] == b["fingerprint"]
