@@ -1,4 +1,4 @@
-import { ApiClientError, type AgentResult, type ApiError, type HistoryTurn, type HostContext } from './types'
+import { ApiClientError, type AgentResult, type ApiError, type ChatOptions, type HistoryTurn, type HostContext } from './types'
 import { createSSEParser, type SSEMessage } from './sse'
 
 export interface ApiClientConfig {
@@ -22,7 +22,7 @@ export interface StreamHandlers {
 }
 
 export interface ApiClient {
-  chat(message: string, hostContext: HostContext, history?: HistoryTurn[]): Promise<AgentResult>
+  chat(message: string, hostContext: HostContext, history?: HistoryTurn[], opts?: ChatOptions): Promise<AgentResult>
   confirm(planId: string, hostContext: HostContext, code?: string): Promise<AgentResult>
   revise(planId: string, hostContext: HostContext, args: Record<string, unknown>): Promise<AgentResult>
   chatStream(
@@ -184,11 +184,19 @@ export function createApiClient(fetchImpl: FetchImpl, config: ApiClientConfig): 
     return ctx
   }
 
-  async function chat(message: string, hostContext: HostContext, history: HistoryTurn[] = []): Promise<AgentResult> {
+  async function chat(
+    message: string,
+    hostContext: HostContext,
+    history: HistoryTurn[] = [],
+    opts?: ChatOptions,
+  ): Promise<AgentResult> {
+    const body: Record<string, unknown> = { message, host_context: await withAuth(hostContext), history }
+    if (opts?.dom_snapshot) body.dom_snapshot = opts.dom_snapshot
+    if (opts?.tool_results) body.tool_results = opts.tool_results
     const res = await doFetch(fetchImpl, `${apiBase}/v1/chat`, {
       method: 'POST',
-      headers,
-      body: JSON.stringify({ message, host_context: await withAuth(hostContext), history }),
+      headers: opts?.correlationId ? { ...headers, 'X-Correlation-ID': opts.correlationId } : headers,
+      body: JSON.stringify(body),
     })
     return parseResponse(res)
   }

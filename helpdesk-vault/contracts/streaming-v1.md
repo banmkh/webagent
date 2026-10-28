@@ -12,6 +12,22 @@ implements the change.
   `X-Correlation-ID` semantics are **identical to `POST /v1/chat`**.
 - Response: `Content-Type: text/event-stream`.
 
+## Additive extension: DOM-agent UI steps (2026-10-29)
+
+Backward-compatible; absent fields leave v1 behaviour byte-identical. Honored only when the
+server runs `COPILOT_UI_AGENT_ENABLED=true`, otherwise a `dom_snapshot` is validated then dropped.
+
+- **Request:** optional `dom_snapshot` `{origin, url, title, truncated, elements[≤400]}` (element refs
+  `e1..eN`, labels/structure only — never field values). Optional `X-Correlation-ID` is unchanged;
+  `tool_results` may hold up to 8 entries when a snapshot is present (422 above), 5 otherwise.
+- **Response:** `execute` is also returned in dispatch mode, for `ui_click` / `ui_fill` / `ui_select`
+  only (`{status:"execute", tool_name, args, plan_id, chain}`); the widget performs the step.
+- **`needs_confirmation.plan.ui`** (optional): `{tool, page, reason, elements[{target, tag, type, role,
+  label, href, value}]}`; `value` only for fill/select; `editable_args` is `[]`.
+- **New refusal codes:** `ui_unknown_element`, `ui_sensitive_field`, `ui_cross_origin`,
+  `ui_level_refused`, `ui_invalid_step`, `ui_revise_unsupported`. Step limit is `status:"done"`.
+- Detail: [[wiki/concepts/dom-agent]].
+
 ## Events
 
 Each SSE message has an explicit `event:` name and a single-line JSON `data:`.

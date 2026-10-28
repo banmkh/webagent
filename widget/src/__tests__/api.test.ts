@@ -544,3 +544,25 @@ describe('createApiClient auth-token forwarding', () => {
     expect(bodyOf(fetchImpl.mock.calls[0][1]).host_context.auth_token).toBe('jwt-stream')
   })
 })
+
+describe('createApiClient chat DOM-agent options', () => {
+  it('chat without opts body keys unchanged', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(jsonResponse({ status: 'answered', answer: 'a' }, { ok: true }))
+    await createApiClient(fetchImpl, { apiBase: 'https://api.example' }).chat('hi', hostContext)
+    const init = fetchImpl.mock.calls[0][1] as RequestInit
+    expect(Object.keys(JSON.parse(init.body as string))).toEqual(['message', 'host_context', 'history'])
+    expect(Object.keys(init.headers as object)).not.toContain('X-Correlation-ID')
+  })
+
+  it('chat with opts sends dom_snapshot, tool_results, X-Correlation-ID', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(jsonResponse({ status: 'done', answer: 'a' }, { ok: true }))
+    const dom_snapshot = { origin: 'http://h', url: 'http://h/', title: '', truncated: false, elements: [] }
+    const tool_results = [{ plan_id: 'p', tool_name: 'ui_click', args: {}, ok: true, output: { outcome: 'clicked "x"', url: '/' } }] as never
+    await createApiClient(fetchImpl, { apiBase: 'https://api.example' }).chat('hi', hostContext, [], { dom_snapshot, tool_results, correlationId: 'ui-ab-s0' })
+    const init = fetchImpl.mock.calls[0][1] as RequestInit
+    const body = JSON.parse(init.body as string)
+    expect(body.dom_snapshot).toEqual(dom_snapshot)
+    expect(body.tool_results).toHaveLength(1)
+    expect((init.headers as Record<string, string>)['X-Correlation-ID']).toBe('ui-ab-s0')
+  })
+})

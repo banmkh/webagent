@@ -311,6 +311,14 @@ def action_from_snapshot(spec: dict[str, Any]) -> Action:
     """Rebuild the Action a stored plan was made with, from the host spec snapshot on the
     plan row — so /confirm and /revise re-derive sensitivity/args from what the user was
     shown, without the host resending its catalog."""
+    if spec.get("kind") == "ui":
+        from copilot.site_profile import site_profile
+        from copilot.ui_agent import UiRefusal, action_from_ui_snapshot
+
+        try:
+            return action_from_ui_snapshot(spec, site_profile().ui_guide)
+        except UiRefusal as exc:
+            raise ManifestError(f"ui step refused: {exc.code}") from exc
     return build_request_tools([spec])[spec["name"]]
 
 

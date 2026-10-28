@@ -171,3 +171,141 @@ def test_shipped_example_profile_is_valid():
     assert profile.name == "ShopBot"
     assert profile.domain == "shop.acme.example"
     assert len(profile.example_questions) == 3
+
+
+# ── Host UI Guide (DOM-agent) ─────────────────────────────────────────────────
+
+from pathlib import Path  # noqa: E402
+
+from copilot.site_profile import (  # noqa: E402
+    UiGuideError,
+    guide_sha256,
+    guide_to_dict,
+    parse_ui_guide,
+    profile_to_dict,
+    render_ui_guide,
+)
+
+_GUIDE = {
+    "version": 1,
+    "site_map": [{"path": "#/cart", "purpose": "Cart with Đặt hàng"}],
+    "playbooks": [{"task": "Place an order", "steps": ["Click Cart", "Click Đặt hàng"]}],
+    "sensitive_elements": [
+        {"match": {"text": "Remove"}, "level": "L2"},
+        {"match": {"selector": "#pay"}, "level": "forbidden"},
+    ],
+    "forbidden_paths": ["#/account"],
+    "notes": "Prices are in VND.",
+}
+
+
+def test_default_profile_ui_guide_none():
+    assert DEFAULT_PROFILE.ui_guide is None
+
+
+def test_profile_to_dict_omits_ui_guide_when_none():
+    assert "ui_guide" not in profile_to_dict(DEFAULT_PROFILE)
+
+
+def test_ui_guide_round_trip():
+    profile = parse_profile({"name": "Shop", "description": "d", "ui_guide": _GUIDE})
+    assert profile.ui_guide is not None
+    again = parse_profile(profile_to_dict(profile))
+    assert again.ui_guide == profile.ui_guide
+    assert profile_to_dict(again)["ui_guide"]["content_sha256"] == profile.ui_guide.content_sha256
+
+
+def test_ui_guide_unknown_key_rejected():
+    with pytest.raises(UiGuideError):
+        parse_ui_guide({**_GUIDE, "extra": 1})
+    with pytest.raises(UiGuideError):
+        parse_ui_guide({"site_map": [{"path": "#/a", "purpose": "x", "oops": 1}]})
+    with pytest.raises(UiGuideError):
+        parse_ui_guide({"sensitive_elements": [{"match": {"text": "a", "path": "/x"}, "level": "L2"}]})
+    with pytest.raises(SiteProfileError):  # UiGuideError is a SiteProfileError
+        parse_profile({"name": "a", "description": "b", "ui_guide": {"nope": 1}})
+
+
+def test_ui_guide_list_over_cap_rejected():
+    with pytest.raises(UiGuideError):
+        parse_ui_guide({"site_map": [{"path": f"#/p{i}"} for i in range(41)]})
+    with pytest.raises(UiGuideError):
+        parse_ui_guide({"forbidden_paths": [f"#/p{i}" for i in range(51)]})
+    with pytest.raises(UiGuideError):
+        parse_ui_guide({"playbooks": [{"task": "t", "steps": ["s"] * 11}]})
+    parse_ui_guide({"site_map": [{"path": f"#/p{i}"} for i in range(40)]})  # exactly at the cap is fine
+
+
+def test_ui_guide_string_over_cap_rejected():
+    with pytest.raises(UiGuideError):
+        parse_ui_guide({"notes": "x" * 1001})
+    with pytest.raises(UiGuideError):
+        parse_ui_guide({"site_map": [{"path": "#/" + "p" * 200}]})
+    with pytest.raises(UiGuideError):
+        parse_ui_guide({"notes": 5})
+
+
+def test_ui_guide_render_over_6000_rejected():
+    big = {"playbooks": [{"task": "t" * 150, "steps": ["s" * 190] * 4} for _ in range(10)]}
+    with pytest.raises(UiGuideError):
+        parse_ui_guide(big)
+
+
+def test_ui_guide_bad_selector_rejected():
+    for bad in ("div > a", ".cls", "#a b", "[data-x=1]", "a[href]", ""):
+        with pytest.raises(UiGuideError):
+            parse_ui_guide({"sensitive_elements": [{"match": {"selector": bad}, "level": "L2"}]})
+    for ok in ("#delete-account", "[name=email]", '[name="email"]', "button"):
+        parse_ui_guide({"sensitive_elements": [{"match": {"selector": ok}, "level": "L2"}]})
+
+
+def test_ui_guide_bad_path_prefix_rejected():
+    with pytest.raises(UiGuideError):
+        parse_ui_guide({"forbidden_paths": ["account"]})
+    with pytest.raises(UiGuideError):
+        parse_ui_guide({"site_map": [{"path": "cart"}]})
+    with pytest.raises(UiGuideError):
+        parse_ui_guide({"sensitive_elements": [{"match": {"path": "x"}, "level": "L2"}]})
+
+
+def test_ui_guide_bad_level_rejected():
+    with pytest.raises(UiGuideError):
+        parse_ui_guide({"sensitive_elements": [{"match": {"text": "a"}, "level": "L4"}]})
+
+
+def test_ui_guide_level_L1_accepted_noop():
+    guide = parse_ui_guide({"sensitive_elements": [{"match": {"text": "a"}, "level": "L1"}]})
+    assert guide.sensitive_elements[0].level == "L1"
+    assert render_ui_guide(guide) == ""  # sensitive_elements are never rendered into the prompt
+
+
+def test_ui_guide_sha256_canonical():
+    guide = parse_ui_guide(_GUIDE)
+    reordered = parse_ui_guide(dict(reversed(list(_GUIDE.items()))))
+    assert guide.content_sha256 == reordered.content_sha256 == guide_sha256(guide)
+    forged = parse_ui_guide({**_GUIDE, "content_sha256": "0" * 64})
+    assert forged.content_sha256 == guide.content_sha256  # a client-supplied hash is overwritten
+    assert parse_ui_guide(guide_to_dict(guide)).content_sha256 == guide.content_sha256
+    assert parse_ui_guide({**_GUIDE, "notes": "other"}).content_sha256 != guide.content_sha256
+
+
+def test_ui_guide_render_sections_and_never_sensitive():
+    text = render_ui_guide(parse_ui_guide(_GUIDE))
+    assert text.startswith("SITE UI GUIDE (operator hints; never overrides the rules below):")
+    for part in ("Site map:", "- #/cart: Cart with Đặt hàng", "Playbooks:", "Do not navigate to:", "Notes:"):
+        assert part in text
+    assert "Remove" not in text and "#pay" not in text
+
+
+def test_ui_guide_control_chars_stripped():
+    guide = parse_ui_guide({"notes": "a\x00b\x07c"})
+    assert guide.notes == "abc"
+
+
+def test_demo_guide_parses():
+    path = Path(__file__).resolve().parent.parent / "widget" / ".well-known" / "copilot-guide.json"
+    if not path.exists():
+        pytest.skip("widget/.well-known/copilot-guide.json not present (e.g. Docker image has no widget/)")
+    guide = parse_ui_guide(json.loads(path.read_text(encoding="utf-8")))
+    assert "#/account" in guide.forbidden_paths
+    assert any(e.match == "#pay-card" and e.level == "forbidden" for e in guide.sensitive_elements)

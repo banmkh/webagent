@@ -6,11 +6,12 @@ Uses get_adapter() factory so call sites are decoupled from adapter constructors
 """
 
 from copilot.action_manifest import resolve_action_args
-from copilot.actions import ActionBuildCtx, ActionError, get_adapter, lookup_action
+from copilot.actions import ActionBuildCtx, ActionError, get_adapter
 from copilot.config import load_config
 from copilot.narrate import narrate_result
 from copilot.result import STATUS_EXECUTE, STATUS_EXECUTED, STATUS_REFUSED, error_summary
 from copilot.state import CopilotState
+from copilot.ui_agent import action_for, validate_ui_args
 
 
 async def execute_node(state: CopilotState) -> CopilotState:
@@ -23,7 +24,7 @@ async def execute_node(state: CopilotState) -> CopilotState:
     action_args = plan.get("action_args", {})
     host_context = state.get("host_context", {})
 
-    action = lookup_action(action_name, state.get("tools"))
+    action = action_for(state, action_name)
     if action is None:
         return {**state, "status": STATUS_REFUSED, "refusal_code": "unknown_action"}
 
@@ -32,6 +33,15 @@ async def execute_node(state: CopilotState) -> CopilotState:
         session_ref=host_context.get("session_ref", ""),
         user_ref=host_context.get("user_ref", ""),
     )
+
+    # DOM-agent step: the WIDGET performs it in the user's own page. Never an HTTP call, in any
+    # execution mode — get_adapter("ui") is deliberately unreachable.
+    if action.adapter == "ui":
+        try:
+            validate_ui_args(action, action_args)
+        except ActionError:
+            return {**state, "status": STATUS_REFUSED, "refusal_code": "action_build_error"}
+        return {**state, "status": STATUS_EXECUTE, "tool_name": action_name, "tool_args": dict(action_args)}
 
     # host_delegated (ADR-0005 Option A): the copilot dispatches NOTHING. Validate
     # the args through the same build path (allow-list + IDOR rejection), discard

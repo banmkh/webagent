@@ -24,6 +24,8 @@ import json
 import re
 from typing import Any
 
+from copilot.textutil import normalize_label
+
 MAX_TOOL_RESULTS = 5
 _CONTROL_CHARS = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")  # keep \t \n \r
 _REF_RE = re.compile(r"^\$result:(\d+)((?:\.[A-Za-z0-9_-]+)*)$")
@@ -34,12 +36,19 @@ class ChainRefError(ValueError):
     """A ``$result:`` reference could not be resolved against the supplied tool_results."""
 
 
-def sanitize_tool_results(raw: list[Any]) -> list[dict[str, Any]]:
+def sanitize_tool_results(
+    raw: list[Any], limit: int = MAX_TOOL_RESULTS, widget: bool = False
+) -> list[dict[str, Any]]:
     """Coerce host-supplied entries into safe {plan_id, tool_name, args, ok, output} dicts.
 
-    Drops malformed entries; clamps to MAX_TOOL_RESULTS (the client's count is never
-    trusted). `output` is kept as parsed JSON (any type) — clamping happens at render time
-    so ref resolution still sees the full value.
+    Drops malformed entries; clamps to `limit` (the client's count is never trusted).
+    `output` is kept as parsed JSON (any type) — clamping happens at render time so ref
+    resolution still sees the full value.
+
+    widget=True (a request carrying a dom_snapshot): the entries were produced by the browser
+    widget, i.e. by page-controlled code, so every entry is coerced to a fixed shape — args
+    dropped, output reduced to a normalized outcome string + url — and tagged
+    ``source: "widget"`` so ``$result:`` refs can never copy from it.
     """
     cleaned: list[dict[str, Any]] = []
     for entry in raw or []:
@@ -49,16 +58,23 @@ def sanitize_tool_results(raw: list[Any]) -> list[dict[str, Any]]:
         if not isinstance(tool_name, str) or not _NAME_RE.match(tool_name):
             continue
         args = entry.get("args")
-        cleaned.append(
-            {
-                "plan_id": str(entry.get("plan_id") or "")[:64],
-                "tool_name": tool_name,
-                "args": dict(args) if isinstance(args, dict) else {},
-                "ok": bool(entry.get("ok", True)),
-                "output": entry.get("output"),
+        item = {
+            "plan_id": str(entry.get("plan_id") or "")[:64],
+            "tool_name": tool_name,
+            "args": dict(args) if isinstance(args, dict) else {},
+            "ok": bool(entry.get("ok", True)),
+            "output": entry.get("output"),
+        }
+        if widget:
+            out = item["output"] if isinstance(item["output"], dict) else {}
+            item["args"] = {}
+            item["output"] = {
+                "outcome": normalize_label(str(out.get("outcome") or ""), 200),
+                "url": normalize_label(str(out.get("url") or "").split("?", 1)[0], 300),
             }
-        )
-        if len(cleaned) >= MAX_TOOL_RESULTS:
+            item["source"] = "widget"
+        cleaned.append(item)
+        if len(cleaned) >= limit:
             break
     return cleaned
 
@@ -131,6 +147,8 @@ def resolve_result_refs(
                 if idx >= len(results):
                     raise ChainRefError(f"{key}: no executed tool #{idx}")
                 entry = results[idx]
+                if entry.get("source") == "widget":
+                    raise ChainRefError(f"{key}: tool #{idx} is a widget-reported step")
                 if not entry.get("ok", True):
                     raise ChainRefError(f"{key}: tool #{idx} ({entry['tool_name']}) failed")
                 path = [p for p in m.group(2).split(".") if p]

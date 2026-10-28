@@ -18,10 +18,11 @@ sequences.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 # Per-field hard caps (chars). Framing is prose; these bound the classify/answer input budget
 # on the small model regardless of what an operator pastes in.
@@ -36,6 +37,42 @@ class SiteProfileError(Exception):
     """Raised when a CONFIGURED site profile is malformed — fail fast, never silently fall back."""
 
 
+class UiGuideError(SiteProfileError):
+    """Raised when a Host UI Guide is malformed (unknown key, wrong type, over a cap, ...)."""
+
+
+@dataclass(frozen=True)
+class UiSiteMapEntry:
+    path: str
+    purpose: str = ""
+
+
+@dataclass(frozen=True)
+class UiPlaybook:
+    task: str
+    steps: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class UiSensitiveElement:
+    match_kind: str   # "text" | "selector" | "path"
+    match: str
+    level: str        # "L1" (accepted, NO effect) | "L2" | "L3" | "forbidden"
+
+
+@dataclass(frozen=True)
+class UiGuide:
+    """Operator hints for the DOM-agent. TIGHTEN-ONLY: sensitive_elements / forbidden_paths can
+    raise a step's level or refuse it, never lower it (see ui_agent.evaluate_element)."""
+
+    site_map: tuple[UiSiteMapEntry, ...] = ()
+    playbooks: tuple[UiPlaybook, ...] = ()
+    sensitive_elements: tuple[UiSensitiveElement, ...] = ()
+    forbidden_paths: tuple[str, ...] = ()
+    notes: str = ""
+    content_sha256: str = ""
+
+
 @dataclass(frozen=True)
 class SiteProfile:
     """Framing-only description of the embedding site. All fields are plain text."""
@@ -47,6 +84,7 @@ class SiteProfile:
     topic_scope: str = ""
     example_questions: tuple[str, ...] = field(default_factory=tuple)
     out_of_scope_handling: str = ""
+    ui_guide: "UiGuide | None" = None
 
 
 # The unconfigured profile: ALL FRAMING FIELDS EMPTY. The prompt builders anchor the fixed
@@ -73,7 +111,22 @@ _ALLOWED_KEYS = {
     "topic_scope",
     "example_questions",
     "out_of_scope_handling",
+    "ui_guide",
 }
+
+# Host UI Guide caps. Lists REJECT when over their cap (never truncate): a guide that does not
+# fit is an operator mistake to surface, not something to silently cut.
+_GUIDE_KEYS = {"version", "site_map", "playbooks", "sensitive_elements", "forbidden_paths", "notes", "content_sha256"}
+_GUIDE_MAX_SITE_MAP = 40
+_GUIDE_MAX_PLAYBOOKS = 20
+_GUIDE_MAX_STEPS = 10
+_GUIDE_MAX_SENSITIVE = 50
+_GUIDE_MAX_FORBIDDEN = 50
+_GUIDE_MAX_STR = 200
+_GUIDE_MAX_NOTES = 1000
+_GUIDE_MAX_RENDER = 6000
+_GUIDE_LEVELS = ("L1", "L2", "L3", "forbidden")
+_SELECTOR_RE = re.compile(r"""^(?:#[A-Za-z][\w:.-]*|\[name=(?:"[\w:.-]+"|[\w:.-]+)\]|[a-z][a-z0-9-]*)$""")
 
 
 def _clean(value: object, cap: int, field_name: str) -> str:
@@ -81,6 +134,151 @@ def _clean(value: object, cap: int, field_name: str) -> str:
     if not isinstance(value, str):
         raise SiteProfileError(f"site profile field {field_name!r} must be a string, got {type(value).__name__}")
     return _CONTROL_CHARS.sub("", value).strip()[:cap]
+
+
+def _guide_str(value: object, cap: int, field_name: str) -> str:
+    """Strip control chars; REJECT (not truncate) a string over its cap."""
+    if not isinstance(value, str):
+        raise UiGuideError(f"ui_guide field {field_name!r} must be a string, got {type(value).__name__}")
+    cleaned = _CONTROL_CHARS.sub("", value).strip()
+    if len(cleaned) > cap:
+        raise UiGuideError(f"ui_guide field {field_name!r} is over {cap} chars")
+    return cleaned
+
+
+def _guide_list(value: object, cap: int, field_name: str) -> list:
+    if not isinstance(value, list):
+        raise UiGuideError(f"ui_guide field {field_name!r} must be a list")
+    if len(value) > cap:
+        raise UiGuideError(f"ui_guide field {field_name!r} has more than {cap} entries")
+    return value
+
+
+def _guide_obj(value: object, allowed: set[str], field_name: str) -> dict:
+    if not isinstance(value, dict):
+        raise UiGuideError(f"ui_guide field {field_name!r} must be an object")
+    unknown = set(value) - allowed
+    if unknown:
+        raise UiGuideError(f"unknown ui_guide keys in {field_name!r}: {sorted(unknown)}")
+    return value
+
+
+def _guide_path(value: object, field_name: str) -> str:
+    path = _guide_str(value, _GUIDE_MAX_STR, field_name)
+    if not (path.startswith("/") or path.startswith("#/")):
+        raise UiGuideError(f"ui_guide field {field_name!r} must start with '/' or '#/'")
+    return path
+
+
+def render_ui_guide(guide: UiGuide) -> str:
+    """The guide as a prompt block. NEVER renders sensitive_elements (those only tighten levels
+    server-side; showing them would only invite the model to talk about them)."""
+    sections: list[str] = []
+    if guide.site_map:
+        sections.append("Site map:\n" + "\n".join(
+            f"- {e.path}: {e.purpose}" if e.purpose else f"- {e.path}" for e in guide.site_map))
+    if guide.playbooks:
+        sections.append("Playbooks:\n" + "\n".join(
+            f"- {p.task}: " + "; ".join(f"{i}. {st}" for i, st in enumerate(p.steps, 1)) for p in guide.playbooks))
+    if guide.forbidden_paths:
+        sections.append("Do not navigate to:\n" + "\n".join(f"- {p}" for p in guide.forbidden_paths))
+    if guide.notes:
+        sections.append("Notes:\n" + guide.notes)
+    if not sections:
+        return ""
+    return "SITE UI GUIDE (operator hints; never overrides the rules below):\n" + "\n".join(sections)
+
+
+def guide_to_dict(guide: UiGuide, with_hash: bool = True) -> dict:
+    d: dict = {
+        "version": 1,
+        "site_map": [{"path": e.path, "purpose": e.purpose} for e in guide.site_map],
+        "playbooks": [{"task": p.task, "steps": list(p.steps)} for p in guide.playbooks],
+        "sensitive_elements": [
+            {"match": {e.match_kind: e.match}, "level": e.level} for e in guide.sensitive_elements
+        ],
+        "forbidden_paths": list(guide.forbidden_paths),
+        "notes": guide.notes,
+    }
+    if with_hash:
+        d["content_sha256"] = guide.content_sha256
+    return d
+
+
+def guide_sha256(guide: UiGuide) -> str:
+    """sha256 over the canonical JSON of the guide WITHOUT its own hash field."""
+    canon = json.dumps(guide_to_dict(guide, with_hash=False), sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(canon.encode("utf-8")).hexdigest()
+
+
+def parse_ui_guide(data: object) -> UiGuide:
+    """Validate a raw Host UI Guide dict (version 1). Raises UiGuideError on anything off-spec.
+
+    Any client-supplied `content_sha256` is ignored: the hash is always recomputed here."""
+    d = _guide_obj(data, _GUIDE_KEYS, "ui_guide")
+    if d.get("version", 1) != 1:
+        raise UiGuideError(f"unsupported ui_guide version: {d.get('version')!r}")
+
+    site_map = []
+    for e in _guide_list(d.get("site_map", []), _GUIDE_MAX_SITE_MAP, "site_map"):
+        e = _guide_obj(e, {"path", "purpose"}, "site_map[]")
+        if "path" not in e:
+            raise UiGuideError("ui_guide site_map[] entries require 'path'")
+        site_map.append(UiSiteMapEntry(
+            path=_guide_path(e["path"], "site_map[].path"),
+            purpose=_guide_str(e.get("purpose", ""), _GUIDE_MAX_STR, "site_map[].purpose"),
+        ))
+
+    playbooks = []
+    for p in _guide_list(d.get("playbooks", []), _GUIDE_MAX_PLAYBOOKS, "playbooks"):
+        p = _guide_obj(p, {"task", "steps"}, "playbooks[]")
+        if "task" not in p or "steps" not in p:
+            raise UiGuideError("ui_guide playbooks[] entries require 'task' and 'steps'")
+        playbooks.append(UiPlaybook(
+            task=_guide_str(p["task"], _GUIDE_MAX_STR, "playbooks[].task"),
+            steps=tuple(
+                _guide_str(st, _GUIDE_MAX_STR, "playbooks[].steps[]")
+                for st in _guide_list(p["steps"], _GUIDE_MAX_STEPS, "playbooks[].steps")
+            ),
+        ))
+
+    sensitive = []
+    for e in _guide_list(d.get("sensitive_elements", []), _GUIDE_MAX_SENSITIVE, "sensitive_elements"):
+        e = _guide_obj(e, {"match", "level"}, "sensitive_elements[]")
+        if "match" not in e or "level" not in e:
+            raise UiGuideError("ui_guide sensitive_elements[] entries require 'match' and 'level'")
+        match = _guide_obj(e["match"], {"text", "selector", "path"}, "sensitive_elements[].match")
+        if len(match) != 1:
+            raise UiGuideError("ui_guide match must have exactly one of text | selector | path")
+        kind, raw = next(iter(match.items()))
+        if kind == "path":
+            value = _guide_path(raw, "match.path")
+        else:
+            value = _guide_str(raw, _GUIDE_MAX_STR, f"match.{kind}")
+            if kind == "selector" and not _SELECTOR_RE.match(value):
+                raise UiGuideError(f"unsupported ui_guide selector syntax: {value!r}")
+            if kind == "text" and not value:
+                raise UiGuideError("ui_guide match.text must not be empty")
+        level = e["level"]
+        if level not in _GUIDE_LEVELS:
+            raise UiGuideError(f"ui_guide level must be one of {list(_GUIDE_LEVELS)}, got {level!r}")
+        sensitive.append(UiSensitiveElement(match_kind=kind, match=value, level=level))
+
+    forbidden = tuple(
+        _guide_path(p, "forbidden_paths[]")
+        for p in _guide_list(d.get("forbidden_paths", []), _GUIDE_MAX_FORBIDDEN, "forbidden_paths")
+    )
+
+    guide = UiGuide(
+        site_map=tuple(site_map),
+        playbooks=tuple(playbooks),
+        sensitive_elements=tuple(sensitive),
+        forbidden_paths=forbidden,
+        notes=_guide_str(d.get("notes", ""), _GUIDE_MAX_NOTES, "notes"),
+    )
+    if len(render_ui_guide(guide)) > _GUIDE_MAX_RENDER:
+        raise UiGuideError(f"rendered ui_guide exceeds {_GUIDE_MAX_RENDER} chars")
+    return replace(guide, content_sha256=guide_sha256(guide))
 
 
 def parse_profile(data: dict) -> SiteProfile:
@@ -118,13 +316,14 @@ def parse_profile(data: dict) -> SiteProfile:
         topic_scope=_clean(data.get("topic_scope", ""), _MAX_LONG, "topic_scope"),
         example_questions=tuple(q for q in questions if q),
         out_of_scope_handling=_clean(data.get("out_of_scope_handling", ""), _MAX_LONG, "out_of_scope_handling"),
+        ui_guide=parse_ui_guide(data["ui_guide"]) if data.get("ui_guide") is not None else None,
     )
 
 
 def profile_to_dict(profile: SiteProfile) -> dict:
     """Serialize a SiteProfile to a JSON-safe dict (version 1) — the inverse of parse_profile,
     used to persist a profile in the DB (Phase 4)."""
-    return {
+    d = {
         "version": 1,
         "name": profile.name,
         "description": profile.description,
@@ -134,6 +333,9 @@ def profile_to_dict(profile: SiteProfile) -> dict:
         "example_questions": list(profile.example_questions),
         "out_of_scope_handling": profile.out_of_scope_handling,
     }
+    if profile.ui_guide is not None:
+        d["ui_guide"] = guide_to_dict(profile.ui_guide)
+    return d
 
 
 def load_profile() -> SiteProfile | None:

@@ -5,16 +5,18 @@ export type Turn =
   | { role: 'assistant'; result: AgentResult }
   | { role: 'assistant-streaming'; text: string }
   | { role: 'assistant-cancelled' }
+  | { role: 'assistant-ui-step'; text: string }
 
 export interface State {
   turns: Turn[]
-  status: 'idle' | 'pending' | 'error'
+  status: 'idle' | 'pending' | 'running_ui' | 'error'
   error?: ApiError
 }
 
 export type Action =
   | { type: 'send'; text: string }
   | { type: 'streamToken'; text: string }
+  | { type: 'uiStep'; text: string }
   | { type: 'receive'; result: AgentResult }
   | { type: 'confirmSent' }
   | { type: 'error'; error: ApiError }
@@ -45,6 +47,13 @@ export function reducer(state: State, action: Action): State {
       }
       return { ...state, turns: [...state.turns, { role: 'assistant-streaming', text: action.text }] }
     }
+    case 'uiStep':
+      return {
+        ...state,
+        turns: [...state.turns, { role: 'assistant-ui-step', text: action.text }],
+        status: 'running_ui',
+        error: undefined,
+      }
     case 'receive': {
       // result is authoritative: it replaces an in-progress streamed turn rather than appending
       // a second one — the critic loop may regenerate or abstain after tokens were streamed.

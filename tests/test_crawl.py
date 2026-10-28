@@ -227,3 +227,22 @@ def test_crawl_site_rejects_private_base(monkeypatch):
         assert False, "expected SsrfError"
     except ssrf.SsrfError:
         pass
+
+
+def test_http_fetcher_max_bytes_sets_truncated(monkeypatch):
+    import httpx
+
+    from copilot.crawl.fetcher import HttpFetcher
+
+    monkeypatch.setattr("copilot.crawl.fetcher.assert_url_allowed", lambda url, allow_private=False: None)
+    fetcher = HttpFetcher(timeout=1.0, user_agent="t", max_bytes=100)
+    fetcher._client = httpx.Client(
+        transport=httpx.MockTransport(lambda req: httpx.Response(200, headers={"content-type": "application/json"}, content=b"x" * 500))
+    )
+    big = fetcher("http://example.test/a")
+    assert big.truncated is True and len(big.text) <= 100
+    fetcher._client = httpx.Client(
+        transport=httpx.MockTransport(lambda req: httpx.Response(200, headers={"content-type": "application/json"}, content=b"{}"))
+    )
+    small = fetcher("http://example.test/a")
+    assert small.truncated is False and small.text == "{}"

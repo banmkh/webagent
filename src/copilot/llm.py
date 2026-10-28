@@ -6,6 +6,8 @@ Temperature 0 for classify / plan calls.
 
 import asyncio
 import os
+from contextvars import ContextVar, Token
+from dataclasses import dataclass
 
 import openai
 
@@ -23,6 +25,58 @@ class MalformedCompletionError(RuntimeError):
 
 
 _DEFAULT_BASE_URL = "https://openrouter.ai/api/v1"
+
+
+@dataclass
+class LlmUsage:
+    """Per-request LLM accounting (counts only — never prompt text). The accumulator is a
+    MUTABLE object held in a ContextVar: nodes mutate it rather than re-`set`, so LangGraph
+    child tasks (which run in a copied context holding the same reference) all add to it."""
+
+    llm_calls: int = 0
+    prompt_tokens: int = 0
+    completion_tokens: int = 0
+    usage_missing: int = 0   # calls whose response carried no usage block
+
+
+_USAGE: ContextVar[LlmUsage | None] = ContextVar("llm_usage", default=None)
+
+
+def start_usage() -> Token:
+    return _USAGE.set(LlmUsage())
+
+
+def current_usage() -> LlmUsage | None:
+    return _USAGE.get()
+
+
+def end_usage(token: Token) -> None:
+    _USAGE.reset(token)
+
+
+def _record(usage: object) -> None:
+    acc = _USAGE.get()
+    if acc is None:
+        return
+    prompt = getattr(usage, "prompt_tokens", None)
+    completion = getattr(usage, "completion_tokens", None)
+    if isinstance(prompt, int) or isinstance(completion, int):
+        acc.prompt_tokens += prompt if isinstance(prompt, int) else 0
+        acc.completion_tokens += completion if isinstance(completion, int) else 0
+    else:
+        acc.usage_missing += 1
+
+
+def _count_call() -> None:
+    acc = _USAGE.get()
+    if acc is not None:
+        acc.llm_calls += 1
+
+
+def _stream_usage_enabled() -> bool:
+    """COPILOT_LLM_STREAM_USAGE=off → never send stream_options (kill switch for backends that
+    reject it; usage then degrades to usage_missing)."""
+    return os.environ.get("COPILOT_LLM_STREAM_USAGE", "on").strip().lower() not in ("off", "false", "0")
 
 
 def _get_client() -> openai.AsyncOpenAI:
@@ -130,6 +184,7 @@ async def chat_completion(
             kwargs["extra_body"] = {"reasoning": {"enabled": thinking}}
     stream = stream_enabled()
     for attempt in range(1, _MAX_ATTEMPTS + 1):
+        _count_call()  # every attempt, retries included, is a billable call
         try:
             if stream:
                 response = await client.chat.completions.create(
@@ -138,6 +193,7 @@ async def chat_completion(
                     temperature=temperature,
                     max_tokens=resolved_max_tokens,
                     stream=True,
+                    **({"stream_options": {"include_usage": True}} if _stream_usage_enabled() else {}),
                     **kwargs,
                 )
                 return await _collect_stream(response)
@@ -150,6 +206,7 @@ async def chat_completion(
             )
             if not getattr(response, "choices", None):
                 raise MalformedCompletionError("completion has no choices")
+            _record(getattr(response, "usage", None))
             return response.choices[0].message.content or ""
         except Exception as exc:
             if attempt == _MAX_ATTEMPTS or not _is_retryable(exc):
@@ -167,8 +224,10 @@ async def _collect_stream(response) -> str:
     """
     parts: list[str] = []
     saw_chunk = False
+    usage = None
     async for chunk in response:
         saw_chunk = True
+        usage = getattr(chunk, "usage", None) or usage  # the final chunk carries it (empty choices)
         choices = getattr(chunk, "choices", None) or []
         if not choices:
             continue
@@ -178,5 +237,6 @@ async def _collect_stream(response) -> str:
             parts.append(text)
     if not saw_chunk:
         raise MalformedCompletionError("stream yielded no chunks")
+    _record(usage)
     return "".join(parts)
 

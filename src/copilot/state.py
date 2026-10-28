@@ -50,6 +50,12 @@ class CopilotState(TypedDict, total=False):
     # the host loop calls back with tool_results. Advisory — the host caps the loop.
     chain: bool
 
+    # DOM-agent (ui_agent.py): the parsed page snapshot for THIS request and the frozen per-step
+    # Action plan_node bound to it. EPHEMERAL + request-only like history: untrusted page data,
+    # NEVER merged into host_context, the persisted plan, or any log line.
+    dom_snapshot: dict[str, Any] | None
+    ui_action: Any
+
     # Standalone retrieval query for a follow-up ("its price" → "the price of <game>"),
     # emitted by classify (LLM standalone_query or deterministic fallback) and read by
     # retrieve. EPHEMERAL / request-only. Empty → retrieve falls back to `message`.

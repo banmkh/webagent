@@ -1,0 +1,28 @@
+---
+type: concept
+tags: [dom-agent, sensitivity, refusal-codes, rules]
+updated: 2026-10-29
+status: current
+sources: ["src/copilot/ui_agent.py"]
+---
+
+# DOM agent — level rules and refusal codes
+
+**TL;DR:** `evaluate_element` (`src/copilot/ui_agent.py:373`) returns L1/L2 or raises a refusal. First refusal wins; otherwise level = max of applicable rows. Labels and the guide only **raise or refuse**, never lower; no UI step ever reaches L3.
+
+| Rule | Condition | Result |
+|---|---|---|
+| R1 | target not in this request's snapshot | `ui_unknown_element` |
+| R2 | sensitive flag, password, `cc-*`/one-time autocomplete, card/otp/cvv name tokens | `ui_sensitive_field` |
+| R3 | cross-origin href/form action, `target=_blank`, `javascript:` etc. | `ui_cross_origin` |
+| R4 | tool/element mismatch, disabled, value too long, option missing | `ui_invalid_step` |
+| R5–R7 | guide `forbidden_paths`, pay/delete-account/change-password phrases, guide `L3`/`forbidden` | `ui_level_refused` |
+| S1 | structural base: same-origin link / plain button / toggle L1; submit or POST form L2; unknown role L2 | L1/L2 |
+| S2–S4 | L2 phrases (`order`, `đặt hàng`, `delete`…), value not from user's words, guide `L2` | raise to L2 |
+
+`/v1/revise` on a UI plan → `ui_revise_unsupported`. Step cap is `status:"done"`, not a refusal.
+
+- Confirm re-derives: `action_from_ui_snapshot` (`:663`) = max(stored, rules on frozen elements + current guide); a refusal there happens before the claim.
+- Spec: `helpdesk-vault/plans/dom-agent-ui-steps.md` §3.
+
+Back: [[wiki/concepts/dom-agent]]

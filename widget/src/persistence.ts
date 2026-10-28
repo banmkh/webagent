@@ -38,11 +38,27 @@ function isPersistable(turn: Turn): boolean {
   return turn.role !== 'assistant-streaming'
 }
 
+// DOM-agent turns carry the user's own typed values (fill/select) in the confirm card and the
+// execute descriptor's args; strip them so they never reach localStorage.
+function redactUiTurn(turn: Turn): Turn {
+  if (turn.role !== 'assistant') return turn
+  const result = turn.result
+  if (result.status === 'execute' && result.tool_name.startsWith('ui_')) {
+    return { ...turn, result: { ...result, args: {} } }
+  }
+  if ((result.status === 'needs_confirmation' || result.status === 'needs_verification') && result.plan.ui) {
+    const elements = result.plan.ui.elements.map(({ value: _value, ...rest }) => rest)
+    const plan = { ...result.plan, action_args: {}, consequences: [], ui: { ...result.plan.ui, elements } }
+    return { ...turn, result: { ...result, plan } }
+  }
+  return turn
+}
+
 // Web Storage access can throw in locked-down / partitioned embeddings (or when disabled); every
 // access is guarded so a failure just degrades to no persistence rather than crashing the widget.
 export function persistTurns(userRef: string, turns: Turn[]): void {
   try {
-    const keep = turns.filter(isPersistable)
+    const keep = turns.filter(isPersistable).map(redactUiTurn)
     store().setItem(keyFor(userRef), JSON.stringify({ u: userRef, t: keep }))
   } catch {
     /* no-op: persistence is best-effort */

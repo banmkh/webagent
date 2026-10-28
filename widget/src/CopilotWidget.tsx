@@ -8,6 +8,8 @@ import { initialState, reducer } from './reducer'
 import { AgentResultView, CancelledTurn, StreamingAnswer } from './messages'
 import { safeColor } from './color'
 import { distillHistory } from './history'
+import { highlight } from './dom-actions'
+import { createUiContext, resumeAfterConfirm, runUiLoop, type UiLoopContext } from './ui-agent'
 import { loadTurns, persistTurns } from './persistence'
 import { registerResetHandler, registerRestoreHandler } from './control'
 import { WIDGET_CSS } from './styles'
@@ -26,6 +28,10 @@ export interface CopilotWidgetProps {
   accent?: string
   position?: string
   title?: string
+  // Opt-in DOM agent (data-ui-agent="true"): plan-and-run page steps instead of streaming chat.
+  uiAgent?: boolean
+  // The widget's own root; the agent never snapshots or acts inside it.
+  widgetRoot?: Element | null
 }
 
 // Slate's action color. `data-accent` still overrides via --copilot-accent.
@@ -46,7 +52,7 @@ function ProgressDots(): JSX.Element {
   )
 }
 
-export function CopilotWidget({ api, hostContext, accent, position, title }: CopilotWidgetProps): JSX.Element {
+export function CopilotWidget({ api, hostContext, accent, position, title, uiAgent, widgetRoot }: CopilotWidgetProps): JSX.Element {
   const [open, setOpen] = useState(false)
   // The identity whose transcript is currently shown + persisted. Starts at the mounted user_ref
   // and moves as the host signals login (restore) / logout (reset) without a page reload.
@@ -64,6 +70,7 @@ export function CopilotWidget({ api, hostContext, accent, position, title }: Cop
   const [settingsOpen, setSettingsOpen] = useState(false)
   const wrapperRef = useRef<HTMLDivElement>(null)
   const abortRef = useRef<AbortController | null>(null)
+  const uiCtxRef = useRef<UiLoopContext | null>(null)
 
   // Theme and size both live in the gear menu; changing one keeps it open so the user can
   // tweak the other or compare. Each choice persists to its own cookie (theme.ts / size.ts).
@@ -77,7 +84,7 @@ export function CopilotWidget({ api, hostContext, accent, position, title }: Cop
     saveSize(id)
   }
 
-  const pending = state.status === 'pending'
+  const pending = state.status === 'pending' || state.status === 'running_ui'
   const side = position === 'left' ? 'left' : 'right'
   const accentColor = (accent && safeColor(accent)) || DEFAULT_ACCENT
   const headerTitle = title || DEFAULT_TITLE
@@ -136,6 +143,29 @@ export function CopilotWidget({ api, hostContext, accent, position, title }: Cop
     }
   }
 
+  function uiDeps() {
+    return { api, hostContext, widgetRoot, onStep: (text: string) => dispatch({ type: 'uiStep', text }) }
+  }
+
+  async function finishUiLoop(run: Promise<{ result: AgentResult; ctx: UiLoopContext }>): Promise<void> {
+    try {
+      const { result, ctx } = await run
+      uiCtxRef.current = ctx.pendingPlan ? ctx : null
+      dispatch({ type: 'receive', result })
+    } catch (err) {
+      uiCtxRef.current = null
+      dispatch({ type: 'error', error: toApiError(err) })
+    }
+  }
+
+  function highlightTargets(targets: string[]): void {
+    const registry = uiCtxRef.current?.registry
+    for (const t of targets) {
+      const el = registry?.get(t)?.el.deref()
+      if (el?.isConnected) highlight(el, 2500)
+    }
+  }
+
   async function handleSend(): Promise<void> {
     const text = draft.trim()
     if (!text || pending) return
@@ -144,6 +174,12 @@ export function CopilotWidget({ api, hostContext, accent, position, title }: Cop
     const history = distillHistory(state.turns, HISTORY_MAX_TURNS, HISTORY_MAX_CHARS)
     setDraft('')
     dispatch({ type: 'send', text })
+
+    if (uiAgent) {
+      uiCtxRef.current = null
+      await finishUiLoop(runUiLoop(createUiContext(text, history), uiDeps()))
+      return
+    }
 
     abortRef.current?.abort()
     const controller = new AbortController()
@@ -166,6 +202,11 @@ export function CopilotWidget({ api, hostContext, accent, position, title }: Cop
     if (pending) return
     dispatch({ type: 'confirmSent' })
     setVerifyCode('')
+    const uiCtx = uiCtxRef.current
+    if (uiCtx?.pendingPlan?.planId === planId) {
+      await finishUiLoop(api.confirm(planId, hostContext).then((r) => resumeAfterConfirm(uiCtx, r, uiDeps())))
+      return
+    }
     await runApiCall(() => api.confirm(planId, hostContext))
   }
 
@@ -212,6 +253,7 @@ export function CopilotWidget({ api, hostContext, accent, position, title }: Cop
   }
 
   function handleCancel(): void {
+    uiCtxRef.current = null
     dispatch({ type: 'cancel' })
     setVerifyCode('')
   }
@@ -328,6 +370,8 @@ export function CopilotWidget({ api, hostContext, accent, position, title }: Cop
               const inner =
                 turn.role === 'assistant-cancelled' ? (
                   <CancelledTurn />
+                ) : turn.role === 'assistant-ui-step' ? (
+                  <div className="cp-bubble">✓ {turn.text}</div>
                 ) : turn.role === 'assistant-streaming' ? (
                   <StreamingAnswer text={turn.text} />
                 ) : (
@@ -341,6 +385,7 @@ export function CopilotWidget({ api, hostContext, accent, position, title }: Cop
                     onRevise={handleRevise}
                     onVerify={handleVerify}
                     onCancel={handleCancel}
+                    onHighlight={highlightTargets}
                   />
                 )
               return (

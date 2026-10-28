@@ -21,6 +21,8 @@ COPY tests/ ./tests/
 COPY manifests/ ./manifests/
 # Example site profile — the suite validates the shipped sample parses.
 COPY examples/ ./examples/
+# Bench script — builder-only, so tests/test_ui_bench.py runs in CI instead of skipping.
+COPY scripts/ ./scripts/
 
 # Install dev + embeddings + postgres + crawl extras so we can bake the model and
 # run the full suite (integration tests still skip cleanly without DATABASE_URL).

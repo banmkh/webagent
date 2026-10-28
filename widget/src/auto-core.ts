@@ -14,6 +14,8 @@ export interface AutoConfig {
   // Per-request real host-session token, forwarded so the host API accepts action calls.
   // Only settable via window.Copilot.init({ getApiToken }).
   getApiToken?: () => string | null | undefined | Promise<string | null | undefined>
+  // Opt-in DOM agent (data-ui-agent="true").
+  uiAgent?: boolean
 }
 
 const HOST_ROOT_ID = 'copilot-host-root'
@@ -51,6 +53,7 @@ export function readConfigFromScript(scriptEl: HTMLScriptElement | null): AutoCo
     accent: scriptEl.dataset.accent,
     position: scriptEl.dataset.position,
     title: scriptEl.dataset.title,
+    ...(scriptEl.dataset.uiAgent === 'true' ? { uiAgent: true } : {}),
   }
 }
 
@@ -77,6 +80,8 @@ export function initFromConfig(cfg: AutoConfig): (() => void) | undefined {
     title: cfg.title,
     getAuthToken: cfg.getAuthToken,
     getApiToken: cfg.getApiToken,
+    uiAgent: cfg.uiAgent,
+    widgetRoot: hostDiv,
   })
 }
 

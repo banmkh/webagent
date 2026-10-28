@@ -1,0 +1,126 @@
+import fixtureJson from '../../../tests/fixtures/ui_label_normalization.json'
+import { beforeEach, describe, expect, it } from 'vitest'
+import { normalizeLabel, takeSnapshot } from '../dom-snapshot'
+
+function body(html: string): void {
+  document.body.innerHTML = html
+}
+
+const snap = (opts = {}) => takeSnapshot(document, opts)
+const labels = (opts = {}) => snap(opts).payload.elements.map((e) => e.label)
+
+beforeEach(() => {
+  document.body.innerHTML = ''
+  document.title = ''
+})
+
+describe('takeSnapshot visibility', () => {
+  it('drops display:none / visibility:hidden ancestor / hidden attr / aria-hidden / type=hidden', () => {
+    body(`
+      <button>visible</button>
+      <button style="display:none">a</button>
+      <div style="visibility:hidden"><button>b</button></div>
+      <div style="display:none"><button>c</button></div>
+      <button hidden>d</button>
+      <div aria-hidden="true"><button>e</button></div>
+      <input type="hidden" name="csrf" aria-label="f" />`)
+    expect(labels()).toEqual(['visible'])
+  })
+
+  it('excludes #copilot-host-root, mount element and overlay', () => {
+    body(`
+      <button>page</button>
+      <div id="copilot-host-root"><button>widget</button></div>
+      <div id="mount"><button>mount</button></div>
+      <div data-copilot-overlay><button>overlay</button></div>`)
+    const exclude = [document.getElementById('copilot-host-root'), document.getElementById('mount')]
+    expect(labels({ exclude })).toEqual(['page'])
+    expect(labels({ exclude: document.getElementById('mount') })).toEqual(['page', 'widget'])
+  })
+})
+
+describe('takeSnapshot data hygiene', () => {
+  it('never includes field values', () => {
+    body(`<input id="a" aria-label="Name" /><textarea id="b" aria-label="Bio"></textarea><select aria-label="S"><option value="x">X</option></select>`)
+    ;(document.getElementById('a') as HTMLInputElement).value = 'secret-xyz'
+    ;(document.getElementById('b') as HTMLTextAreaElement).value = 'secret-xyz'
+    const json = JSON.stringify(snap().payload)
+    expect(json).not.toContain('secret-xyz')
+    expect(json).toContain('"label":"Name"')
+  })
+
+  it('does not use textarea default content as its label', () => {
+    body(`<textarea>my private draft</textarea>`)
+    expect(JSON.stringify(snap().payload)).not.toContain('private draft')
+  })
+
+  it('password and cc-number flagged sensitive with no value', () => {
+    body(`<input type="password" aria-label="Pw" value="hunter2" />
+          <input name="card" autocomplete="cc-number" aria-label="Card" value="4111111111111111" />
+          <input name="cvv" aria-label="x" /><input name="fullname" aria-label="Name" />`)
+    const els = snap().payload.elements
+    expect(els.map((e) => e.sensitive)).toEqual([true, true, true, false])
+    const json = JSON.stringify(els)
+    expect(json).not.toContain('hunter2')
+    expect(json).not.toContain('4111')
+  })
+
+  it('uses the caption of button-like inputs as label', () => {
+    body(`<input type="submit" value="Save" />`)
+    expect(labels()).toEqual(['Save'])
+  })
+})
+
+describe('takeSnapshot structure', () => {
+  it('label normalization matches shared fixture', () => {
+    const fixture = fixtureJson as Array<{ in: string; cap: number; out: string }>
+    expect(fixture.length).toBeGreaterThan(10)
+    for (const c of fixture) expect(normalizeLabel(c.in, c.cap)).toBe(c.out)
+  })
+
+  it('caps 400 and sets truncated', () => {
+    body(Array.from({ length: 405 }, (_, i) => `<button>b${i}</button>`).join(''))
+    const { payload } = snap()
+    expect(payload.elements).toHaveLength(400)
+    expect(payload.truncated).toBe(true)
+  })
+
+  it('refs in DOM order, registry maps to live elements', () => {
+    body(`<button>one</button><a href="/x">two</a><button>three</button>`)
+    const { payload, registry } = snap()
+    expect(payload.elements.map((e) => e.ref)).toEqual(['e1', 'e2', 'e3'])
+    expect(registry.get('e2')?.el.deref()?.tagName).toBe('A')
+  })
+
+  it('select options capped 50', () => {
+    body(`<select aria-label="N">${Array.from({ length: 60 }, (_, i) => `<option value="${i}">o${i}</option>`).join('')}</select>`)
+    expect(snap().payload.elements[0].options).toHaveLength(50)
+  })
+
+  it('button default type submit inside form; in_form/form_method/form_action', () => {
+    body(`<form method="post" action="/order"><button>Go</button></form><button type="button">Plain</button>`)
+    const [go, plain] = snap().payload.elements
+    expect(go).toMatchObject({ type: 'submit', in_form: true, form_method: 'post' })
+    expect(go.form_action).toBe(`${location.origin}/order`)
+    expect(plain).toMatchObject({ type: 'button', in_form: false, form_action: '' })
+  })
+
+  it('href absolute; url has origin+path+hash and no query', () => {
+    history.replaceState(null, '', '/shop?token=abc#/cart')
+    body(`<a href="#/cart">Cart</a>`)
+    const { payload } = snap()
+    expect(payload.elements[0].href).toBe(`${location.origin}/shop?token=abc#/cart`)
+    expect(payload.url).toBe(`${location.origin}/shop#/cart`)
+    history.replaceState(null, '', '/')
+  })
+})
+
+describe('describe() server parity', () => {
+  it('normalizes role/type/autocomplete like the server so preimages match', () => {
+    body('<button role="button " id="a">Go</button><button role="but`ton" id="b">Go</button><fieldset disabled><input aria-label="F" /></fieldset>')
+    const [a, b, f] = snap().payload.elements
+    expect(a.role).toBe('button')
+    expect(b.role).toBe('button')
+    expect(f.disabled).toBe(true)
+  })
+})

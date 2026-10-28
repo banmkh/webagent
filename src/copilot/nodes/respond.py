@@ -66,6 +66,9 @@ def respond_node(state: CopilotState) -> CopilotState:
             "sensitivity": plan.get("sensitivity"),
             "editable_args": _editable_args_for(plan.get("action_name"), state.get("tools")),
         }
+        if plan.get("ui"):
+            client_plan["ui"] = plan["ui"]
+            client_plan["editable_args"] = []
         result = AgentResult(
             status=STATUS_NEEDS_CONFIRMATION, plan=client_plan, chain=bool(state.get("chain"))
         )

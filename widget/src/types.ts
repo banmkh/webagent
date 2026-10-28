@@ -1,3 +1,7 @@
+import type { DomSnapshot } from './dom-snapshot'
+
+export type { DomElement, DomSnapshot } from './dom-snapshot'
+
 export interface HostContext {
   session_ref: string
   user_ref: string
@@ -33,6 +37,25 @@ export interface EditableArgSpec {
   description?: string
 }
 
+// DOM-agent confirm-card payload: the server's FROZEN view of the element(s) a UI step will touch.
+// `value` is the user's own typed value (ui_fill / ui_select only); it is never persisted.
+export interface UiPlanElement {
+  target: string
+  tag: string
+  type: string
+  role: string
+  label: string
+  href: string
+  value?: string | null
+}
+
+export interface UiPlanView {
+  tool: string
+  page: string
+  reason: string
+  elements: UiPlanElement[]
+}
+
 export interface Plan {
   action_name: string
   action_args: Record<string, unknown>
@@ -46,6 +69,8 @@ export interface Plan {
   // L3 only — how the user receives their one-time code: 'host_delivered' (the site
   // sent it out-of-band, e.g. message/email), 'dev_code' (local dev stub), 'unavailable'.
   verification_channel?: 'host_delivered' | 'dev_code' | 'unavailable'
+  // Present only on DOM-agent (ui_*) plans.
+  ui?: UiPlanView
 }
 
 export interface Step {
@@ -66,6 +91,25 @@ export type AgentResult =
   | { status: 'executed'; answer?: string; result: { steps: Step[] } }
   | { status: 'refused'; refusal_code: string }
   | { status: 'blocked'; refusal_code: string }
+  // DOM agent: a planned UI step for the widget to run (also returned for a confirmed ui_* plan).
+  | { status: 'execute'; tool_name: string; args: Record<string, unknown>; plan_id: string; chain?: boolean }
+  | { status: 'done'; answer: string }
+
+// Widget -> server result of one executed UI step. `args` is always {}; the outcome never
+// contains typed values.
+export interface UiToolResult {
+  plan_id: string
+  tool_name: string
+  args: Record<string, never>
+  ok: boolean
+  output: { outcome: string; url: string }
+}
+
+export interface ChatOptions {
+  dom_snapshot?: DomSnapshot
+  tool_results?: UiToolResult[]
+  correlationId?: string
+}
 
 export interface ApiError {
   code: string

@@ -9,11 +9,13 @@ Keys: OPENROUTER_API_KEY, COPILOT_MODEL, CLASSIFY_MODEL, COPILOT_CLASSIFY_MAX_TO
       EVAL_ENABLED, EVAL_MODEL, EVAL_MIN, EVAL_MAX_ATTEMPTS, EVAL_STRONG_SCORE,
       COPILOT_CORS_ORIGINS, DATABASE_URL, CRAWL_MAX_PAGES, CRAWL_TIMEOUT,
       CRAWL_USER_AGENT, CRAWL_ALLOW_PRIVATE, CRAWL_KNOWLEDGE_GATE,
-      CRAWL_KNOWLEDGE_MARGIN.
+      CRAWL_KNOWLEDGE_MARGIN, COPILOT_UI_AGENT_ENABLED, COPILOT_SITE_ORIGIN,
+      COPILOT_UI_STEP_MAX_TOKENS, COPILOT_MAX_UI_STEPS, COPILOT_USAGE_LOG.
 Never log the API key or service_token.
 """
 
 import os
+import re
 from dataclasses import dataclass
 
 
@@ -84,6 +86,23 @@ class Config:
     auth_issuer: str = ""                         # Expected `iss` claim (verified when set)
     auth_audience: str = ""                       # Expected `aud` claim (verified when set)
     auth_algorithms: tuple[str, ...] = ("EdDSA", "ES256")  # Accepted JWT signature algorithms
+    # DOM-agent UI steps (ui_agent.py). Off by default: a dom_snapshot is validated then dropped.
+    ui_agent_enabled: bool = False                # COPILOT_UI_AGENT_ENABLED kill switch
+    site_origin: str = ""                         # Pinned scheme://host[:port] of the host site; "" = unpinned (dev)
+    ui_step_max_tokens: int = 512                 # classify max_tokens only when a snapshot is present
+    max_ui_steps: int = 8                         # UI steps per user message; clamped [1, 8]
+    usage_log_path: str = ""                      # If set, per-request LLM usage lines are also appended here
+
+
+ORIGIN_RE = re.compile(r"^https?://[^/?#\s]+$", re.IGNORECASE)
+
+
+def _normalize_origin(raw: str) -> str:
+    """Lower-case a scheme://host[:port] origin (one trailing slash tolerated). Anything else
+    (path, query, fragment, other scheme) is returned unchanged for validate_config to reject."""
+    value = raw.strip()
+    bare = value[:-1] if value.endswith("/") else value
+    return bare.lower() if ORIGIN_RE.match(bare) else value
 
 
 def load_config() -> Config:
@@ -151,6 +170,11 @@ def load_config() -> Config:
         auth_issuer=os.environ.get("COPILOT_AUTH_ISSUER", ""),
         auth_audience=os.environ.get("COPILOT_AUTH_AUDIENCE", ""),
         auth_algorithms=auth_algorithms,
+        ui_agent_enabled=os.environ.get("COPILOT_UI_AGENT_ENABLED", "").strip().lower() in ("true", "1", "yes"),
+        site_origin=_normalize_origin(os.environ.get("COPILOT_SITE_ORIGIN", "")),
+        ui_step_max_tokens=max(128, int(os.environ.get("COPILOT_UI_STEP_MAX_TOKENS", "512"))),
+        max_ui_steps=max(1, min(8, int(os.environ.get("COPILOT_MAX_UI_STEPS", "8")))),
+        usage_log_path=os.environ.get("COPILOT_USAGE_LOG", "").strip(),
     )
 
 
@@ -171,6 +195,16 @@ def validate_config(cfg: Config) -> None:
             "from the caller, so production (COPILOT_DEV_MODE=false) requires "
             "COPILOT_SERVICE_TOKEN to be set — only the authenticated host backend "
             "may supply identity."
+        )
+    if cfg.site_origin and not ORIGIN_RE.match(cfg.site_origin):
+        raise RuntimeError(
+            f"COPILOT_SITE_ORIGIN must be scheme://host[:port] (http or https, no path, query "
+            f"or fragment), got {cfg.site_origin!r}."
+        )
+    if cfg.ui_agent_enabled and not cfg.dev_mode and not cfg.site_origin:
+        raise RuntimeError(
+            "COPILOT_UI_AGENT_ENABLED=true requires COPILOT_SITE_ORIGIN in production "
+            "(COPILOT_DEV_MODE=false): the snapshot origin must be pinned to the host site."
         )
     if not cfg.dev_mode:
         if cfg.dev_verify_code == "000000" or len(cfg.dev_verify_code) < 6:

@@ -427,3 +427,44 @@ describe('Executed action results', () => {
     expect(screen.queryByText(/Show data/)).not.toBeInTheDocument()
   })
 })
+
+describe('AgentResultView DOM agent', () => {
+  const base = { live: true, pending: false, verifyCode: '', onVerifyCodeChange: noop, onConfirm: noop, onRevise: noop, onVerify: noop, onCancel: noop }
+
+  it('execute and done render', () => {
+    render(<AgentResultView {...base} result={{ status: 'execute', tool_name: 'ui_click', args: {}, plan_id: 'p' }} />)
+    expect(screen.getByText(/Running step: ui_click/)).toBeInTheDocument()
+    render(<AgentResultView {...base} result={{ status: 'done', answer: 'All **done**' }} />)
+    expect(screen.getByText('done')).toBeInTheDocument()
+  })
+
+  it('UI confirm card shows frozen label and value, no Edit', () => {
+    const onConfirm = vi.fn()
+    const onHighlight = vi.fn()
+    render(
+      <AgentResultView
+        {...base}
+        onConfirm={onConfirm}
+        onHighlight={onHighlight}
+        result={{
+          status: 'needs_confirmation',
+          plan: {
+            action_name: 'ui_fill', action_args: {}, sensitivity: 'L2', plan_id: 'pu',
+            ui: { tool: 'ui_fill', page: '/p', reason: 'value_not_from_user', elements: [{ target: 'e3', tag: 'input', type: 'text', role: '', label: 'Full name', href: '', value: 'Nguyen Van A' }] },
+          },
+        }}
+      />,
+    )
+    expect(screen.getByText(/Confirm: fill “Full name”/)).toBeInTheDocument()
+    expect(screen.getByText(/Nguyen Van A/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument()
+    expect(onHighlight).toHaveBeenCalledWith(['e3'])
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }))
+    expect(onConfirm).toHaveBeenCalledWith('pu')
+  })
+
+  it('ui refusal friendly text', () => {
+    render(<AgentResultView {...base} result={{ status: 'refused', refusal_code: 'ui_sensitive_field' }} />)
+    expect(screen.getByText(/won't touch password/)).toBeInTheDocument()
+  })
+})

@@ -1,4 +1,4 @@
-# Co-pilot Wiki — Catalog
+# WebAgent Wiki — Catalog
 
 LLM-maintained synthesis wiki (Karpathy llm-wiki pattern). **Every project change updates the
 wiki in the same session/PR** ([[wiki/rules/wiki-maintenance]]). Pages are token-budgeted hubs
@@ -30,10 +30,12 @@ Start: [[overview]] — end-to-end synthesis · [[log]] — append-only change r
 - [[wiki/concepts/host-actions|Host Actions]] — host-declared manifest, IDOR guard, title-resolve, tokens
 - [[wiki/concepts/host-actions/per-request-catalog|Per-request Tool Catalog]] — host sends `tools` per call; planner plans only against them, snapshots the spec on the plan
 - [[wiki/concepts/abstain-and-critic|Abstain & Critic]] — two abstain layers + manager-bounded critic
-- [[wiki/concepts/site-profile|Site Profile]] — per-site framing; draft → review → activate
+- [[wiki/concepts/site-profile|Site Profile]] — per-site framing + optional tighten-only `ui_guide`; draft → review → activate
 - [[wiki/concepts/conversation-memory|Conversation Memory]] — client-sends-history follow-up resolution
 - [[wiki/concepts/tool-chaining|Tool Chaining]] — host loop feeds `tool_results` back; `chain`/`done`, verbatim `$result:` refs
 - [[wiki/concepts/capabilities-intent|Capabilities Intent]] — "what can you do?" answered deterministically from the request's catalog, pre-LLM short-circuit
+- [[wiki/concepts/dom-agent|DOM Agent]] — server plans one `ui_click/fill/select` per snapshot, widget executes; structural L1/L2/refuse levels, tighten-only guide, residual risks, measurements pending
+- [[wiki/concepts/dom-agent/level-rules|DOM Agent Level Rules]] — R1–R7 refusals, S1–S4 level rows, `ui_*` refusal codes
 
 ## Widget
 - [[wiki/widget/embedding|Embedding]] — script-tag mount, Shadow DOM, host context
@@ -52,7 +54,8 @@ Start: [[overview]] — end-to-end synthesis · [[log]] — append-only change r
 
 ## Raw layer (not wiki, exempt from the budget)
 - `plans/` — per-slice architect plans + reviewer reports (append-only)
-- `contracts/streaming-v1.md` — pinned A↔B handshake, authoritative over any wiki summary
+- `contracts/streaming-v1.md` — pinned A↔B handshake (+ additive DOM-agent `dom_snapshot` / `plan.ui`), authoritative over any wiki summary
+- `docs/host-ui-guide.md` (repo root) — partner how-to for the Host UI Guide
 - `knowledge/` — seed KB corpus (doubles as the runtime KNOWLEDGE_DIR)
 - `PROGRESS_REPORT.md` — stakeholder status narrative
 - `FUTURE.md` / `README.md` (repo root) — roadmap / quickstart

@@ -1,4 +1,4 @@
-import { useState, type JSX } from 'react'
+import { useEffect, useState, type JSX } from 'react'
 import type { AgentResult, Citation, EditableArgSpec, Plan } from './types'
 import { safeHref } from './url'
 import { Markdown } from './markdown'
@@ -172,6 +172,8 @@ export interface ConfirmationProps {
   onConfirm: (planId: string) => void
   onRevise: (planId: string, args: Record<string, unknown>) => void
   onCancel: () => void
+  // DOM agent: highlight the page elements (by snapshot ref) a ui_* confirm card refers to.
+  onHighlight?: (targets: string[]) => void
 }
 
 // Shown on a confirm/verify card that sits mid-chain: after approval the host keeps
@@ -181,9 +183,51 @@ function ChainNote({ chain }: { chain?: boolean }): JSX.Element | null {
   return <div className="cp-chainnote">More steps follow — after you approve this, the assistant continues with the rest of your request.</div>
 }
 
-function NeedsConfirmation({ result, pending, onConfirm, onRevise, onCancel }: ConfirmationProps): JSX.Element {
+const UI_VERBS: Record<string, string> = { ui_click: 'click', ui_fill: 'fill', ui_select: 'select' }
+
+// DOM-agent confirm card. Everything shown is the server's FROZEN view of the target, never
+// anything re-read from the live page. No Edit: a UI plan can't be revised.
+function UiStepCard({ result, pending, onConfirm, onCancel, onHighlight }: ConfirmationProps): JSX.Element {
+  const { plan } = result
+  const ui = plan.ui!
+  const verb = UI_VERBS[ui.tool] ?? ui.tool
+  const title = ui.elements.length === 1 ? `${verb} “${ui.elements[0].label}”` : `${verb} ${ui.elements.length} fields`
+  useEffect(() => {
+    onHighlight?.(ui.elements.map((e) => e.target))
+  }, [])
+  return (
+    <div className="cp-card">
+      <div className="cp-card-title">
+        Confirm: {title}
+        <span className="cp-lv">confirm</span>
+      </div>
+      <ul className="cp-conseq">
+        {ui.elements.map((e) => (
+          <li key={e.target} onMouseEnter={() => onHighlight?.([e.target])}>
+            <span className="cp-argname">{e.label}</span>
+            {e.value != null && <>: {e.value}</>}
+          </li>
+        ))}
+      </ul>
+      {ui.reason && <div className="cp-chainnote">Why I'm asking: {ui.reason}</div>}
+      <ChainNote chain={result.chain} />
+      <div className="cp-acts">
+        <button className="cp-btn cp-primary" disabled={pending} onClick={() => onConfirm(plan.plan_id)}>
+          Confirm
+        </button>
+        <button className="cp-btn cp-ghost" disabled={pending} onClick={onCancel}>
+          Cancel
+        </button>
+      </div>
+    </div>
+  )
+}
+
+function NeedsConfirmation(props: ConfirmationProps): JSX.Element {
+  const { result, pending, onConfirm, onRevise, onCancel } = props
   const { plan } = result
   const [editing, setEditing] = useState(false)
+  if (plan.ui) return <UiStepCard {...props} />
   return (
     <div className="cp-card">
       <div className="cp-card-title">
@@ -402,6 +446,21 @@ function Executed({ result }: { result: Extract<AgentResult, { status: 'executed
   )
 }
 
+const UI_REFUSALS: Record<string, string> = {
+  ui_unknown_element: "I couldn't find that control on the page.",
+  ui_sensitive_field: "I won't touch password, card or security-code fields.",
+  ui_cross_origin: "I won't follow links or forms that leave this site.",
+  ui_level_refused: 'That action is too sensitive for me to do on the page. Please do it yourself.',
+  ui_invalid_step: "I couldn't work out a safe way to do that step.",
+  ui_revise_unsupported: "Page steps can't be edited — cancel and ask again.",
+  ui_origin_changed: 'The page changed to another site, so I stopped.',
+  ui_page_changed: 'The page changed while I was working, so I stopped. Ask me again.',
+  ui_refused_widget: "I won't click inside the assistant itself.",
+  ui_refused_sensitive: "I won't touch password, card or security-code fields.",
+  ui_refused_cross_origin: "I won't follow links or forms that leave this site.",
+  ui_invalid: "I couldn't carry out that step on this page.",
+}
+
 function RefusedOrBlocked({ result }: { result: Extract<AgentResult, { status: 'refused' | 'blocked' }> }): JSX.Element {
   // Friendly, actionable message for the auth gate: guests can ask about the docs
   // but must sign in to use the action features (see the CDP-style auth gate).
@@ -412,6 +471,8 @@ function RefusedOrBlocked({ result }: { result: Extract<AgentResult, { status: '
       </p>
     )
   }
+  const friendly = UI_REFUSALS[result.refusal_code]
+  if (friendly) return <p role="note" className="cp-note">{friendly}</p>
   return <div className="cp-bubble">{result.status === 'refused' ? 'Refused' : 'Blocked'}: {result.refusal_code}</div>
 }
 
@@ -441,10 +502,11 @@ export interface AgentResultViewProps {
   onVerify: (planId: string, code: string) => void
   onRevise: (planId: string, args: Record<string, unknown>) => void
   onCancel: () => void
+  onHighlight?: (targets: string[]) => void
 }
 
 export function AgentResultView(props: AgentResultViewProps): JSX.Element {
-  const { result, live, pending, verifyCode, onVerifyCodeChange, onConfirm, onVerify, onRevise, onCancel } = props
+  const { result, live, pending, verifyCode, onVerifyCodeChange, onConfirm, onVerify, onRevise, onCancel, onHighlight } = props
 
   switch (result.status) {
     case 'answered':
@@ -462,6 +524,7 @@ export function AgentResultView(props: AgentResultViewProps): JSX.Element {
           onConfirm={onConfirm}
           onRevise={onRevise}
           onCancel={onCancel}
+          onHighlight={onHighlight}
         />
       )
     case 'needs_verification':
@@ -484,5 +547,13 @@ export function AgentResultView(props: AgentResultViewProps): JSX.Element {
     case 'refused':
     case 'blocked':
       return <RefusedOrBlocked result={result} />
+    case 'execute':
+      return <div className="cp-bubble">Running step: {result.tool_name}</div>
+    case 'done':
+      return (
+        <div className="cp-bubble">
+          <Markdown text={result.answer} />
+        </div>
+      )
   }
 }
