@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "site_map": [
+    {"path": "#/products", "purpose": "Product list with View and Add to cart for each product"},
+    {"path": "#/product/blue-shirt", "purpose": "Product page with a Size select and Add to cart"},
+    {"path": "#/cart", "purpose": "Cart with quantities, Remove buttons and the Đặt hàng (place order) button"},
+    {"path": "#/profile", "purpose": "Shipping profile form: name, phone, email, address, postal code"},
+    {"path": "#/account", "purpose": "Account settings: password and account deletion"}
+  ],
+  "playbooks": [
+    {"task": "Place an order", "steps": ["Click the Cart link in the header", "Click the Đặt hàng button"]},
+    {"task": "Add a product in a size", "steps": ["Click View <product>", "Choose the size in the Size select", "Click Add <product> to cart"]}
+  ],
+  "sensitive_elements": [
+    {"match": {"text": "Remove"}, "level": "L2"},
+    {"match": {"selector": "#delete-account"}, "level": "forbidden"},
+    {"match": {"selector": "#pay-card"}, "level": "forbidden"}
+  ],
+  "forbidden_paths": ["#/account"],
+  "notes": "Prices are in VND. The cart is stored in this tab only."
+}

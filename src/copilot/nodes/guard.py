@@ -5,8 +5,8 @@ guard_node passes through without overriding it.
 """
 
 from copilot import guardrails
-from copilot.actions import lookup_action
-from copilot.result import STATUS_NEEDS_CLARIFICATION, STATUS_NEEDS_CONFIRMATION, STATUS_NEEDS_VERIFICATION, STATUS_REFUSED
+from copilot.ui_agent import action_for
+from copilot.result import STATUS_DONE, STATUS_NEEDS_CLARIFICATION, STATUS_NEEDS_CONFIRMATION, STATUS_NEEDS_VERIFICATION, STATUS_REFUSED
 from copilot.state import CopilotState
 
 
@@ -14,7 +14,7 @@ def guard_node(state: CopilotState) -> CopilotState:
     """Evaluate action sensitivity; set status + guard_decision for routing."""
     # Pass through if plan_node already set a terminal status.
     existing_status = state.get("status", "")
-    if existing_status in (STATUS_NEEDS_CLARIFICATION, STATUS_REFUSED):
+    if existing_status in (STATUS_DONE, STATUS_NEEDS_CLARIFICATION, STATUS_REFUSED):
         return state
 
     plan = state.get("plan")
@@ -22,7 +22,7 @@ def guard_node(state: CopilotState) -> CopilotState:
         return {**state, "status": STATUS_REFUSED, "refusal_code": "no_plan"}
 
     action_name = plan.get("action_name", "")
-    action = lookup_action(action_name, state.get("tools"))
+    action = action_for(state, action_name)
     if action is None:
         return {**state, "status": STATUS_REFUSED, "refusal_code": "unknown_action"}
 

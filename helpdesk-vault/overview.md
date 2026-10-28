@@ -5,9 +5,9 @@ updated: 2026-07-16
 status: current
 ---
 
-# Co-pilot — System Overview
+# WebAgent — System Overview
 
-**TL;DR:** An embeddable AI co-pilot: one `<script>` tag gives a host site grounded, cited Q&A
+**TL;DR:** WebAgent (formerly Sitekick; code ids keep `copilot`) is an embeddable AI co-pilot: one `<script>` tag gives a host site grounded, cited Q&A
 over its own docs plus security-gated execution of host-declared actions. The widget and the LLM
 are untrusted; everything risky (sensitivity levels, identifiers, outbound HTTP) is
 server-authoritative.
@@ -22,6 +22,7 @@ outlier → clarification. Results narrate optionally; failures surface the back
 - [[wiki/security/sensitivity-model]] — server-owned L1/L2/L3
 - [[wiki/knowledge/rag-pipeline]] · [[wiki/knowledge/crawler]] — how knowledge gets in
 - [[wiki/concepts/host-actions]] — the host-declared action manifest + token forwarding
+- [[wiki/concepts/dom-agent]] — page-operating UI steps: server plans, widget executes (opt-in)
 - [[wiki/widget/embedding]] · [[wiki/widget/streaming-client]] — the browser side
 - [[wiki/llm/provider-and-models]] — one LLM seam, per-role model routing
 - [[wiki/ops/docker-and-ci]] — a built image is a passed test gate

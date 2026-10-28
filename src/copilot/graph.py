@@ -51,6 +51,7 @@ from copilot.nodes.retrieve import retrieve_node
 from copilot.result import (
     STATUS_ANSWERED,
     STATUS_BLOCKED,
+    STATUS_DONE,
     STATUS_EXECUTE,
     STATUS_EXECUTED,
     STATUS_NEEDS_CLARIFICATION,
@@ -63,8 +64,10 @@ from copilot.result import (
     error_summary,
 )
 from copilot.sensitivity import SensitivityLevel
+from copilot.site_profile import site_profile
 from copilot.state import CopilotState
 from copilot.store import PlanConflict, PlanNotFound
+from copilot.ui_agent import UiRefusal, action_from_ui_snapshot, validate_ui_args
 
 
 def _after_classify(state: CopilotState) -> str:
@@ -100,7 +103,7 @@ def _after_manager(state: CopilotState) -> str:
 def _after_guard(state: CopilotState) -> str:
     # Terminal status from plan_node (needs_clarification / refused) → respond
     existing_status = state.get("status", "")
-    if existing_status in (STATUS_NEEDS_CLARIFICATION, STATUS_REFUSED):
+    if existing_status in (STATUS_DONE, STATUS_NEEDS_CLARIFICATION, STATUS_REFUSED):
         return "respond"
 
     gd = state.get("guard_decision")
@@ -228,10 +231,17 @@ def _plan_action(plan_dict: dict[str, Any], tools: "dict[str, Any] | None"):
     else the snapshot stored at plan time (what the user was shown); else the registry.
     """
     name = plan_dict.get("action_name", "")
+    snapshot = plan_dict.get("tool_spec")
+    # A frozen DOM-agent step wins over any catalog sent with this request (a host catalog can
+    # never speak for a ui_* step): re-derive its level from the stored elements + CURRENT guide.
+    if snapshot and snapshot.get("kind") == "ui":
+        try:
+            return action_from_ui_snapshot(snapshot, site_profile().ui_guide), True, ""
+        except UiRefusal as refusal:
+            return None, True, refusal.code
     if tools is not None:
         action = tools.get(name)
         return action, True, ("role_not_permitted" if action is None else "")
-    snapshot = plan_dict.get("tool_spec")
     if snapshot:
         try:
             return action_from_snapshot(snapshot), True, ""
@@ -342,6 +352,20 @@ async def run_confirm(
     # Step 4: Re-derive the HTTPCall from (action_name, args) — never trust stored values.
     ctx = ActionBuildCtx(session_ref=session_ref, user_ref=user_ref)
 
+    # DOM-agent step: every gate above ran (ownership, level re-derive, claim). The WIDGET performs
+    # it in the user's page — no HTTP in any execution mode.
+    if action.adapter == "ui":
+        try:
+            validate_ui_args(action, action_args)
+        except ActionError:
+            return AgentResult(status=STATUS_REFUSED, refusal_code="action_build_error")
+        return AgentResult(
+            status=STATUS_EXECUTE,
+            tool_name=action_name,
+            tool_args=dict(action_args),
+            plan_id=plan_id,
+        )
+
     # host_delegated (ADR-0005 Option A): every gate above already ran (ownership,
     # level non-downgrade, role gate, L3 second factor, atomic single-use claim).
     # Validate the args through the same build path, discard the HTTPCall, and
@@ -446,6 +470,8 @@ async def run_revise(
     action, host_scoped, refusal = _plan_action(plan_dict, tools)
     if action is None:
         return AgentResult(status=STATUS_REFUSED, refusal_code=refusal or "unknown_action")
+    if action.adapter == "ui":
+        return AgentResult(status=STATUS_REFUSED, refusal_code="ui_revise_unsupported")
     # The replacement plan keeps a host spec snapshot: the fresh one when the host sent its
     # catalog with this request, else the one the original plan was made with.
     tool_snapshot = (tools_specs_for(tools, action_name) if tools is not None else None) or plan_dict.get("tool_spec")

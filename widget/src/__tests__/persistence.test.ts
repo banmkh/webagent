@@ -78,3 +78,43 @@ describe('clearPersistedTurns', () => {
     expect(localStorage.getItem(keyFor('alice'))).toBeNull()
   })
 })
+
+describe('persistTurns DOM-agent redaction', () => {
+  it('ui values stripped', () => {
+    const turns: Turn[] = [
+      {
+        role: 'assistant',
+        result: {
+          status: 'needs_confirmation',
+          plan: {
+            action_name: 'ui_fill', action_args: { fields: [{ target: 'e1', value: 'secret-xyz' }] }, sensitivity: 'L2', plan_id: 'p',
+            ui: { tool: 'ui_fill', page: '/', reason: 'value_not_from_user', elements: [{ target: 'e1', tag: 'input', type: 'text', role: '', label: 'Name', href: '', value: 'secret-xyz' }] },
+          },
+        },
+      },
+      { role: 'assistant', result: { status: 'execute', tool_name: 'ui_fill', args: { fields: [{ target: 'e1', value: 'secret-xyz' }] }, plan_id: 'p' } },
+    ]
+    persistTurns('alice', turns)
+    const raw = localStorage.getItem(keyFor('alice'))!
+    expect(raw).not.toContain('secret-xyz')
+    expect(raw).toContain('"label":"Name"')
+  })
+})
+
+describe('persistTurns ui consequences', () => {
+  it('drops consequences on ui plans', () => {
+    persistTurns('bob', [
+      {
+        role: 'assistant',
+        result: {
+          status: 'needs_confirmation',
+          plan: {
+            action_name: 'ui_select', action_args: {}, sensitivity: 'L2', plan_id: 'p', consequences: ['Select "secret-opt" in "Size"'],
+            ui: { tool: 'ui_select', page: '/', reason: '', elements: [{ target: 'e1', tag: 'select', type: '', role: '', label: 'Size', href: '' }] },
+          },
+        },
+      },
+    ])
+    expect(localStorage.getItem(keyFor('bob'))).not.toContain('secret-opt')
+  })
+})

@@ -23,12 +23,20 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from copilot import observability
+from copilot import llm, observability
 from copilot.actions import close_shared_adapter, init_shared_adapter
 from copilot.auth import verify_user_token
 from copilot.config import load_config, validate_config
 from copilot.action_manifest import MAX_REQUEST_TOOLS, ManifestError, build_request_tools
 from copilot.chain import MAX_TOOL_RESULTS, sanitize_tool_results
+from copilot.ui_agent import (
+    MAX_UI_TOOL_RESULTS,
+    UI_TOOL_NAMES,
+    DomSnapshotModel,
+    UiSnapshotError,
+    count_ui_results,
+    parse_snapshot,
+)
 from copilot.guardrails import hash_challenge, make_challenge_code
 from copilot.history import sanitize_history
 from copilot.dashboard import DASHBOARD_HTML
@@ -318,7 +326,11 @@ class ChatRequest(BaseModel):
     tools: list[ToolSpecModel] | None = Field(default=None, max_length=MAX_REQUEST_TOOLS)
     # Slice B tool chaining: outputs of tools the host executed earlier in THIS turn's loop.
     # max_length is the DoS ceiling (422); absent/null → [] → no chaining (today's behaviour).
-    tool_results: list[ToolResultModel] = Field(default_factory=list, max_length=MAX_TOOL_RESULTS)
+    # Up to MAX_UI_TOOL_RESULTS are accepted only alongside a dom_snapshot (_cap_without_snapshot).
+    tool_results: list[ToolResultModel] = Field(default_factory=list, max_length=MAX_UI_TOOL_RESULTS)
+    # DOM-agent: the page's interactive elements. Validated always; used only when
+    # COPILOT_UI_AGENT_ENABLED=true, otherwise dropped (ui_agent.py).
+    dom_snapshot: DomSnapshotModel | None = None
     # The last few prior turns, so follow-ups ("its price", "buy that one") resolve. max_length
     # is only a DoS ceiling (over-limit → 422); the server trims to the configured N regardless,
     # so a well-behaved client never approaches it.
@@ -338,6 +350,12 @@ class ChatRequest(BaseModel):
     @classmethod
     def _null_tool_results_to_default(cls, v: object) -> object:
         return [] if v is None else v
+
+    @model_validator(mode="after")
+    def _cap_without_snapshot(self) -> "ChatRequest":
+        if self.dom_snapshot is None and len(self.tool_results) > MAX_TOOL_RESULTS:
+            raise ValueError(f"tool_results: at most {MAX_TOOL_RESULTS} without a dom_snapshot")
+        return self
 
 
 class ConfirmRequest(BaseModel):
@@ -416,6 +434,18 @@ class SiteProfileDraftRequest(BaseModel):
     sample_query: str = ""
 
 
+class UiGuideUploadRequest(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    ui_guide: dict
+    base_version: int | None = None
+
+
+class UiGuideFetchRequest(BaseModel):
+    # No url field on purpose: the fetch URL is derived from COPILOT_SITE_ORIGIN only.
+    model_config = ConfigDict(extra="ignore")
+    base_version: int | None = None
+
+
 # ── Chat core (shared by /v1/chat and /v1/chat/stream) ─────────────────────────
 
 
@@ -451,7 +481,62 @@ def _stamp_verification_channel(result: AgentResult, code: str, cfg: Any) -> Non
         )
 
 
+async def _last_ui_step(request: Request, tool_results: list[dict[str, Any]], session_ref: str) -> dict[str, Any] | None:
+    """Summary of the previous UI step, read from the STORED plan (owner-checked), so plan_node
+    can refuse an identical repeat. Only a successful widget-reported last result qualifies, so a
+    failed step can be retried. Any miss is silent: the guard simply does not apply."""
+    last = tool_results[-1] if tool_results else None
+    if not last or last.get("source") != "widget" or last.get("ok") is not True or not last.get("plan_id"):
+        return None
+    try:
+        plan = await request.app.state.store.get_plan(last["plan_id"], session_ref)
+    except Exception:
+        return None
+    spec = plan.get("tool_spec") or {}
+    if spec.get("kind") != "ui":
+        return None
+    return {
+        "tool": plan.get("action_name", ""),
+        "fingerprints": [e.get("fingerprint", "") for e in spec.get("elements", [])],
+        "args": plan.get("action_args") or {},
+    }
+
+
+def _log_chat_usage(req: ChatRequest, cid: str, result: "AgentResult | None") -> None:
+    """Emit the per-request LLM usage line (counts only). Never fails a chat."""
+    try:
+        from copilot.site_profile import site_profile
+
+        ui = load_config().ui_agent_enabled and req.dom_snapshot is not None
+        plan = result.plan if result is not None and result.plan else {}
+        observability.log_llm_usage(
+            cid,
+            llm.current_usage(),
+            mode="ui" if ui else "api",
+            ui_step=count_ui_results([t.model_dump() for t in req.tool_results]) + 1 if ui else 0,
+            guide=bool(ui and site_profile().ui_guide is not None),
+            status=(result.status if result is not None else "") or "error",
+            tool=(result.tool_name if result is not None else "") or plan.get("action_name", ""),
+        )
+    except Exception as exc:
+        logger.warning("llm usage logging failed (%s)", type(exc).__name__)
+
+
 async def _run_chat_and_persist(
+    req: ChatRequest, request: Request, cid: str, issue_challenge: bool = True
+) -> tuple[AgentResult, str]:
+    """`_chat_and_persist` wrapped in per-request LLM usage accounting (llm.start_usage)."""
+    token = llm.start_usage()
+    result: AgentResult | None = None
+    try:
+        result, challenge_code = await _chat_and_persist(req, request, cid, issue_challenge)
+        return result, challenge_code
+    finally:
+        _log_chat_usage(req, cid, result)
+        llm.end_usage(token)
+
+
+async def _chat_and_persist(
     req: ChatRequest, request: Request, cid: str, issue_challenge: bool = True
 ) -> tuple[AgentResult, str]:
     """Run the chat graph and, for L2/L3, persist the plan and stamp its plan_id.
@@ -504,6 +589,14 @@ async def _run_chat_and_persist(
             else ""
         )
     scoped_tools = _request_tools(req.tools)
+    snapshot = None
+    if cfg_auth.ui_agent_enabled and req.dom_snapshot is not None:
+        try:
+            snapshot = parse_snapshot(req.dom_snapshot.model_dump(), cfg_auth)
+        except UiSnapshotError as exc:
+            raise _ChatError("invalid_dom_snapshot", f"dom_snapshot: {exc}") from exc
+        if scoped_tools and any(n in UI_TOOL_NAMES for n in scoped_tools):
+            raise _ChatError("invalid_tools", "tools: ui_* names are reserved")
     state: dict[str, Any] = {
         "message": req.message,
         "host_context": hc,
@@ -520,13 +613,23 @@ async def _run_chat_and_persist(
         ),
         # Slice B: host-executed tool outputs for chaining. Sanitized here, ephemeral state
         # only (never hc/logs/persisted plan) — see chain.py.
-        "tool_results": sanitize_tool_results([t.model_dump() for t in req.tool_results]),
+        "tool_results": sanitize_tool_results(
+            [t.model_dump() for t in req.tool_results],
+            limit=cfg_auth.max_ui_steps if snapshot else MAX_TOOL_RESULTS,
+            widget=snapshot is not None,
+        ),
         "authenticated": authenticated,
         "auth_user_ref": auth_user_ref,
         "auth_roles": auth_roles,
         "auth_bearer": auth_bearer,
         "correlation_id": cid,
     }
+    if snapshot is not None:
+        # Untrusted page data: request-only state (never hc / logs / the persisted plan).
+        state["dom_snapshot"] = snapshot
+        last_step = await _last_ui_step(request, state["tool_results"], req.host_context.session_ref)
+        if last_step is not None:
+            state["ui_last_step"] = last_step
     try:
         result, final_state = await run_chat(state)
     except Exception as exc:
@@ -549,7 +652,7 @@ async def _run_chat_and_persist(
                 correlation_id=cid,
                 ttl_seconds=cfg.plan_ttl_seconds,
                 verify_hash=verify_hash,
-                tool_spec=state["tool_specs"].get(internal_plan.get("action_name", "")),
+                tool_spec=(final_state.get("tool_specs") or state["tool_specs"]).get(internal_plan.get("action_name", "")),
             )
         except Exception as exc:
             raise _ChatError("internal_error", "Failed to persist plan") from exc
@@ -574,7 +677,7 @@ async def _run_chat_and_persist(
                 session_ref=req.host_context.session_ref,
                 correlation_id=cid,
                 ttl_seconds=cfg.plan_ttl_seconds,
-                tool_spec=state["tool_specs"].get(internal_plan.get("action_name", "")),
+                tool_spec=(final_state.get("tool_specs") or state["tool_specs"]).get(internal_plan.get("action_name", "")),
             )
             await store.claim_plan(plan_id, req.host_context.session_ref)
         except Exception as exc:
@@ -622,7 +725,7 @@ async def chat(
     try:
         result, challenge_code = await _run_chat_and_persist(req, request, cid)
     except _ChatError as exc:
-        return _error(exc.code, exc.message, cid, 422 if exc.code == "invalid_tools" else 500)
+        return _error(exc.code, exc.message, cid, 422 if exc.code in ("invalid_tools", "invalid_dom_snapshot") else 500)
     headers = {CHALLENGE_HEADER: challenge_code} if challenge_code else None
     return JSONResponse(content=result.to_dict(), headers=headers)
 
@@ -1069,6 +1172,90 @@ async def admin_site_profile_list(
     return JSONResponse(content={"versions": rows})
 
 
+async def _save_ui_guide_draft(
+    request: Request, base_version: int | None, guide: Any, source: str
+) -> int | None:
+    """Draft = base profile (given version, else the active one, else the default) + this guide.
+    None when `base_version` does not exist. Never activates."""
+    import dataclasses
+
+    from copilot.site_profile import DEFAULT_PROFILE
+
+    store = request.app.state.profile_store
+    if base_version is not None:
+        base = await store.get(base_version)
+        if base is None:
+            return None
+    else:
+        base = await store.get_active() or DEFAULT_PROFILE
+    return await store.save_draft(dataclasses.replace(base, ui_guide=guide), source=source)
+
+
+@app.put("/v1/admin/site-profile/ui-guide")
+async def admin_ui_guide_upload(
+    req: UiGuideUploadRequest, request: Request, _auth: None = Depends(verify_admin_token)
+) -> JSONResponse:
+    """Store an operator-uploaded Host UI Guide as a DRAFT profile version (human activates)."""
+    from copilot.site_profile import SiteProfileError, parse_ui_guide
+
+    cid = str(uuid.uuid4())
+    try:
+        guide = parse_ui_guide(req.ui_guide)
+    except SiteProfileError as exc:
+        return _error("invalid_ui_guide", str(exc), cid, 400)
+    version = await _save_ui_guide_draft(request, req.base_version, guide, "upload")
+    if version is None:
+        return _error("not_found", f"No site profile version {req.base_version}", cid, 404)
+    return JSONResponse(content={
+        "version": version, "status": "draft", "source": "upload", "ui_guide_sha256": guide.content_sha256,
+    })
+
+
+@app.post("/v1/admin/site-profile/ui-guide/fetch-well-known")
+async def admin_ui_guide_fetch_well_known(
+    req: UiGuideFetchRequest, request: Request, _auth: None = Depends(verify_admin_token)
+) -> JSONResponse:
+    """Fetch <COPILOT_SITE_ORIGIN>/.well-known/copilot-guide.json into a DRAFT. Admin-triggered
+    only (never per chat); the URL is derived from config, so the caller cannot aim the fetch."""
+    from copilot.crawl.fetcher import HttpFetcher
+    from copilot.crawl.ssrf import SsrfError
+    from copilot.site_profile import SiteProfileError, parse_ui_guide
+
+    cid = str(uuid.uuid4())
+    cfg = load_config()
+    if not cfg.site_origin:
+        return _error("site_origin_unset", "COPILOT_SITE_ORIGIN is not set", cid, 400)
+    url = cfg.site_origin + "/.well-known/copilot-guide.json"
+    fetcher = HttpFetcher(
+        timeout=5.0, user_agent=cfg.crawl_user_agent, allow_private=cfg.crawl_allow_private, max_bytes=65536
+    )
+    try:
+        fetched = await run_in_threadpool(fetcher, url)
+    except SsrfError as exc:
+        return _error("ssrf_rejected", str(exc), cid, 400)
+    except Exception as exc:
+        return _error("guide_fetch_failed", f"fetch failed ({type(exc).__name__})", cid, 502)
+    finally:
+        fetcher.close()
+    if fetched.status != 200:
+        return _error("guide_fetch_failed", f"guide fetch returned HTTP {fetched.status}", cid, 502)
+    if fetched.truncated:
+        return _error("guide_too_large", "guide exceeds 64 KiB", cid, 413)
+    if fetched.content_type.split(";")[0].strip().lower() != "application/json":
+        return _error("guide_bad_content_type", "guide must be served as application/json", cid, 502)
+    try:
+        guide = parse_ui_guide(json.loads(fetched.text))
+    except (ValueError, SiteProfileError) as exc:
+        return _error("invalid_ui_guide", str(exc), cid, 400)
+    version = await _save_ui_guide_draft(request, req.base_version, guide, "well_known")
+    if version is None:
+        return _error("not_found", f"No site profile version {req.base_version}", cid, 404)
+    return JSONResponse(content={
+        "version": version, "status": "draft", "source": "well_known",
+        "ui_guide_sha256": guide.content_sha256, "url": url,
+    })
+
+
 @app.get("/v1/admin/site-profile/{version}")
 async def admin_site_profile_get(
     version: int, request: Request, _auth: None = Depends(verify_admin_token)
@@ -1088,14 +1275,33 @@ async def admin_site_profile_activate(
 ) -> JSONResponse:
     """Activate a drafted version (the human review gate) and refresh the live singleton."""
     from copilot.profile_store import ProfileNotFound
-    from copilot.site_profile import set_db_active_profile
+    from copilot.site_profile import SiteProfileError, render_ui_guide, set_db_active_profile
 
     cid = str(uuid.uuid4())
     store = request.app.state.profile_store
+    # Re-validate the stored draft BEFORE activating: a guide that no longer parses (or renders
+    # over its cap) must never go live.
+    try:
+        profile = await store.get(version)
+    except SiteProfileError as exc:
+        return _error("invalid_ui_guide", str(exc), cid, 422)
+    if profile is None:
+        return _error("not_found", f"No site profile version {version}", cid, 404)
+    if profile.ui_guide is not None and len(render_ui_guide(profile.ui_guide)) > 6000:
+        return _error("invalid_ui_guide", "rendered ui_guide exceeds 6000 chars", cid, 422)
+    try:
+        previous = await store.get_active()
+    except SiteProfileError:
+        previous = None
     try:
         await store.activate(version)
     except ProfileNotFound:
         return _error("not_found", f"No site profile version {version}", cid, 404)
     # Take effect immediately (single-worker default). Multi-worker would need a restart / re-read.
     set_db_active_profile(await store.get_active())
-    return JSONResponse(content={"version": version, "status": "active"})
+    new_sha = profile.ui_guide.content_sha256 if profile.ui_guide is not None else ""
+    old_sha = previous.ui_guide.content_sha256 if previous is not None and previous.ui_guide is not None else ""
+    return JSONResponse(content={
+        "version": version, "status": "active",
+        "ui_guide": {"sha256": new_sha, "previous_sha256": old_sha, "changed": new_sha != old_sha},
+    })

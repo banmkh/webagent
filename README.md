@@ -1,6 +1,9 @@
-# Sitekick — the embeddable AI co-pilot for any website
+# WebAgent — the embeddable AI co-pilot for any website
 
-**Sitekick** is an embeddable, multi-agent AI co-pilot for host websites. A FastAPI + LangGraph service that
+*WebAgent: Xây dựng framework nhúng trợ lý ảo AI hỗ trợ người dùng trên website.*
+(Display name only — the `copilot` package, `COPILOT_*` env vars and `window.Copilot` keep their names.)
+
+**WebAgent** is an embeddable, multi-agent AI co-pilot for host websites. A FastAPI + LangGraph service that
 answers questions from a site's docs (grounded RAG with abstention) and performs **host-declared
 actions** on the user's behalf, dropped into any site as a single `<script>` widget.
 
@@ -306,6 +309,9 @@ LLM call at all).
 | `src/copilot/actions.py` · `action_manifest.py` | Host-declared actions, sensitivity, IDOR guard, closed-set (`enum`) args |
 | `src/copilot/chain.py` | Tool chaining: `tool_results` sanitizing, `$result:` refs, `done` recovery |
 | `src/copilot/capabilities.py` | "What can you do?" — deterministic catalog-derived reply, pre-LLM short-circuit |
+| `src/copilot/ui_agent.py` · `textutil.py` | DOM agent: snapshot parsing, structural L1/L2/refuse rules, frozen UI-step actions, nonce-fenced prompt note |
+| `widget/src/dom-snapshot.ts` · `dom-actions.ts` · `ui-agent.ts` | Page snapshot, step executor, client loop (framework-free core) |
+| `scripts/ui_bench.py` | Aggregates per-request LLM usage lines (`COPILOT_USAGE_LOG`) into a task table |
 | `src/copilot/guardrails.py` | Sensitivity routing + the L3 challenge-code verifier |
 | `src/copilot/llm.py` | LLM client (retries; thinking-off + streaming defaults for local backends) |
 | `scripts/build_steamclone_manifest.py` · `manifests/` | Generates the host action catalog from the steam-clone tool registry |
@@ -337,6 +343,30 @@ uvicorn copilot.app:app --reload
 token caps); `/set-llm <url>` (Claude Code command) rewrites it and recreates the container when a tunnel
 rotates. Key switches: `COPILOT_EXECUTION_MODE=dispatch|host_delegated`, `COPILOT_LLM_THINKING`,
 `COPILOT_LLM_STREAM`, `COPILOT_VERIFY_PEPPER`, `COPILOT_VERIFY_MAX_ATTEMPTS`. See `.env.example`.
+
+## DOM agent (opt-in): operate the page itself
+
+For hosts with no API for an action, the widget sends a snapshot of the page's interactive elements; the
+server plans **one** `ui_click` / `ui_fill` / `ui_select` at a time and decides its level from the element's
+structure (L1 auto, L2 confirm card, or refused — never L3; payment, card/password fields, delete-account
+are refused). The widget performs the step in the user's own session; the loop stops at 8 steps. Off by
+default: needs `COPILOT_UI_AGENT_ENABLED=true`, `COPILOT_SITE_ORIGIN`, and `data-ui-agent="true"` on the
+script tag. Partners can publish an optional tighten-only guide
+(`/.well-known/copilot-guide.json`) — see [`docs/host-ui-guide.md`](docs/host-ui-guide.md); design in
+`helpdesk-vault/wiki/concepts/dom-agent.md`.
+
+Demo run (hash-routed shop in `widget/demo-shop.html`):
+
+```sh
+cd widget && npm run build && python3 -m http.server 8080       # shop + dist + guide
+COPILOT_UI_AGENT_ENABLED=true COPILOT_SITE_ORIGIN=http://localhost:8080 \
+COPILOT_CORS_ORIGINS=http://localhost:8080 COPILOT_SERVICE_TOKEN=demo-token-123 \
+CRAWL_ALLOW_PRIVATE=true COPILOT_DEV_MODE=true COPILOT_ACTIONS_MANIFEST='{"version":1,"actions":[]}' \
+uvicorn copilot.app:app --port 8095                              # then open :8080/demo-shop.html
+```
+
+Known limits: full-document navigation ends the loop; a misleading label on a plain JS button runs at L1.
+Token/LLM-call measurements are not yet recorded (pending, user-approved live run).
 
 ## Tests & Docker
 

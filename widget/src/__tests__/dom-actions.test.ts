@@ -1,0 +1,122 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { executeUiStep } from '../dom-actions'
+import { takeSnapshot, type Registry } from '../dom-snapshot'
+
+function setup(html: string): { registry: Registry; run: (tool: string, args: Record<string, unknown>, extra?: object) => ReturnType<typeof executeUiStep> } {
+  document.body.innerHTML = html
+  const { registry } = takeSnapshot(document)
+  return {
+    registry,
+    run: (tool, args, extra = {}) =>
+      executeUiStep(tool, args, registry, {
+        doc: document,
+        win: window as Window & typeof globalThis,
+        expectedOrigin: location.origin,
+        settleMs: 0,
+        ...extra,
+      }),
+  }
+}
+
+beforeEach(() => {
+  document.body.innerHTML = ''
+})
+
+describe('executeUiStep', () => {
+  it('click', async () => {
+    const { run } = setup('<button type="button" id="b">Add</button>')
+    const spy = vi.fn()
+    document.getElementById('b')!.addEventListener('click', spy)
+    const out = await run('ui_click', { target: 'e1' })
+    expect(spy).toHaveBeenCalledOnce()
+    expect(out).toEqual({ ok: true, outcome: 'clicked "Add"' })
+  })
+
+  it('fill sets value and fires input+change', async () => {
+    const { run } = setup('<input id="n" aria-label="Name" /><textarea id="t" aria-label="Addr"></textarea>')
+    const events: string[] = []
+    for (const id of ['n', 't']) for (const ev of ['input', 'change']) document.getElementById(id)!.addEventListener(ev, () => events.push(`${id}:${ev}`))
+    const out = await run('ui_fill', { fields: [{ target: 'e1', value: 'Nguyen' }, { target: 'e2', value: '12 Ly' }] })
+    expect((document.getElementById('n') as HTMLInputElement).value).toBe('Nguyen')
+    expect((document.getElementById('t') as HTMLTextAreaElement).value).toBe('12 Ly')
+    expect(events).toEqual(['n:input', 'n:change', 't:input', 't:change'])
+    expect(out.outcome).toBe('filled 2 field(s)')
+  })
+
+  it('select fires change', async () => {
+    const { run } = setup('<select id="s" aria-label="Size"><option value="S">Small</option><option value="M">Medium</option></select>')
+    const spy = vi.fn()
+    document.getElementById('s')!.addEventListener('change', spy)
+    const out = await run('ui_select', { target: 'e1', value: 'medium' })
+    expect((document.getElementById('s') as HTMLSelectElement).value).toBe('M')
+    expect(spy).toHaveBeenCalledOnce()
+    expect(out.outcome).toBe('selected "Medium"')
+  })
+
+  it('origin mismatch aborts', async () => {
+    const { run } = setup('<button>Add</button>')
+    expect(await run('ui_click', { target: 'e1' }, { expectedOrigin: 'http://other.example' })).toMatchObject({ ok: false, abort: 'origin_changed' })
+  })
+
+  it('removed element -> page_changed', async () => {
+    const { run } = setup('<button id="b">Add</button>')
+    document.getElementById('b')!.remove()
+    expect(await run('ui_click', { target: 'e1' })).toMatchObject({ abort: 'page_changed' })
+  })
+
+  it('label changed -> page_changed', async () => {
+    const { run } = setup('<button id="b">Add</button>')
+    document.getElementById('b')!.textContent = 'Delete'
+    expect(await run('ui_click', { target: 'e1' })).toMatchObject({ abort: 'page_changed' })
+  })
+
+  it('frozen preimage mismatch -> page_changed', async () => {
+    const { run } = setup('<button id="b" type="button">Add</button>')
+    const frozen = new Map([['e1', 'button|button||Something else|']])
+    expect(await run('ui_click', { target: 'e1' }, { frozen })).toMatchObject({ abort: 'page_changed' })
+    const ok = new Map([['e1', 'button|button||Add|']])
+    expect(await run('ui_click', { target: 'e1' }, { frozen: ok })).toMatchObject({ ok: true })
+  })
+
+  it('refuses inside widget root', async () => {
+    const { run } = setup('<div id="w"><button>In widget</button></div>')
+    expect(await run('ui_click', { target: 'e1' }, { widgetRoot: document.getElementById('w') })).toMatchObject({ abort: 'refused_widget' })
+  })
+
+  it('refuses target=_blank and cross-origin anchors', async () => {
+    const { run } = setup('<a href="/x" target="_blank">New tab</a><a href="https://evil.example/">Out</a><a href="javascript:void(0)">Js</a>')
+    expect(await run('ui_click', { target: 'e1' })).toMatchObject({ abort: 'refused_cross_origin' })
+    expect(await run('ui_click', { target: 'e2' })).toMatchObject({ abort: 'refused_cross_origin' })
+    expect(await run('ui_click', { target: 'e3' })).toMatchObject({ abort: 'refused_cross_origin' })
+  })
+
+  it('refuses sensitive and fills nothing when any field is refused', async () => {
+    const { run } = setup('<input id="n" aria-label="Name" /><input id="p" type="password" aria-label="Pw" />')
+    const out = await run('ui_fill', { fields: [{ target: 'e1', value: 'x' }, { target: 'e2', value: 'y' }] })
+    expect(out).toMatchObject({ abort: 'refused_sensitive' })
+    expect((document.getElementById('n') as HTMLInputElement).value).toBe('')
+  })
+
+  it('rejects unknown targets, wrong tool/element pairs and bad args', async () => {
+    const { run } = setup('<button>Go</button>')
+    expect(await run('ui_click', { target: 'e9' })).toMatchObject({ abort: 'invalid' })
+    expect(await run('ui_fill', { fields: [{ target: 'e1', value: 'x' }] })).toMatchObject({ abort: 'invalid' })
+    expect(await run('ui_select', { target: 'e1', value: 'x' })).toMatchObject({ abort: 'invalid' })
+    expect(await run('ui_nope', {})).toMatchObject({ abort: 'invalid' })
+  })
+
+  it('outcome contains no value', async () => {
+    const { run } = setup('<input aria-label="Name" />')
+    const out = await run('ui_fill', { fields: [{ target: 'e1', value: 'secret-xyz' }] })
+    expect(JSON.stringify(out)).not.toContain('secret-xyz')
+  })
+})
+
+describe('executeUiStep select by normalized value', () => {
+  it('matches the server-normalized option value', async () => {
+    const { run } = setup('<select id="s" aria-label="Size"><option value=" M `x`">Medium</option></select>')
+    const out = await run('ui_select', { target: 'e1', value: 'M x' })
+    expect(out.ok).toBe(true)
+    expect((document.getElementById('s') as HTMLSelectElement).value).toBe(' M `x`')
+  })
+})

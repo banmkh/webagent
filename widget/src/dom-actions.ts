@@ -1,0 +1,172 @@
+// Framework-free executor for one server-planned UI step. Imports only dom-snapshot.ts and
+// standard DOM types so a future extension content script can reuse it unchanged.
+//
+// The server decided the level; this file is the last line of defence in the user's own browser:
+// before touching anything it re-checks origin, element identity (preimage), widget-root
+// membership, sensitivity and anchor destination. Outcomes never contain typed values.
+
+import {
+  describe,
+  normalizeLabel,
+  OVERLAY_ATTR,
+  preimage,
+  type ExcludeInput,
+  type Registry,
+} from './dom-snapshot'
+
+export type UiAbort =
+  | 'origin_changed'
+  | 'page_changed'
+  | 'refused_widget'
+  | 'refused_sensitive'
+  | 'refused_cross_origin'
+  | 'invalid'
+
+export interface StepOutcome {
+  ok: boolean
+  outcome: string
+  abort?: UiAbort
+}
+
+export interface ExecuteOptions {
+  doc: Document
+  win: Window & typeof globalThis
+  // Elements (the widget's mount / host root) that must never be acted on.
+  widgetRoot?: ExcludeInput
+  expectedOrigin: string
+  // ref -> preimage frozen by the server on a confirmed plan; must equal the live preimage.
+  frozen?: Map<string, string>
+  settleMs?: number
+}
+
+const FILL_INPUT_TYPES = new Set([
+  '', 'text', 'search', 'email', 'tel', 'url', 'number', 'date', 'month', 'week', 'time', 'datetime-local',
+])
+
+class Abort extends Error {
+  constructor(public code: UiAbort) {
+    super(code)
+  }
+}
+
+function fail(abort: UiAbort): StepOutcome {
+  return { ok: false, outcome: `step aborted: ${abort}`, abort }
+}
+
+export function highlight(el: Element, ms: number, doc: Document = el.ownerDocument): () => void {
+  const r = el.getBoundingClientRect()
+  const box = doc.createElement('div')
+  box.setAttribute(OVERLAY_ATTR, '')
+  box.style.cssText =
+    `position:fixed;left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;` +
+    'outline:3px solid #f59e0b;background:rgba(245,158,11,.15);pointer-events:none;z-index:2147483646'
+  doc.body.append(box)
+  const remove = (): void => box.remove()
+  setTimeout(remove, ms)
+  return remove
+}
+
+function resolve(ref: unknown, registry: Registry, opts: ExecuteOptions): { el: Element; desc: ReturnType<typeof describe> } {
+  if (typeof ref !== 'string') throw new Abort('invalid')
+  const entry = registry.get(ref)
+  if (!entry) throw new Abort('invalid')
+  const el = entry.el.deref()
+  if (!el || !el.isConnected) throw new Abort('page_changed')
+  const desc = describe(el, opts.doc)
+  const live = preimage(desc)
+  if (live !== entry.preimage) throw new Abort('page_changed')
+  const frozen = opts.frozen?.get(ref)
+  if (opts.frozen && frozen !== live) throw new Abort('page_changed')
+  const roots = Array.isArray(opts.widgetRoot) ? opts.widgetRoot : [opts.widgetRoot]
+  if (roots.some((r) => r && r.contains(el))) throw new Abort('refused_widget')
+  if (desc.sensitive) throw new Abort('refused_sensitive')
+  return { el, desc }
+}
+
+function sameOrigin(url: string, base: string): boolean {
+  try {
+    return new URL(url, base).origin === new URL(base).origin
+  } catch {
+    return false
+  }
+}
+
+function checkClickTarget(el: Element, desc: ReturnType<typeof describe>, opts: ExecuteOptions): void {
+  const base = opts.win.location.href
+  if (desc.tag === 'a' && (desc.target_blank || !sameOrigin(desc.href, base))) throw new Abort('refused_cross_origin')
+  if (desc.in_form && desc.form_action && !sameOrigin(desc.form_action, base)) throw new Abort('refused_cross_origin')
+  const formaction = el.getAttribute('formaction')
+  if (formaction && !sameOrigin(formaction, opts.doc.baseURI)) throw new Abort('refused_cross_origin')
+  if (desc.disabled) throw new Abort('invalid')
+}
+
+function setNativeValue(el: HTMLInputElement | HTMLTextAreaElement, value: string, win: Window & typeof globalThis): void {
+  const proto = el instanceof win.HTMLTextAreaElement ? win.HTMLTextAreaElement.prototype : win.HTMLInputElement.prototype
+  Object.getOwnPropertyDescriptor(proto, 'value')?.set?.call(el, value)
+  el.dispatchEvent(new win.Event('input', { bubbles: true }))
+  el.dispatchEvent(new win.Event('change', { bubbles: true }))
+}
+
+function settle(ms: number): Promise<void> {
+  return new Promise((r) => setTimeout(r, ms))
+}
+
+export async function executeUiStep(
+  tool: string,
+  args: Record<string, unknown>,
+  registry: Registry,
+  opts: ExecuteOptions,
+): Promise<StepOutcome> {
+  const { win, settleMs = 300 } = opts
+  try {
+    if (win.location.origin !== opts.expectedOrigin) throw new Abort('origin_changed')
+
+    if (tool === 'ui_click') {
+      const { el, desc } = resolve(args.target, registry, opts)
+      checkClickTarget(el, desc, opts)
+      highlight(el, 600, opts.doc)
+      ;(el as HTMLElement).click()
+      await settle(settleMs)
+      return { ok: true, outcome: `clicked "${desc.label}"` }
+    }
+
+    if (tool === 'ui_fill') {
+      const fields = args.fields
+      if (!Array.isArray(fields) || fields.length === 0) throw new Abort('invalid')
+      // Validate every field before touching any, so a refusal never leaves a half-filled form.
+      const planned = fields.map((f: { target?: unknown; value?: unknown }) => {
+        if (!f || typeof f.value !== 'string') throw new Abort('invalid')
+        const { el, desc } = resolve(f.target, registry, opts)
+        const fillable = desc.tag === 'textarea' || (desc.tag === 'input' && FILL_INPUT_TYPES.has(desc.type))
+        if (!fillable || desc.disabled) throw new Abort('invalid')
+        return { el: el as HTMLInputElement | HTMLTextAreaElement, value: f.value }
+      })
+      for (const { el, value } of planned) {
+        highlight(el, 600, opts.doc)
+        setNativeValue(el, value, win)
+      }
+      await settle(settleMs)
+      return { ok: true, outcome: `filled ${planned.length} field(s)` }
+    }
+
+    if (tool === 'ui_select') {
+      const { el, desc } = resolve(args.target, registry, opts)
+      if (desc.tag !== 'select' || desc.disabled || typeof args.value !== 'string') throw new Abort('invalid')
+      const want = args.value.toLowerCase()
+      const option = Array.from((el as HTMLSelectElement).options).find(
+        (o) => o.value === args.value || normalizeLabel(o.value, 80) === args.value || o.text.trim().toLowerCase() === want,
+      )
+      if (!option) throw new Abort('invalid')
+      highlight(el, 600, opts.doc)
+      ;(el as HTMLSelectElement).value = option.value
+      el.dispatchEvent(new win.Event('change', { bubbles: true }))
+      await settle(settleMs)
+      return { ok: true, outcome: `selected "${normalizeLabel(option.text, 80)}"` }
+    }
+
+    throw new Abort('invalid')
+  } catch (err) {
+    if (err instanceof Abort) return fail(err.code)
+    throw err
+  }
+}

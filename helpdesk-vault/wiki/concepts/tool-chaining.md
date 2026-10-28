@@ -99,6 +99,10 @@ the same `action.build` validation as an LLM-typed arg. All [[wiki/security/guar
 invariants (level non-downgrade, single-use claim, fresh-context re-derive, L3 lock) are
 untouched — a chained L2/L3 step still pauses for confirm exactly as before.
 
+## Widget-originated results (2026-10-29)
+
+The DOM agent ([[wiki/concepts/dom-agent]]) reuses this loop, but the `tool_results` come from the **widget**, not the host backend: they are untrusted. `sanitize_tool_results(widget=True)` coerces them to a fixed shape (`outcome`/`url` normalized, no values), a `source:"widget"` result can never be the target of a `$result:` ref, and the cap is 8 (not 5) when a `dom_snapshot` is present; more than 5 without a snapshot is 422. At 8 UI results classify returns `done` with zero LLM calls.
+
 ## Steam-clone side (m2.5-b)
 
 Host loop in `copilot_chat.chat()`: execute → append `{plan_id, tool_name, args, ok, output}`

@@ -17,6 +17,8 @@ sources: ["src/copilot/site_profile.py", "src/copilot/nodes/classify.py", "src/c
 - [[wiki/concepts/site-profile/phase4-store-drafter]] — the versioned store + LLM drafter (shipped)
 - [[wiki/concepts/site-profile/phase4-admin-flow]] — the admin draft→review→activate API + lifespan warming
 
+- **`ui_guide` (2026-10-29)** — optional tighten-only key (`site_profile.py` `parse_ui_guide`): site_map, playbooks, sensitive_elements, forbidden_paths, notes; reject-not-truncate caps, 6000-char render cap, server-set sha256. Admin: `PUT /v1/admin/site-profile/ui-guide`, `POST …/ui-guide/fetch-well-known` (URL from `COPILOT_SITE_ORIGIN` only; draft; review text before activate), activate reports hashes. Env/file profile shadows a DB guide. See [[wiki/concepts/dom-agent]], `docs/host-ui-guide.md`.
+
 ## See also
 
 - [[wiki/ops/configuration]] — the `COPILOT_SITE_PROFILE*` env keys

@@ -1,20 +1,22 @@
-# Co-Pilot Framework — Project Brief
+# WebAgent — Project Brief
 
 ## 1. Project
-An embeddable, plug-and-play **multi-agent AI co-pilot framework** delivered as a tiny chat widget.
+**WebAgent** (display name since 2026-10-16; code ids stay `copilot`): an embeddable, plug-and-play
+**multi-agent AI co-pilot framework** delivered as a tiny chat widget.
 Once embedded in a host website it discovers the site's docs/layout/features and assists end-users —
 answering questions and executing on-screen actions (API-first, with a UI-automation fallback), gated
 by a 3-tier sensitivity model.
 
 **Current status:** slice 1 shipped — the Python FastAPI + LangGraph agent core (classification,
-orchestration graph, 3-tier sensitivity guardrail engine, API-first action registry). Widget is a stub.
+orchestration graph, 3-tier sensitivity guardrail engine, API-first action registry). Since then: host-declared actions, tool chaining, L3 challenge codes, and
+(2026-10-29) the **DOM-agent UI-step path** — see `helpdesk-vault/wiki/concepts/dom-agent.md`.
 
 ## 2. Tech Stack
 - **Agent backend:** Python 3.12, FastAPI + LangGraph (`StateGraph`), `openai` SDK against OpenRouter.
 - **Widget:** TypeScript + Vite + React (embeddable floating chat widget). Currently a stub.
 - **Runtime:** Docker (multi-stage; builder stage runs `pytest` — docker-first CI). Single uvicorn worker
   until the persistent plan store lands.
-- **Source control:** Git, default + integration branch `main`; work flows through `feature/*` → PR → `main`.
+- **Source control:** Git, default `main`, integration branch `v3`; work flows through `feature/*` → PR → `v3`.
 
 ## 3. Architecture (agent core)
 `classify → build_plan → guard → {execute | respond}`; plan builds but never dispatches. A separate
@@ -33,10 +35,13 @@ How the co-pilot reaches the host website — decided, and what is explicitly ou
 - **API-first (built):** the `ExecutionAdapter` seam. `ApiExecutionAdapter` issues plain `httpx` HTTP
   calls to the host's own API at `HOST_API_BASE_URL` (`src/copilot/actions.py`). Primary path for any
   host action that maps to a native API.
-- **UI/form automation fallback (deferred stub):** for host actions with no API, a future
-  `ui_automation` adapter drives the page programmatically (DOM/form fill + click, browser-driver /
-  Playwright-style). Today it's `_UiAutomationStub` raising `NotImplementedError`. Dynamic UI grounding
-  (capturing the active page's DOM/buttons/forms on demand) belongs to this later slice.
+- **DOM-agent UI steps (built, opt-in, 2026-10-29):** for actions with no API the widget sends a page
+  `dom_snapshot`; the **server plans** one `ui_click`/`ui_fill`/`ui_select` (level L1/L2/refuse from element
+  structure, never L3) and the **widget executes** it in the user's session (`adapter="ui"`, zero server
+  HTTP). Needs `COPILOT_UI_AGENT_ENABLED` + `data-ui-agent`. Optional tighten-only Host UI Guide. See
+  `helpdesk-vault/wiki/concepts/dom-agent.md`, `docs/host-ui-guide.md`.
+- **Server-side UI automation adapter (deferred stub):** a future `ui_automation` adapter driving a
+  headless browser (Playwright-style). Today `_UiAutomationStub` raises `NotImplementedError`.
 - **Per-request catalog (host_delegated, 2026-08-30):** the host may send `tools` with each planner
   call — exactly the tools this user may use; the planner plans only against them and snapshots the
   chosen spec on the plan (`helpdesk-vault/wiki/concepts/host-actions/per-request-catalog.md`). The
@@ -55,8 +60,8 @@ How the co-pilot reaches the host website — decided, and what is explicitly ou
   re-derive on confirm; single-use plan claim; L3 second-factor lock. Do not weaken these.
 - **Never trust caller-supplied identity without the auth gate.** `session_ref`/`user_ref` are only trusted
   behind the `COPILOT_SERVICE_TOKEN` gate or an upstream auth proxy.
-- Deferred surfaces stay clean stubs/TODOs — no half-implementations: crawl+RAG knowledge base, DOM
-  grounding, UI-automation fallback adapter, DB persistence. (Real L3 2FA shipped 2026-08-26:
+- Deferred surfaces stay clean stubs/TODOs — no half-implementations: crawl+RAG knowledge base,
+  server-side UI automation adapter, DB persistence. (Real L3 2FA shipped 2026-08-26:
   host-delivered challenge codes — `helpdesk-vault/wiki/security/guardrails/verification.md`.)
 - Tests are the gate — keep `pytest` green; add tests with behavior. Docker builder-stage `pytest` is CI.
 - No `--no-verify`, no force-push to `main`, no destructive ops without explicit authorization.

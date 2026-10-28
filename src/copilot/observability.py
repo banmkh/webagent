@@ -12,10 +12,14 @@ DSN or tokens.
 from __future__ import annotations
 
 import datetime as _dt
+import json
+import logging
+import threading
 import uuid
 from typing import Any
 
 from copilot import db
+from copilot.config import load_config
 
 
 def _jsonable(value: Any) -> Any:
@@ -195,3 +199,42 @@ def list_plans(dsn: str, limit: int = 50) -> list[dict[str, Any]]:
                 (limit,),
             )
             return _rows(cur)
+
+
+# ── Per-request LLM usage (counts only) ────────────────────────────────────────
+
+_USAGE_LOGGER = logging.getLogger("copilot.usage")
+_USAGE_FILE_LOCK = threading.Lock()
+
+
+def log_llm_usage(
+    correlation_id: str,
+    usage: Any,
+    *,
+    mode: str,
+    ui_step: int,
+    guide: bool,
+    status: str,
+    tool: str,
+) -> None:
+    """One JSON line per chat request: LLM call/token COUNTS plus the outcome. `tool` is the
+    action/tool NAME only — never labels, typed values, prompt text or the snapshot. When
+    COPILOT_USAGE_LOG is set the line is also appended to that file (the bench reads it)."""
+    line = json.dumps({
+        "event": "llm_usage",
+        "correlation_id": correlation_id,
+        "llm_calls": getattr(usage, "llm_calls", 0),
+        "prompt_tokens": getattr(usage, "prompt_tokens", 0),
+        "completion_tokens": getattr(usage, "completion_tokens", 0),
+        "usage_missing": getattr(usage, "usage_missing", 0),
+        "mode": mode,
+        "ui_step": ui_step,
+        "guide": guide,
+        "status": status,
+        "tool": tool,
+    })
+    _USAGE_LOGGER.info(line)
+    path = load_config().usage_log_path
+    if path:
+        with _USAGE_FILE_LOCK, open(path, "a", encoding="utf-8") as f:
+            f.write(line + "\n")

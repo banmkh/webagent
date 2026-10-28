@@ -13,6 +13,8 @@ An adapter is the runtime that turns an `HTTPCall` into a real effect, behind th
 - **`ApiExecutionAdapter(base_url)`** is the real one. It lazily creates and **reuses** a single `httpx.AsyncClient`, issues `request(method, base_url + path, json=body)` — attaching `Authorization: Bearer <bearer>` when one is supplied — parses the response as JSON (falling back to text, `None` if the body is empty), and returns `{status_code, ok: resp.is_success, body}`. Its `aclose` releases the client. The app owns this as a process-wide singleton via `init_shared_adapter` (`:330`), `close_shared_adapter` (`:336`), and `get_shared_adapter` (`:344`) — lifecycle managed in the [[wiki/architecture/http-api|app lifespan]].
 - **`_UiAutomationStub`** (`src/copilot/actions.py:314`) raises `NotImplementedError` — a placeholder for a future UI-automation adapter.
 
+- **`adapter="ui"`** (2026-10-29) is **widget-executed** and is *not* the `_UiAutomationStub`: `execute_node`/`run_confirm` return the `execute` descriptor for `ui_*` actions before `get_adapter`, so no server HTTP happens in any mode (`get_adapter("ui")` is deliberately unreachable). The server-side `ui_automation` adapter stays a deferred stub. See [[wiki/concepts/dom-agent]].
+
 `get_adapter(name)` (`src/copilot/actions.py:353`) resolves `"api"` to the shared singleton, `"ui_automation"` to the stub, and raises `ValueError` for anything else.
 
 ## host_delegated mode (2026-08-19, ADR-0005 Option A) — no adapter at all

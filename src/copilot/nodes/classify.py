@@ -6,13 +6,15 @@ The classify prompt NEVER asks the LLM for a sensitivity level or any *_id field
 
 import logging
 import re
+import secrets
 
 from copilot import capabilities, llm
 from copilot.actions import catalog
 from copilot.chain import lenient_done, tool_results_note
 from copilot.config import load_config
 from copilot.history import fallback_query, history_note, is_followup
-from copilot.site_profile import SiteProfile, site_profile
+from copilot.site_profile import SiteProfile, render_ui_guide, site_profile
+from copilot.ui_agent import UiPrompt, count_ui_results, render_snapshot_note, ui_rules_block, ui_tool_actions
 from copilot.jsonutil import extract_json
 from copilot.result import STATUS_ANSWERED, STATUS_DONE, STATUS_NEEDS_CLARIFICATION
 from copilot.state import CopilotState
@@ -53,9 +55,15 @@ def _site_ref(profile: SiteProfile) -> str:
     return profile.domain.strip() or profile.name.strip() or "a website"
 
 
-def _build_system_prompt(profile: SiteProfile, actions: "list | None" = None) -> str:
+def _build_system_prompt(
+    profile: SiteProfile, actions: "list | None" = None, ui: "UiPrompt | None" = None
+) -> str:
     # `actions` = the request-scoped catalog when the host sent `tools`; else the registry.
+    # `ui` (DOM-agent request only): operator guide text after the framing, the UI tools after the
+    # host actions, the UI rules after the immutable Rules. None → the legacy prompt, byte-for-byte.
     actions = catalog() if actions is None else actions
+    if ui is not None:
+        actions = [*actions, *ui.tools]
     lines: list[str] = []
     for action in actions:
         arg_parts: list[str] = []
@@ -84,7 +92,10 @@ def _build_system_prompt(profile: SiteProfile, actions: "list | None" = None) ->
     if profile.out_of_scope_handling.strip():
         framing += f" For unrelated requests: {profile.out_of_scope_handling.strip()}."
 
-    return (
+    if ui is not None and ui.guide_text:
+        framing += "\n\n" + ui.guide_text
+
+    prompt = (
         f"{framing}\n"
         "\n"
         "Categories:\n"
@@ -115,6 +126,7 @@ def _build_system_prompt(profile: SiteProfile, actions: "list | None" = None) ->
         "(e.g. for a gamer, \"my games\" means the games they own/purchased, not a "
         "developer's uploaded games)."
     )
+    return prompt if ui is None else prompt + "\n\n" + ui_rules_block()
 
 
 def _capabilities_reply(state: CopilotState) -> CopilotState:
@@ -144,6 +156,18 @@ async def classify_node(state: CopilotState) -> CopilotState:
     failure → outlier.
     """
     msg = state.get("message", "")
+    snapshot = state.get("dom_snapshot")
+
+    # DOM-agent step cap: the loop is client-driven, so the server refuses to plan past it.
+    if snapshot:
+        max_steps = load_config().max_ui_steps
+        if count_ui_results(state.get("tool_results") or []) >= max_steps:
+            return {
+                **state,
+                "category": "done",
+                "status": STATUS_DONE,
+                "answer": f"Stopped: step limit reached ({max_steps} UI steps). Tell me what to do next.",
+            }
 
     # Greeting short-circuit: warm reply, zero tokens, resilient to LLM outages.
     if _is_greeting(msg):
@@ -171,8 +195,13 @@ async def classify_node(state: CopilotState) -> CopilotState:
     # and carries no routing authority — roles come only from auth_roles above.
     history = state.get("history") or []
     scoped = state.get("tools")
+    profile = site_profile()
+    ui_prompt = None
+    if snapshot:
+        guide = profile.ui_guide
+        ui_prompt = UiPrompt(render_ui_guide(guide) if guide is not None else "", ui_tool_actions())
     messages = [{"role": "system", "content": _build_system_prompt(
-        site_profile(), list(scoped.values()) if scoped is not None else None)}]
+        profile, list(scoped.values()) if scoped is not None else None, ui_prompt)}]
     note = history_note(history)
     if note:
         messages.append({"role": "system", "content": note})
@@ -193,13 +222,15 @@ async def classify_node(state: CopilotState) -> CopilotState:
     chain_note = tool_results_note(tool_results, cfg.chain_output_max_chars)
     if chain_note:
         messages.append({"role": "system", "content": chain_note})
+    if snapshot:
+        messages.append({"role": "system", "content": render_snapshot_note(snapshot, secrets.token_hex(8))})
     messages.append({"role": "user", "content": user_content})
     raw = ""
     try:
         raw = await llm.chat_completion(
             messages,
             temperature=0.0,
-            max_tokens=cfg.classify_max_tokens,
+            max_tokens=cfg.ui_step_max_tokens if snapshot else cfg.classify_max_tokens,
             model=cfg.classify_model or cfg.model,
         )
         parsed = extract_json(raw)

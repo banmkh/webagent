@@ -168,3 +168,13 @@ describe('reducer', () => {
     expect(state.turns).toEqual(afterReceive.turns)
   })
 })
+
+describe('reducer DOM-agent', () => {
+  it('uiStep -> running_ui; receive -> idle', () => {
+    const s1 = reducer(reducer(initialState, { type: 'send', text: 'go' }), { type: 'uiStep', text: 'clicked "Add"' })
+    expect(s1.status).toBe('running_ui')
+    expect(s1.turns[s1.turns.length - 1]).toEqual({ role: 'assistant-ui-step', text: 'clicked "Add"' })
+    const s2 = reducer(s1, { type: 'receive', result: { status: 'done', answer: 'ok' } })
+    expect(s2.status).toBe('idle')
+  })
+})

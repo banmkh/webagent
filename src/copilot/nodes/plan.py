@@ -5,9 +5,11 @@ Sensitivity is always read from get_action().sensitivity — the LLM output is i
 Identifiers come from ActionBuildCtx (built from host_context), never from LLM args.
 """
 
+from copilot import ui_agent
 from copilot.actions import ActionBuildCtx, ActionError, lookup_action
 from copilot.chain import ChainRefError, resolve_result_refs
-from copilot.result import STATUS_NEEDS_CLARIFICATION, STATUS_REFUSED
+from copilot.result import STATUS_DONE, STATUS_NEEDS_CLARIFICATION, STATUS_REFUSED
+from copilot.site_profile import site_profile
 from copilot.state import CopilotState
 
 
@@ -33,6 +35,48 @@ def plan_node(state: CopilotState) -> CopilotState:
             **state,
             "status": STATUS_REFUSED,
             "refusal_code": "authentication_required",
+        }
+
+    # DOM-agent: a ui_* tool on a request that carried a snapshot is bound to THIS snapshot and
+    # frozen. The level comes from the element's structure (ui_agent.evaluate_element), never from
+    # the LLM; $result refs are not resolved (widget results are untrusted and unreferenceable).
+    if state.get("dom_snapshot") is not None and action_name in ui_agent.UI_TOOL_NAMES:
+        user_texts = [state.get("message", "")] + [
+            t["text"] for t in state.get("history") or [] if t.get("role") == "user"
+        ]
+        try:
+            bound = ui_agent.bind_step(
+                action_name, action_args, state["dom_snapshot"], site_profile().ui_guide, user_texts
+            )
+        except ui_agent.UiRefusal as refusal:
+            return {**state, "status": STATUS_REFUSED, "refusal_code": refusal.code}
+        last = state.get("ui_last_step")
+        if last and last == {
+            "tool": action_name,
+            "fingerprints": [e["fingerprint"] for e in bound.action.spec["elements"]],
+            "args": bound.args,
+        }:
+            verb = {"ui_click": "clicked", "ui_fill": "filled", "ui_select": "selected"}[action_name]
+            label = bound.action.spec["elements"][0]["label"]
+            return {
+                **state,
+                "category": "done",
+                "status": STATUS_DONE,
+                "answer": f'That step was just completed ({verb} "{label}"); stopping so it isn\'t repeated.',
+            }
+        plan: dict = {
+            "action_name": action_name,
+            "action_args": bound.args,
+            "sensitivity": int(bound.action.sensitivity),
+            "adapter": "ui",
+            "consequences": bound.consequences,
+            "ui": bound.client_view,
+        }
+        return {
+            **state,
+            "plan": plan,
+            "ui_action": bound.action,
+            "tool_specs": {**(state.get("tool_specs") or {}), action_name: bound.action.spec},
         }
 
     scoped_tools = state.get("tools")
