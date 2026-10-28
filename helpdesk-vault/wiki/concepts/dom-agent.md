@@ -49,7 +49,7 @@ confirm: /v1/confirm re-derives level from frozen spec + CURRENT guide, claims p
 - The cap was overshot by one call: the harness's stop raced one in-flight step.
 
 **Findings → follow-ups:**
-1. **Repeat-action loop (D, probably I).** The snapshot deliberately never carries field values, so the model cannot see that a fill succeeded, and it ignores `tool_results`. Fixed (unmeasured): the server refuses an identical repeat of the last successful step (same tool, element fingerprints and args, read from the stored plan) with `done`, and each fillable field carries a value-free `has_value` shown as `filled`. Re-measure D before claiming the numbers move. See plan § 9. Log the target ref, not its value.
+1. **Repeat-action loop (D, probably I).** The snapshot deliberately never carries field values, so the model cannot see that a fill succeeded, and it ignores `tool_results`. **Fixed and re-measured 2026-10-29:** D now finishes in **2 LLM calls / 6.1 s** (was 8 / 20.2 s): one `ui_fill` of all 5 fields, then the model itself reports done (it saw the fields marked `filled`; the server repeat guard did not need to fire; Save was correctly not clicked). The server refuses an identical repeat of the last successful step (same tool, element fingerprints and args, read from the stored plan) with `done`, and each fillable field carries a value-free `has_value` shown as `filled`. See plan § 9. Log the target ref, not its value.
 2. **The guide turns a failing task into a passing one** (P: clarification → order placed in 3 calls). This is the first evidence for the Host UI Guide; site memory (open-web plan [D6]) is the open-web analogue.
 3. **Free models are rate-limited unpredictably.** The bench needs a model fallback list.
 
