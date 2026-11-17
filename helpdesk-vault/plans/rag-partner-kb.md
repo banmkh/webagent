@@ -91,7 +91,29 @@ Shipped on `feature/rag-partner-kb`: `c467203` (page-aware chunks, prefixes, e5-
 
 ## 4. End-to-end answers and cost per request
 
-E2E_PLACEHOLDER
+Setup:
+- generator = the **product prompt** (`generate._build_messages`) and the product LLM client;
+- the retrieval contexts are what each pipeline would show;
+- metric: mechanical fact match (answer accuracy over answerable questions);
+- negatives must abstain;
+- **$ per request = OpenRouter billed `usage.cost`**.
+
+Corpora: Mây Fashion (125 questions, k=4) and IUHCoder public pages (52 questions, k=6). "Legacy" means the production retrieval before 2026-11-18.
+
+| model | corpus | legacy acc | new acc | new: false-abstain | negatives abstained (new) | $/request (new) | median latency |
+|---|---|---|---|---|---|---|---|
+| deepseek-v4.1-flash | Mây | 45.2% | **86.1%** | 10.4% | 100% | $0.000087 | 0.8 s |
+| deepseek-v4.1-flash | IUHCoder | 47.7% | **90.9%** | 9.1% | 100% | $0.000235 | 0.8 s |
+| qwen3.6-flash | Mây | 47.0% | **87.8%** | 7.8% | 80% | $0.000109 | 0.7 s |
+| qwen3.6-flash | IUHCoder | 50.0% | **90.9%** | 9.1% | 100% | $0.000249 | 0.7 s |
+| glm-5.3-flash | Mây | 45.2% | **86.1%** | 12.2% | 80% | $0.000102 | 1.8 s |
+| glm-5.3-flash | IUHCoder | 52.3% | **88.6%** | 9.1% | 100% | $0.000221 | 1.8 s |
+
+Reading:
+- The retrieval fix roughly **doubles** the share of correctly answered questions for every model.
+- The remaining errors are mostly false abstains: the extractive generator refuses whenever the context does not literally name the asked entity (e.g. "ship to Nghệ An" vs "đi tỉnh").
+- Cost per request stays around $0.0001–0.0003.
+- Raw rows: `bench-results/rag/runs/e2e/requests.jsonl` (local, one line per request with tokens and billed cost).
 
 ## 5. Design (for approval)
 
