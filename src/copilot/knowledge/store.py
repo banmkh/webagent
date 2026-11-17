@@ -6,8 +6,8 @@
 
 import numpy as np
 
-from copilot.knowledge.chunker import Chunk
-from copilot.knowledge.embedder import Embedder
+from copilot.knowledge.chunker import Chunk, contextual_text
+from copilot.knowledge.embedder import Embedder, embed_passages, embed_query
 
 
 class KnowledgeStore:
@@ -23,7 +23,7 @@ class KnowledgeStore:
             self._matrix = np.zeros((0, 0), dtype=np.float32)
             return
         vectors = np.array(
-            self._embedder.embed([c.text for c in self._chunks]), dtype=np.float32
+            embed_passages(self._embedder, [contextual_text(c) for c in self._chunks]), dtype=np.float32
         )
         norms = np.linalg.norm(vectors, axis=1, keepdims=True)
         norms[norms == 0] = 1.0
@@ -33,7 +33,7 @@ class KnowledgeStore:
         """Return the top-K (chunk, cosine_score) pairs, highest score first."""
         if self._matrix is None or self._matrix.shape[0] == 0:
             return []
-        query_vec = np.array(self._embedder.embed([query])[0], dtype=np.float32)
+        query_vec = np.array(embed_query(self._embedder, query), dtype=np.float32)
         qnorm = np.linalg.norm(query_vec)
         if qnorm == 0:
             return []

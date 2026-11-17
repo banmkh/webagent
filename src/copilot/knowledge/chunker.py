@@ -7,7 +7,8 @@ page can't become one oversized chunk (which dilutes retrieval precision).
 """
 
 import re
-from dataclasses import dataclass
+import unicodedata
+from dataclasses import dataclass, replace
 
 # A section over this size is split on blank-line paragraph boundaries. ~2.5 KB
 # keeps a chunk within a couple hundred tokens — small enough for precise
@@ -25,10 +26,41 @@ class Chunk:
     source: str
     title: str
     url: str = ""  # Absolute page URL for crawled/ingested content; "" for the local file corpus
+    doc_title: str = ""  # The page's `#` title; lets a bare "## Price" section say WHICH product
+
+
+def display_title(chunk: Chunk) -> str:
+    """"Page — Section" (or just the section when it IS the page title)."""
+    if chunk.doc_title and chunk.doc_title != chunk.title:
+        return f"{chunk.doc_title} — {chunk.title}"
+    return chunk.title
+
+
+def contextual_text(chunk: Chunk) -> str:
+    """The text that is embedded and shown to the generator: page title + section + body.
+
+    Sections are often a bare question or label ("Thông tin sản phẩm") repeated across pages;
+    without the page title two products' sections embed almost identically (rag bench
+    2026-11-18: adding this header lifted Hit@4 on every model tested).
+    """
+    head = display_title(chunk)
+    return f"{head}\n{chunk.text}" if head else chunk.text
+
+
+def with_doc_title(chunks: list[Chunk], title: str) -> list[Chunk]:
+    """Fill doc_title from the page's <title> for crawled/ingested text that has no `#` heading."""
+    title = title.strip()
+    return [c if c.doc_title or not title else replace(c, doc_title=title) for c in chunks]
+
+
+def fold_diacritics(text: str) -> str:
+    """Strip Vietnamese (and other Latin) diacritics: "Đổi trả" -> "Doi tra"."""
+    text = text.replace("đ", "d").replace("Đ", "D")
+    return "".join(ch for ch in unicodedata.normalize("NFD", text) if unicodedata.category(ch) != "Mn")
 
 
 def _slugify(heading: str) -> str:
-    slug = re.sub(r"[^a-z0-9]+", "-", heading.strip().lower()).strip("-")
+    slug = re.sub(r"[^a-z0-9]+", "-", fold_diacritics(heading.strip()).lower()).strip("-")
     return slug or "section"
 
 
@@ -112,11 +144,19 @@ def chunk_markdown(text: str, source: str) -> list[Chunk]:
             current_lines.append(line)
     sections.append((current_title, current_lines))
 
+    h1 = re.search(r"^#\s+(.*)", text, re.MULTILINE)
+    doc_title = h1.group(1).strip() if h1 else ""
+
     chunks: list[Chunk] = []
     seen_ids: dict[str, int] = {}
     for title, body_lines in sections:
         body = "\n".join(body_lines).strip()
         if not body:
+            continue
+        if not title and re.fullmatch(r"#\s+.*", body):
+            # A preamble holding only the page's `#` title carries no content of its own (the
+            # title already travels on every chunk as doc_title) and would only compete for
+            # top-K slots: 35 of 139 chunks in the Vietnamese partner corpus were such stubs.
             continue
         if title:
             chunk_title = title
@@ -130,6 +170,6 @@ def chunk_markdown(text: str, source: str) -> list[Chunk]:
             count = seen_ids.get(base_id, 0)
             seen_ids[base_id] = count + 1
             chunk_id = base_id if count == 0 else f"{base_id}-{count + 1}"
-            chunks.append(Chunk(id=chunk_id, text=piece, source=source, title=chunk_title))
+            chunks.append(Chunk(id=chunk_id, text=piece, source=source, title=chunk_title, doc_title=doc_title))
 
     return chunks

@@ -23,8 +23,8 @@ from copilot.crawl.extract import (
 )
 from copilot.crawl.fetcher import Fetcher
 from copilot.crawl.ssrf import assert_url_allowed
-from copilot.knowledge.chunker import Chunk, chunk_markdown
-from copilot.knowledge.embedder import Embedder
+from copilot.knowledge.chunker import Chunk, chunk_markdown, contextual_text, with_doc_title
+from copilot.knowledge.embedder import Embedder, embed_passages
 
 
 @dataclass
@@ -219,7 +219,7 @@ def crawl_site(
             )
             continue
 
-        chunks = chunk_markdown(text, source)
+        chunks = with_doc_title(chunk_markdown(text, source), title)
         if not chunks:
             sink.replace_document(site_id, url, title, chash, [])
             report(
@@ -228,7 +228,7 @@ def crawl_site(
                 chunks_indexed=result.chunks_indexed,
             )
             continue
-        vectors = embedder.embed([c.text for c in chunks])
+        vectors = embed_passages(embedder, [contextual_text(c) for c in chunks])
         paired = list(zip(chunks, vectors))
         sink.replace_document(site_id, url, title, chash, paired)
         result.chunks_indexed += len(paired)
