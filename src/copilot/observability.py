@@ -227,6 +227,8 @@ def log_llm_usage(
         "prompt_tokens": getattr(usage, "prompt_tokens", 0),
         "completion_tokens": getattr(usage, "completion_tokens", 0),
         "usage_missing": getattr(usage, "usage_missing", 0),
+        "cost_usd": round(getattr(usage, "cost_usd", 0.0), 8),
+        "cost_missing": getattr(usage, "cost_missing", 0),
         "mode": mode,
         "ui_step": ui_step,
         "guide": guide,

@@ -37,6 +37,8 @@ class LlmUsage:
     prompt_tokens: int = 0
     completion_tokens: int = 0
     usage_missing: int = 0   # calls whose response carried no usage block
+    cost_usd: float = 0.0    # provider-reported spend (OpenRouter `usage.cost`), summed over calls
+    cost_missing: int = 0    # calls whose usage block carried no cost (local backends, other providers)
 
 
 _USAGE: ContextVar[LlmUsage | None] = ContextVar("llm_usage", default=None)
@@ -65,6 +67,11 @@ def _record(usage: object) -> None:
         acc.completion_tokens += completion if isinstance(completion, int) else 0
     else:
         acc.usage_missing += 1
+    cost = getattr(usage, "cost", None)
+    if isinstance(cost, (int, float)) and not isinstance(cost, bool):
+        acc.cost_usd += float(cost)
+    else:
+        acc.cost_missing += 1
 
 
 def _count_call() -> None:
@@ -182,6 +189,9 @@ async def chat_completion(
         else:
             # OpenRouter's unified reasoning control (GLM / DeepSeek / Qwen reason by default).
             kwargs["extra_body"] = {"reasoning": {"enabled": thinking}}
+    if not _local_backend():
+        # OpenRouter usage accounting: the usage block then carries the call's real `cost` (USD).
+        kwargs["extra_body"] = {**kwargs.get("extra_body", {}), "usage": {"include": True}}
     stream = stream_enabled()
     for attempt in range(1, _MAX_ATTEMPTS + 1):
         _count_call()  # every attempt, retries included, is a billable call

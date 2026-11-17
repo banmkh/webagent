@@ -2,7 +2,8 @@
 
 - On a local backend (COPILOT_LLM_BASE_URL set) the client asks the chat template to skip
   the thinking phase and streams the completion; both are env-overridable.
-- On OpenRouter (no base URL) nothing changes: no extra_body, no stream.
+- On OpenRouter (no base URL) no stream and no thinking switch; the only extra is usage
+  accounting (`usage.include`), so each call reports its real cost.
 - A stream with no chunks is a retryable malformed completion.
 """
 
@@ -47,7 +48,7 @@ async def test_local_backend_defaults_to_no_thinking_and_streaming(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_openrouter_default_sends_no_extras(monkeypatch):
+async def test_openrouter_default_sends_only_usage_accounting(monkeypatch):
     monkeypatch.delenv("COPILOT_LLM_BASE_URL", raising=False)
     monkeypatch.delenv("COPILOT_LLM_THINKING", raising=False)
     monkeypatch.delenv("COPILOT_LLM_STREAM", raising=False)
@@ -55,7 +56,8 @@ async def test_openrouter_default_sends_no_extras(monkeypatch):
     plain = SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content="ok"))])
     with patch.object(llm, "_get_client", return_value=_client(calls, plain)):
         assert await llm.chat_completion([{"role": "user", "content": "hi"}]) == "ok"
-    assert "stream" not in calls[0] and "extra_body" not in calls[0]
+    assert "stream" not in calls[0]
+    assert calls[0]["extra_body"] == {"usage": {"include": True}}
 
 
 @pytest.mark.asyncio
@@ -102,6 +104,6 @@ async def test_openrouter_explicit_thinking_off_uses_reasoning_param(monkeypatch
     plain = SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content="ok"))])
     with patch.object(llm, "_get_client", return_value=_client(calls, plain)):
         assert await llm.chat_completion([{"role": "user", "content": "hi"}]) == "ok"
-    assert calls[0]["extra_body"] == {"reasoning": {"enabled": False}}
+    assert calls[0]["extra_body"] == {"reasoning": {"enabled": False}, "usage": {"include": True}}
     assert "stream" not in calls[0]
 

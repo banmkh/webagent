@@ -57,6 +57,35 @@ async def test_non_stream_usage_recorded():
 
 
 @pytest.mark.asyncio
+async def test_provider_cost_summed_per_request():
+    """OpenRouter's usage block carries `cost` (USD); a call without it counts as cost_missing."""
+    token = llm.start_usage()
+    try:
+        priced = _plain(usage=SimpleNamespace(prompt_tokens=100, completion_tokens=10, cost=0.00012))
+        unpriced = _plain(usage=SimpleNamespace(prompt_tokens=5, completion_tokens=1))
+        with patch.object(llm, "_get_client", return_value=_client([], priced)):
+            await llm.chat_completion([{"role": "user", "content": "hi"}])
+            await llm.chat_completion([{"role": "user", "content": "hi"}])
+        with patch.object(llm, "_get_client", return_value=_client([], unpriced)):
+            await llm.chat_completion([{"role": "user", "content": "hi"}])
+        got = llm.current_usage()
+    finally:
+        llm.end_usage(token)
+    assert got.cost_usd == pytest.approx(0.00024)
+    assert got.cost_missing == 1
+
+
+@pytest.mark.asyncio
+async def test_local_backend_never_requests_usage_accounting(monkeypatch):
+    monkeypatch.setenv("COPILOT_LLM_BASE_URL", "http://llm.local/v1")
+    monkeypatch.setenv("COPILOT_LLM_STREAM", "off")
+    calls = []
+    with patch.object(llm, "_get_client", return_value=_client(calls, _plain(usage=None))):
+        await llm.chat_completion([{"role": "user", "content": "hi"}])
+    assert "usage" not in calls[0].get("extra_body", {})
+
+
+@pytest.mark.asyncio
 async def test_stream_usage_chunk_recorded_and_stream_options_sent(monkeypatch):
     monkeypatch.setenv("COPILOT_LLM_BASE_URL", "http://llm.local/v1")
     calls = []
@@ -155,7 +184,7 @@ def test_chat_logs_one_usage_line_counts_only(chat_env, caplog):
     record = json.loads(lines[0].getMessage())
     assert set(record) == {
         "event", "correlation_id", "llm_calls", "prompt_tokens", "completion_tokens",
-        "usage_missing", "mode", "ui_step", "guide", "status", "tool",
+        "usage_missing", "cost_usd", "cost_missing", "mode", "ui_step", "guide", "status", "tool",
     }
     assert record["event"] == "llm_usage" and record["mode"] == "ui" and record["ui_step"] == 1
     assert (record["llm_calls"], record["prompt_tokens"], record["completion_tokens"]) == (1, 100, 20)
