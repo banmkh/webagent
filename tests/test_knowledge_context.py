@@ -107,3 +107,37 @@ def test_retrieve_node_shows_page_qualified_title(monkeypatch):
     out = retrieve_node({"message": "giá áo đỏ"})
     assert out["rag_results"][0]["title"] == "Áo sơ mi đỏ — Thông tin sản phẩm"
     assert out["citations"][0]["title"] == "Áo sơ mi đỏ — Thông tin sản phẩm"
+
+
+# ── diacritic-aware lexical routing ──────────────────────────────────────────
+
+
+def _vi_store():
+    chunks = [
+        Chunk(id="pay", text="Thanh toán bằng thẻ hoặc ví MoMo.", source="p.md",
+              title="Thanh toán", doc_title="Thanh toán"),
+        Chunk(id="ship", text="Phí giao hàng nội thành là 25.000đ mỗi đơn.", source="s.md",
+              title="Phí giao hàng nội thành", doc_title="Giao hàng"),
+        Chunk(id="shoe", text="Giày được đổi trả trong 15 ngày.", source="g.md",
+              title="Đổi trả giày", doc_title="Đổi trả"),
+    ]
+    store = KnowledgeStore(FakeEmbedder())
+    store.build(chunks)
+    return store
+
+
+def test_unaccented_vietnamese_is_detected_but_english_and_accented_are_not():
+    store = _vi_store()
+    assert store.is_unaccented_vietnamese("phi giao hang noi thanh bao nhieu")
+    assert not store.is_unaccented_vietnamese("phí giao hàng nội thành")  # accented: dense only
+    assert not store.is_unaccented_vietnamese("how much is shipping")  # English: dense only
+    assert not store.is_unaccented_vietnamese("")
+
+
+def test_unaccented_query_finds_the_section_dense_alone_misses():
+    store = _vi_store()
+    # FakeEmbedder hashes raw words, so "phi"/"giao"/"hang" never meet "phí"/"giao"/"hàng":
+    # only the folded BM25 ranking can bring the shipping section to the top.
+    top = store.search("phi hang noi", k=1)
+    assert top[0][0].id == "ship"
+    assert -1.0 <= top[0][1] <= 1.0  # the returned score is still the cosine
