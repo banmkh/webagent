@@ -1,7 +1,7 @@
 ---
 type: knowledge
 tags: [rag, retrieval, embeddings, chunking, pgvector, abstain]
-updated: 2026-07-16
+updated: 2026-11-18
 status: current
 sources: ["src/copilot/knowledge/chunker.py", "src/copilot/knowledge/embedder.py", "src/copilot/knowledge/store.py", "src/copilot/knowledge/retriever.py", "src/copilot/knowledge/pg_index.py", "src/copilot/knowledge/index.py", "src/copilot/knowledge/loader.py", "src/copilot/knowledge/__init__.py"]
 ---
@@ -28,6 +28,7 @@ deployments. A `KB_MIN_SCORE` floor makes the agent
 - [[wiki/knowledge/rag-pipeline/corpus-loading]] — glob + symlink guard
 - [[wiki/knowledge/rag-pipeline/abstention]] — the empty-corpus answered-abstain
 - [[wiki/knowledge/rag-pipeline/env-config]] — `KB_*` / `EMBED_*` knobs
+- [[wiki/knowledge/rag-pipeline/vietnamese-retrieval]] — **2026-11-18:** page-aware chunks, role prefixes, multilingual-e5-small, diacritic-aware BM25 routing (Hit@4 0.496 → 0.922 on Vietnamese)
 
 ## See also
 

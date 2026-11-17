@@ -18,6 +18,7 @@ Start: [[overview]] — end-to-end synthesis · [[log]] — append-only change r
 
 ## Knowledge
 - [[wiki/knowledge/rag-pipeline|RAG Pipeline]] — chunk → bge-small embed → cosine top-K → abstain floor
+- [[wiki/knowledge/rag-pipeline/vietnamese-retrieval|Vietnamese retrieval]] — page-aware chunks, role prefixes, e5-small, diacritic-aware BM25 routing (2026-11-18)
 - [[wiki/knowledge/crawler|Crawler]] — discover → fetch → 3 drop-only gates → upsert; direct ingest
 - [[wiki/knowledge/database|Database]] — one pgvector Postgres; DATABASE_URL flips memory↔Pg
 
@@ -31,6 +32,7 @@ Start: [[overview]] — end-to-end synthesis · [[log]] — append-only change r
 - [[wiki/concepts/host-actions/per-request-catalog|Per-request Tool Catalog]] — host sends `tools` per call; planner plans only against them, snapshots the spec on the plan
 - [[wiki/concepts/abstain-and-critic|Abstain & Critic]] — two abstain layers + manager-bounded critic
 - [[wiki/concepts/site-profile|Site Profile]] — per-site framing + optional tighten-only `ui_guide`; draft → review → activate
+- [[wiki/concepts/procedure-drafter|Procedure Drafter]] — partner document → reviewable procedures (KB page + UI-guide playbooks); ungrounded + risky step flags
 - [[wiki/concepts/conversation-memory|Conversation Memory]] — client-sends-history follow-up resolution
 - [[wiki/concepts/tool-chaining|Tool Chaining]] — host loop feeds `tool_results` back; `chain`/`done`, verbatim `$result:` refs
 - [[wiki/concepts/capabilities-intent|Capabilities Intent]] — "what can you do?" answered deterministically from the request's catalog, pre-LLM short-circuit
