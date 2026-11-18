@@ -175,3 +175,6 @@ Branch feature/dom-agent-ui-steps (plan helpdesk-vault/plans/dom-agent-ui-steps.
 - 2026-10-29 · dom-agent: first live measurement (nemotron-3.5-super-vl:free, ~20 calls, $0) — C ok, P ok only with guide, D repeat-fill loop found → [[wiki/concepts/dom-agent]] § Measurements
 - 2026-10-29 · dom-agent: repeat-action loop fix (server repeat guard on the last UI step + value-free `has_value`/`filled`), unmeasured → [[plans/dom-agent-ui-steps]] § 9, [[wiki/concepts/dom-agent]] § Measurements
 - 2026-10-29 · dom-agent: re-measured D after the repeat fix — 2 calls / 6.1 s (was 8 / 20.2 s); model ended on its own via `filled` → [[wiki/concepts/dom-agent]] § Measurements
+- 2026-11-18 · rag: Vietnamese partner corpus + 125-q golden set; offline ablation (8 embedders, header, BM25, rerank); product retrieval 0.496 → 0.922 Hit@4 (e5-small + routed BM25) → [[wiki/knowledge/rag-pipeline/vietnamese-retrieval]], [[plans/rag-partner-kb]]
+- 2026-11-18 · llm: per-call billed cost (`usage.cost`) summed per request into the usage log → [[wiki/knowledge/rag-pipeline/vietnamese-retrieval]]
+- 2026-11-18 · procedures: admin procedure drafter (partner doc → KB page + playbooks, ungrounded/risky flags); live on IUHCoder guide → [[wiki/concepts/procedure-drafter]]

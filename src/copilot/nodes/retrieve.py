@@ -9,6 +9,7 @@ no hallucination class where the model self-judges relevance.
 
 from copilot.config import load_config
 from copilot.knowledge import ABSTAIN_ANSWER, get_knowledge_index
+from copilot.knowledge.chunker import display_title
 from copilot.result import STATUS_ANSWERED
 from copilot.state import CopilotState
 
@@ -37,7 +38,8 @@ def retrieve_node(state: CopilotState) -> CopilotState:
         }
 
     rag_results = [
-        {"source": chunk.source, "title": chunk.title, "score": score, "text": chunk.text}
+        # The page title travels with the section so the generator can tell two "Price" sections apart.
+        {"source": chunk.source, "title": display_title(chunk), "score": score, "text": chunk.text}
         for chunk, score in results
     ]
 
@@ -48,7 +50,7 @@ def retrieve_node(state: CopilotState) -> CopilotState:
     base = load_config().source_base_url
     citations = []
     for chunk, _ in results:
-        citation = {"source": chunk.source, "title": chunk.title}
+        citation = {"source": chunk.source, "title": display_title(chunk)}
         chunk_url = getattr(chunk, "url", "") or ""
         if chunk_url:
             citation["url"] = chunk_url

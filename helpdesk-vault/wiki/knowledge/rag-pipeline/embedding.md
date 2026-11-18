@@ -1,7 +1,7 @@
 ---
 type: knowledge
 tags: [rag, embeddings, fastembed]
-updated: 2026-07-16
+updated: 2026-11-18
 status: current
 sources: ["src/copilot/knowledge/embedder.py", "src/copilot/db.py"]
 ---
@@ -20,5 +20,9 @@ the offline test suite (which injects a fake `Embedder`) free of the ML runtime.
 The 384 dimension is pinned in two places that must move together: `EMBED_DIM = 384` (`db.py:20`)
 and `vector(384)` in the schema. Changing to a different-dimension model requires migrating both
 — see [[wiki/knowledge/database]].
+
+**2026-11-18:** queries and passages are now embedded with per-model role prefixes (`embed_query` /
+`embed_passages`, `MODEL_PREFIXES`), and `intfloat/multilingual-e5-small` (384-d) is registered from
+its ONNX export for non-English sites — see [[wiki/knowledge/rag-pipeline/vietnamese-retrieval]].
 
 Back to [[wiki/knowledge/rag-pipeline]].

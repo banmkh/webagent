@@ -434,6 +434,12 @@ class SiteProfileDraftRequest(BaseModel):
     sample_query: str = ""
 
 
+class ProcedureDraftRequest(BaseModel):
+    # A partner document (markdown/plain text) to turn into reviewable procedures.
+    text: str = Field("", max_length=20000)
+    title: str = Field("", max_length=200)
+
+
 class UiGuideUploadRequest(BaseModel):
     model_config = ConfigDict(extra="ignore")
     ui_guide: dict
@@ -1159,6 +1165,41 @@ async def admin_site_profile_draft(
     return JSONResponse(
         content={"version": version, "status": "draft", "profile": profile_to_dict(profile)}
     )
+
+
+@app.post("/v1/admin/procedures/draft")
+async def admin_procedures_draft(
+    req: ProcedureDraftRequest,
+    x_correlation_id: str = Header("", alias="X-Correlation-ID"),
+    _auth: None = Depends(verify_admin_token),
+) -> JSONResponse:
+    """LLM-draft procedures from a partner document. Proposal only: nothing is stored or applied.
+
+    The operator reviews `procedures` (steps listed in `ungrounded_steps` were not found in the
+    document), then ingests `markdown` via /v1/admin/ingest and/or uploads `playbooks` through the
+    ui-guide draft → activate flow.
+    """
+    from copilot.procedure_drafter import (
+        ProcedureDraftError,
+        draft_procedures,
+        procedure_to_dict,
+        procedures_to_markdown,
+        procedures_to_playbooks,
+    )
+
+    cid = x_correlation_id or str(uuid.uuid4())
+    if not req.text.strip():
+        return _error("invalid_request", "A document `text` is required", cid, 400)
+    try:
+        procs = await draft_procedures(req.text, title=req.title)
+    except ProcedureDraftError as exc:
+        return _error("draft_failed", str(exc), cid, 502)
+    return JSONResponse(content={
+        "status": "draft",
+        "procedures": [procedure_to_dict(p) for p in procs],
+        "markdown": procedures_to_markdown(procs, req.title),
+        "playbooks": procedures_to_playbooks(procs),
+    })
 
 
 @app.get("/v1/admin/site-profile")

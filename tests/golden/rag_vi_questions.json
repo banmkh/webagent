@@ -1,0 +1,2064 @@
+{
+ "comment": "RAG golden set over demo/partner-help (fictional Mây Fashion). gold = [file, section heading]; facts = AND over groups, OR within a group; neg = must abstain.",
+ "questions": [
+  {
+   "id": "fact01",
+   "type": "fact",
+   "q": "Phí giao hàng nội thành TP.HCM là bao nhiêu?",
+   "gold": [
+    [
+     "giao-hang-noi-thanh.md",
+     "Phí giao hàng nội thành"
+    ]
+   ],
+   "facts": [
+    [
+     "25.000"
+    ]
+   ]
+  },
+  {
+   "id": "fact02",
+   "type": "fact",
+   "q": "Đơn hàng bao nhiêu thì được miễn phí giao hàng nội thành?",
+   "gold": [
+    [
+     "giao-hang-noi-thanh.md",
+     "Phí giao hàng nội thành"
+    ]
+   ],
+   "facts": [
+    [
+     "500.000"
+    ]
+   ]
+  },
+  {
+   "id": "fact03",
+   "type": "fact",
+   "q": "Phí giao hàng đi tỉnh là bao nhiêu?",
+   "gold": [
+    [
+     "giao-hang-tinh.md",
+     "Phí giao hàng đi tỉnh"
+    ]
+   ],
+   "facts": [
+    [
+     "35.000"
+    ]
+   ]
+  },
+  {
+   "id": "fact04",
+   "type": "fact",
+   "q": "Giao hàng đi tỉnh mất mấy ngày?",
+   "gold": [
+    [
+     "giao-hang-tinh.md",
+     "Thời gian giao hàng đi các tỉnh"
+    ]
+   ],
+   "facts": [
+    [
+     "3–5",
+     "3-5",
+     "3 đến 5"
+    ]
+   ]
+  },
+  {
+   "id": "fact05",
+   "type": "fact",
+   "q": "Phí giao hỏa tốc là bao nhiêu?",
+   "gold": [
+    [
+     "giao-hang-hoa-toc.md",
+     "Phí và điều kiện giao hỏa tốc"
+    ]
+   ],
+   "facts": [
+    [
+     "50.000"
+    ]
+   ]
+  },
+  {
+   "id": "fact06",
+   "type": "fact",
+   "q": "Phải đặt trước mấy giờ để được giao hỏa tốc trong ngày?",
+   "gold": [
+    [
+     "giao-hang-hoa-toc.md",
+     "Phí và điều kiện giao hỏa tốc"
+    ]
+   ],
+   "facts": [
+    [
+     "16:00"
+    ]
+   ]
+  },
+  {
+   "id": "fact07",
+   "type": "fact",
+   "q": "Thời hạn đổi trả hàng nguyên giá là bao lâu?",
+   "gold": [
+    [
+     "doi-tra-chinh-sach.md",
+     "Thời hạn đổi trả hàng nguyên giá"
+    ]
+   ],
+   "facts": [
+    [
+     "30 ngày"
+    ]
+   ]
+  },
+  {
+   "id": "fact08",
+   "type": "fact",
+   "q": "Giày sneaker được đổi trả trong bao nhiêu ngày?",
+   "gold": [
+    [
+     "doi-tra-giay.md",
+     "Thời hạn đổi trả giày sneaker"
+    ]
+   ],
+   "facts": [
+    [
+     "15 ngày"
+    ]
+   ]
+  },
+  {
+   "id": "fact09",
+   "type": "fact",
+   "q": "Hàng giảm giá dưới 50% có được trả lại lấy tiền không?",
+   "gold": [
+    [
+     "doi-tra-hang-giam-gia.md",
+     "Hàng giảm giá có được đổi trả không?"
+    ]
+   ],
+   "facts": [
+    [
+     "chỉ được đổi size",
+     "đổi size"
+    ],
+    [
+     "7 ngày"
+    ]
+   ]
+  },
+  {
+   "id": "fact10",
+   "type": "fact",
+   "q": "Hoàn tiền về ví MoMo mất bao lâu?",
+   "gold": [
+    [
+     "hoan-tien.md",
+     "Khi nào tôi nhận được tiền hoàn?"
+    ]
+   ],
+   "facts": [
+    [
+     "1–3",
+     "1-3"
+    ]
+   ]
+  },
+  {
+   "id": "fact11",
+   "type": "fact",
+   "q": "Hoàn tiền về thẻ Visa mất bao lâu?",
+   "gold": [
+    [
+     "hoan-tien.md",
+     "Khi nào tôi nhận được tiền hoàn?"
+    ]
+   ],
+   "facts": [
+    [
+     "5–7",
+     "5-7"
+    ]
+   ]
+  },
+  {
+   "id": "fact12",
+   "type": "fact",
+   "q": "COD áp dụng cho đơn hàng tối đa bao nhiêu tiền?",
+   "gold": [
+    [
+     "thanh-toan-phuong-thuc.md",
+     "Giới hạn COD"
+    ]
+   ],
+   "facts": [
+    [
+     "5.000.000"
+    ]
+   ]
+  },
+  {
+   "id": "fact13",
+   "type": "fact",
+   "q": "Số tài khoản ngân hàng để chuyển khoản là gì?",
+   "gold": [
+    [
+     "thanh-toan-phuong-thuc.md",
+     "Mây Fashion hỗ trợ những phương thức thanh toán nào?"
+    ]
+   ],
+   "facts": [
+    [
+     "0071 000 999 999"
+    ]
+   ]
+  },
+  {
+   "id": "fact14",
+   "type": "fact",
+   "q": "Trả góp 0% áp dụng cho đơn từ bao nhiêu tiền?",
+   "gold": [
+    [
+     "thanh-toan-tra-gop.md",
+     "Có mua trả góp được không?"
+    ]
+   ],
+   "facts": [
+    [
+     "3.000.000"
+    ]
+   ]
+  },
+  {
+   "id": "fact15",
+   "type": "fact",
+   "q": "Có những kỳ hạn trả góp nào?",
+   "gold": [
+    [
+     "thanh-toan-tra-gop.md",
+     "Có mua trả góp được không?"
+    ]
+   ],
+   "facts": [
+    [
+     "3 tháng"
+    ],
+    [
+     "6 tháng"
+    ]
+   ]
+  },
+  {
+   "id": "fact16",
+   "type": "fact",
+   "q": "Mã OTP quên mật khẩu có hiệu lực bao lâu?",
+   "gold": [
+    [
+     "tai-khoan-mat-khau.md",
+     "Quên mật khẩu thì làm thế nào?"
+    ]
+   ],
+   "facts": [
+    [
+     "5 phút"
+    ]
+   ]
+  },
+  {
+   "id": "fact17",
+   "type": "fact",
+   "q": "Nhập sai mật khẩu bao nhiêu lần thì bị khóa tài khoản?",
+   "gold": [
+    [
+     "tai-khoan-mat-khau.md",
+     "Tài khoản bị khóa"
+    ]
+   ],
+   "facts": [
+    [
+     "5 lần"
+    ]
+   ]
+  },
+  {
+   "id": "fact18",
+   "type": "fact",
+   "q": "Tài khoản bị khóa trong bao lâu?",
+   "gold": [
+    [
+     "tai-khoan-mat-khau.md",
+     "Tài khoản bị khóa"
+    ]
+   ],
+   "facts": [
+    [
+     "30 phút"
+    ]
+   ]
+  },
+  {
+   "id": "fact19",
+   "type": "fact",
+   "q": "Hotline chăm sóc khách hàng là số nào?",
+   "gold": [
+    [
+     "lien-he.md",
+     "Hotline và email"
+    ]
+   ],
+   "facts": [
+    [
+     "0909 000 111"
+    ]
+   ]
+  },
+  {
+   "id": "fact20",
+   "type": "fact",
+   "q": "Email hỗ trợ khách hàng là gì?",
+   "gold": [
+    [
+     "lien-he.md",
+     "Hotline và email"
+    ]
+   ],
+   "facts": [
+    [
+     "hotro@maystore.example"
+    ]
+   ]
+  },
+  {
+   "id": "fact21",
+   "type": "fact",
+   "q": "Giá áo sơ mi xanh là bao nhiêu?",
+   "gold": [
+    [
+     "sp-ao-so-mi-xanh.md",
+     "Thông tin sản phẩm"
+    ]
+   ],
+   "facts": [
+    [
+     "250.000"
+    ]
+   ]
+  },
+  {
+   "id": "fact22",
+   "type": "fact",
+   "q": "Quần jean đen giá bao nhiêu?",
+   "gold": [
+    [
+     "sp-quan-jean-den.md",
+     "Thông tin sản phẩm"
+    ]
+   ],
+   "facts": [
+    [
+     "450.000"
+    ]
+   ]
+  },
+  {
+   "id": "fact23",
+   "type": "fact",
+   "q": "Giày sneaker trắng giá bao nhiêu?",
+   "gold": [
+    [
+     "sp-giay-sneaker-trang.md",
+     "Thông tin sản phẩm"
+    ]
+   ],
+   "facts": [
+    [
+     "800.000"
+    ]
+   ]
+  },
+  {
+   "id": "fact24",
+   "type": "fact",
+   "q": "Áo sơ mi xanh làm từ chất liệu gì?",
+   "gold": [
+    [
+     "sp-ao-so-mi-xanh.md",
+     "Thông tin sản phẩm"
+    ]
+   ],
+   "facts": [
+    [
+     "100% cotton",
+     "cotton Oxford"
+    ]
+   ]
+  },
+  {
+   "id": "fact25",
+   "type": "fact",
+   "q": "Áo sơ mi đỏ làm bằng chất liệu gì?",
+   "gold": [
+    [
+     "sp-ao-so-mi-do.md",
+     "Thông tin sản phẩm"
+    ]
+   ],
+   "facts": [
+    [
+     "65% cotton"
+    ],
+    [
+     "35% polyester"
+    ]
+   ]
+  },
+  {
+   "id": "fact26",
+   "type": "fact",
+   "q": "Mã WELCOME10 giảm tối đa bao nhiêu?",
+   "gold": [
+    [
+     "ma-giam-gia.md",
+     "Mã WELCOME10 cho khách mới"
+    ]
+   ],
+   "facts": [
+    [
+     "50.000"
+    ]
+   ]
+  },
+  {
+   "id": "fact27",
+   "type": "fact",
+   "q": "Mỗi đơn hàng dùng được mấy mã giảm giá?",
+   "gold": [
+    [
+     "ma-giam-gia.md",
+     "Quy định sử dụng mã giảm giá"
+    ]
+   ],
+   "facts": [
+    [
+     "1 mã",
+     "một mã"
+    ]
+   ]
+  },
+  {
+   "id": "fact28",
+   "type": "fact",
+   "q": "Phí gói quà là bao nhiêu?",
+   "gold": [
+    [
+     "goi-qua.md",
+     "Dịch vụ gói quà"
+    ]
+   ],
+   "facts": [
+    [
+     "15.000"
+    ]
+   ]
+  },
+  {
+   "id": "fact29",
+   "type": "fact",
+   "q": "Lời nhắn trên thiệp được tối đa bao nhiêu ký tự?",
+   "gold": [
+    [
+     "goi-qua.md",
+     "Thiệp và lời nhắn"
+    ]
+   ],
+   "facts": [
+    [
+     "150"
+    ]
+   ]
+  },
+  {
+   "id": "fact30",
+   "type": "fact",
+   "q": "Cửa hàng mở cửa lúc mấy giờ?",
+   "gold": [
+    [
+     "cua-hang.md",
+     "Giờ mở cửa"
+    ]
+   ],
+   "facts": [
+    [
+     "9:00"
+    ],
+    [
+     "21:30"
+    ]
+   ]
+  },
+  {
+   "id": "fact31",
+   "type": "fact",
+   "q": "Cửa hàng ở Hà Nội nằm ở đâu?",
+   "gold": [
+    [
+     "cua-hang.md",
+     "Địa chỉ cửa hàng"
+    ]
+   ],
+   "facts": [
+    [
+     "25 Hàng Bài"
+    ]
+   ]
+  },
+  {
+   "id": "fact32",
+   "type": "fact",
+   "q": "Hàng đặt nhận tại cửa hàng được giữ mấy ngày?",
+   "gold": [
+    [
+     "cua-hang.md",
+     "Giữ hàng tại cửa hàng"
+    ]
+   ],
+   "facts": [
+    [
+     "3 ngày"
+    ]
+   ]
+  },
+  {
+   "id": "fact33",
+   "type": "fact",
+   "q": "Hạng Vàng cần chi tiêu bao nhiêu?",
+   "gold": [
+    [
+     "thanh-vien-diem-thuong.md",
+     "Hạng thành viên"
+    ]
+   ],
+   "facts": [
+    [
+     "5.000.000"
+    ]
+   ]
+  },
+  {
+   "id": "fact34",
+   "type": "fact",
+   "q": "Điểm thưởng có hiệu lực bao lâu?",
+   "gold": [
+    [
+     "thanh-vien-diem-thuong.md",
+     "Điểm có hết hạn không?"
+    ]
+   ],
+   "facts": [
+    [
+     "12 tháng"
+    ]
+   ]
+  },
+  {
+   "id": "fact35",
+   "type": "fact",
+   "q": "Được dùng điểm thưởng tối đa bao nhiêu phần trăm giá trị đơn?",
+   "gold": [
+    [
+     "thanh-vien-diem-thuong.md",
+     "Dùng điểm thế nào?"
+    ]
+   ],
+   "facts": [
+    [
+     "50%"
+    ]
+   ]
+  },
+  {
+   "id": "fact36",
+   "type": "fact",
+   "q": "Bảo hành đế giày sneaker bao lâu?",
+   "gold": [
+    [
+     "bao-hanh.md",
+     "Chính sách bảo hành"
+    ]
+   ],
+   "facts": [
+    [
+     "6 tháng"
+    ]
+   ]
+  },
+  {
+   "id": "fact37",
+   "type": "fact",
+   "q": "Áo sơ mi được bảo hành đường may bao lâu?",
+   "gold": [
+    [
+     "bao-hanh.md",
+     "Chính sách bảo hành"
+    ]
+   ],
+   "facts": [
+    [
+     "3 tháng"
+    ]
+   ]
+  },
+  {
+   "id": "fact38",
+   "type": "fact",
+   "q": "Yêu cầu xuất hóa đơn VAT sau khi nhận hàng trong bao nhiêu ngày?",
+   "gold": [
+    [
+     "hoa-don-vat.md",
+     "Yêu cầu hóa đơn sau khi đã đặt hàng"
+    ]
+   ],
+   "facts": [
+    [
+     "7 ngày"
+    ]
+   ]
+  },
+  {
+   "id": "fact39",
+   "type": "fact",
+   "q": "Mỗi đơn mua tối đa bao nhiêu sản phẩm cùng loại?",
+   "gold": [
+    [
+     "dat-hang.md",
+     "Số lượng tối đa mỗi đơn"
+    ]
+   ],
+   "facts": [
+    [
+     "10"
+    ]
+   ]
+  },
+  {
+   "id": "fact40",
+   "type": "fact",
+   "q": "Cuộc trò chuyện với trợ lý ảo được lưu bao lâu?",
+   "gold": [
+    [
+     "bao-mat-du-lieu.md",
+     "Trợ lý ảo có lưu cuộc trò chuyện không?"
+    ]
+   ],
+   "facts": [
+    [
+     "90 ngày"
+    ]
+   ]
+  },
+  {
+   "id": "para01",
+   "type": "para",
+   "q": "Ship về quê ở Nghệ An tốn bao nhiêu tiền?",
+   "gold": [
+    [
+     "giao-hang-tinh.md",
+     "Phí giao hàng đi tỉnh"
+    ]
+   ],
+   "facts": [
+    [
+     "35.000"
+    ]
+   ]
+  },
+  {
+   "id": "para02",
+   "type": "para",
+   "q": "Mình ở Sài Gòn, mua 600 nghìn thì có phải trả tiền ship không?",
+   "gold": [
+    [
+     "giao-hang-noi-thanh.md",
+     "Phí giao hàng nội thành"
+    ]
+   ],
+   "facts": [
+    [
+     "miễn phí",
+     "không"
+    ]
+   ]
+  },
+  {
+   "id": "para03",
+   "type": "para",
+   "q": "Cần hàng gấp trong vài tiếng thì làm sao?",
+   "gold": [
+    [
+     "giao-hang-hoa-toc.md",
+     "Giao hỏa tốc là gì?"
+    ]
+   ],
+   "facts": [
+    [
+     "2 giờ"
+    ]
+   ]
+  },
+  {
+   "id": "para04",
+   "type": "para",
+   "q": "Mua áo về mặc không vừa thì gửi lại được không?",
+   "gold": [
+    [
+     "doi-tra-chinh-sach.md",
+     "Thời hạn đổi trả hàng nguyên giá"
+    ],
+    [
+     "doi-tra-chinh-sach.md",
+     "Đổi trả có mất phí không?"
+    ]
+   ],
+   "facts": [
+    [
+     "30 ngày"
+    ]
+   ]
+  },
+  {
+   "id": "para05",
+   "type": "para",
+   "q": "Đổi size lần thứ hai có mất tiền không?",
+   "gold": [
+    [
+     "doi-tra-chinh-sach.md",
+     "Đổi trả có mất phí không?"
+    ]
+   ],
+   "facts": [
+    [
+     "30.000"
+    ]
+   ]
+  },
+  {
+   "id": "para06",
+   "type": "para",
+   "q": "Bao giờ mình nhận lại được tiền sau khi trả hàng?",
+   "gold": [
+    [
+     "hoan-tien.md",
+     "Khi nào tôi nhận được tiền hoàn?"
+    ]
+   ],
+   "facts": [
+    [
+     "5–7",
+     "3–5",
+     "1–3",
+     "5-7"
+    ]
+   ]
+  },
+  {
+   "id": "para07",
+   "type": "para",
+   "q": "Quên pass thì lấy lại kiểu gì?",
+   "gold": [
+    [
+     "tai-khoan-mat-khau.md",
+     "Quên mật khẩu thì làm thế nào?"
+    ]
+   ],
+   "facts": [
+    [
+     "OTP"
+    ]
+   ]
+  },
+  {
+   "id": "para08",
+   "type": "para",
+   "q": "Lỡ đặt nhầm đơn, giờ muốn bỏ thì sao?",
+   "gold": [
+    [
+     "huy-don.md",
+     "Tôi có thể hủy đơn không?"
+    ]
+   ],
+   "facts": [
+    [
+     "2 giờ"
+    ]
+   ]
+  },
+  {
+   "id": "para09",
+   "type": "para",
+   "q": "Shop có cho trả tiền khi nhận hàng không?",
+   "gold": [
+    [
+     "thanh-toan-phuong-thuc.md",
+     "Mây Fashion hỗ trợ những phương thức thanh toán nào?"
+    ]
+   ],
+   "facts": [
+    [
+     "COD"
+    ]
+   ]
+  },
+  {
+   "id": "para10",
+   "type": "para",
+   "q": "Tiền bị trừ rồi mà đơn báo lỗi là sao?",
+   "gold": [
+    [
+     "thanh-toan-phuong-thuc.md",
+     "Thanh toán thất bại nhưng tài khoản đã bị trừ tiền"
+    ]
+   ],
+   "facts": [
+    [
+     "3–5",
+     "3-5"
+    ]
+   ]
+  },
+  {
+   "id": "para11",
+   "type": "para",
+   "q": "Mình cao 1m65 nặng 57 ký thì mặc áo size gì?",
+   "gold": [
+    [
+     "chon-size-ao.md",
+     "Bảng size áo sơ mi"
+    ]
+   ],
+   "facts": [
+    [
+     "M"
+    ]
+   ]
+  },
+  {
+   "id": "para12",
+   "type": "para",
+   "q": "Eo 78 cm thì mặc quần size mấy?",
+   "gold": [
+    [
+     "chon-size-quan.md",
+     "Bảng size quần jean"
+    ]
+   ],
+   "facts": [
+    [
+     "30"
+    ]
+   ]
+  },
+  {
+   "id": "para13",
+   "type": "para",
+   "q": "Chân dài 25,3 cm đi giày size bao nhiêu?",
+   "gold": [
+    [
+     "chon-size-giay.md",
+     "Bảng size giày sneaker"
+    ]
+   ],
+   "facts": [
+    [
+     "41"
+    ]
+   ]
+  },
+  {
+   "id": "para14",
+   "type": "para",
+   "q": "Quần dài quá có cắt ngắn giúp không?",
+   "gold": [
+    [
+     "chon-size-quan.md",
+     "Chiều dài quần"
+    ]
+   ],
+   "facts": [
+    [
+     "cắt lai",
+     "miễn phí"
+    ]
+   ]
+  },
+  {
+   "id": "para15",
+   "type": "para",
+   "q": "Giặt quần jean sao cho không bị bạc màu?",
+   "gold": [
+    [
+     "bao-quan.md",
+     "Giặt quần jean"
+    ],
+    [
+     "sp-quan-jean-den.md",
+     "Quần có bị phai màu không?"
+    ]
+   ],
+   "facts": [
+    [
+     "lộn trái"
+    ]
+   ]
+  },
+  {
+   "id": "para16",
+   "type": "para",
+   "q": "Bỏ giày vào máy giặt được không?",
+   "gold": [
+    [
+     "bao-quan.md",
+     "Vệ sinh giày sneaker"
+    ]
+   ],
+   "facts": [
+    [
+     "không",
+     "không giặt"
+    ]
+   ]
+  },
+  {
+   "id": "para17",
+   "type": "para",
+   "q": "Đi mưa mang giày trắng có sao không?",
+   "gold": [
+    [
+     "sp-giay-sneaker-trang.md",
+     "Giày có chống nước không?"
+    ]
+   ],
+   "facts": [
+    [
+     "chống nước nhẹ",
+     "mưa nhỏ"
+    ]
+   ]
+  },
+  {
+   "id": "para18",
+   "type": "para",
+   "q": "Muốn lấy hóa đơn công ty thì làm thế nào?",
+   "gold": [
+    [
+     "hoa-don-vat.md",
+     "Làm sao để lấy hóa đơn đỏ (VAT)?"
+    ]
+   ],
+   "facts": [
+    [
+     "mã số thuế"
+    ]
+   ]
+  },
+  {
+   "id": "para19",
+   "type": "para",
+   "q": "Có cách nào nói chuyện với người thật không?",
+   "gold": [
+    [
+     "lien-he.md",
+     "Chat trực tuyến"
+    ]
+   ],
+   "facts": [
+    [
+     "gặp nhân viên"
+    ]
+   ]
+  },
+  {
+   "id": "para20",
+   "type": "para",
+   "q": "Muốn tặng bạn món quà thì shop có gói giúp không?",
+   "gold": [
+    [
+     "goi-qua.md",
+     "Dịch vụ gói quà"
+    ]
+   ],
+   "facts": [
+    [
+     "15.000"
+    ]
+   ]
+  },
+  {
+   "id": "para21",
+   "type": "para",
+   "q": "Không lập tài khoản vẫn mua được chứ?",
+   "gold": [
+    [
+     "tai-khoan-dang-ky.md",
+     "Có bắt buộc đăng ký để mua hàng không?"
+    ]
+   ],
+   "facts": [
+    [
+     "không bắt buộc",
+     "khách"
+    ]
+   ]
+  },
+  {
+   "id": "para22",
+   "type": "para",
+   "q": "Điểm tích lũy để lâu có bị mất không?",
+   "gold": [
+    [
+     "thanh-vien-diem-thuong.md",
+     "Điểm có hết hạn không?"
+    ]
+   ],
+   "facts": [
+    [
+     "12 tháng"
+    ]
+   ]
+  },
+  {
+   "id": "para23",
+   "type": "para",
+   "q": "Xài voucher chung với đồ đang sale được không?",
+   "gold": [
+    [
+     "ma-giam-gia.md",
+     "Quy định sử dụng mã giảm giá"
+    ]
+   ],
+   "facts": [
+    [
+     "không áp dụng",
+     "không"
+    ]
+   ]
+  },
+  {
+   "id": "para24",
+   "type": "para",
+   "q": "Shop có ship qua Mỹ không?",
+   "gold": [
+    [
+     "giao-hang-quoc-te.md",
+     "Mây Fashion có giao hàng ra nước ngoài không?"
+    ]
+   ],
+   "facts": [
+    [
+     "chưa hỗ trợ",
+     "không"
+    ]
+   ]
+  },
+  {
+   "id": "para25",
+   "type": "para",
+   "q": "Mình muốn xóa hết thông tin cá nhân trên web thì sao?",
+   "gold": [
+    [
+     "bao-mat-du-lieu.md",
+     "Yêu cầu xóa dữ liệu cá nhân"
+    ]
+   ],
+   "facts": [
+    [
+     "baomat@maystore.example"
+    ]
+   ]
+  },
+  {
+   "id": "nodiac01",
+   "type": "nodiac",
+   "q": "phi ship noi thanh bao nhieu",
+   "gold": [
+    [
+     "giao-hang-noi-thanh.md",
+     "Phí giao hàng nội thành"
+    ]
+   ],
+   "facts": [
+    [
+     "25.000"
+    ]
+   ]
+  },
+  {
+   "id": "nodiac02",
+   "type": "nodiac",
+   "q": "giao hang di tinh mat may ngay",
+   "gold": [
+    [
+     "giao-hang-tinh.md",
+     "Thời gian giao hàng đi các tỉnh"
+    ]
+   ],
+   "facts": [
+    [
+     "3–5",
+     "3-5"
+    ]
+   ]
+  },
+  {
+   "id": "nodiac03",
+   "type": "nodiac",
+   "q": "doi tra giay sneaker trong bao lau",
+   "gold": [
+    [
+     "doi-tra-giay.md",
+     "Thời hạn đổi trả giày sneaker"
+    ]
+   ],
+   "facts": [
+    [
+     "15 ngày"
+    ]
+   ]
+  },
+  {
+   "id": "nodiac04",
+   "type": "nodiac",
+   "q": "hang sale co duoc tra lai khong",
+   "gold": [
+    [
+     "doi-tra-hang-giam-gia.md",
+     "Hàng giảm giá có được đổi trả không?"
+    ]
+   ],
+   "facts": [
+    [
+     "đổi size",
+     "không được"
+    ]
+   ]
+  },
+  {
+   "id": "nodiac05",
+   "type": "nodiac",
+   "q": "hoan tien ve momo mat bao lau",
+   "gold": [
+    [
+     "hoan-tien.md",
+     "Khi nào tôi nhận được tiền hoàn?"
+    ]
+   ],
+   "facts": [
+    [
+     "1–3",
+     "1-3"
+    ]
+   ]
+  },
+  {
+   "id": "nodiac06",
+   "type": "nodiac",
+   "q": "quen mat khau lam sao",
+   "gold": [
+    [
+     "tai-khoan-mat-khau.md",
+     "Quên mật khẩu thì làm thế nào?"
+    ]
+   ],
+   "facts": [
+    [
+     "OTP"
+    ]
+   ]
+  },
+  {
+   "id": "nodiac07",
+   "type": "nodiac",
+   "q": "tai khoan bi khoa bao lau",
+   "gold": [
+    [
+     "tai-khoan-mat-khau.md",
+     "Tài khoản bị khóa"
+    ]
+   ],
+   "facts": [
+    [
+     "30 phút"
+    ]
+   ]
+  },
+  {
+   "id": "nodiac08",
+   "type": "nodiac",
+   "q": "gia ao so mi xanh",
+   "gold": [
+    [
+     "sp-ao-so-mi-xanh.md",
+     "Thông tin sản phẩm"
+    ]
+   ],
+   "facts": [
+    [
+     "250.000"
+    ]
+   ]
+  },
+  {
+   "id": "nodiac09",
+   "type": "nodiac",
+   "q": "quan jean den chat lieu gi",
+   "gold": [
+    [
+     "sp-quan-jean-den.md",
+     "Thông tin sản phẩm"
+    ]
+   ],
+   "facts": [
+    [
+     "98% cotton"
+    ]
+   ]
+  },
+  {
+   "id": "nodiac10",
+   "type": "nodiac",
+   "q": "tra gop 0% tu bao nhieu tien",
+   "gold": [
+    [
+     "thanh-toan-tra-gop.md",
+     "Có mua trả góp được không?"
+    ]
+   ],
+   "facts": [
+    [
+     "3.000.000"
+    ]
+   ]
+  },
+  {
+   "id": "nodiac11",
+   "type": "nodiac",
+   "q": "cod toi da bao nhieu",
+   "gold": [
+    [
+     "thanh-toan-phuong-thuc.md",
+     "Giới hạn COD"
+    ]
+   ],
+   "facts": [
+    [
+     "5.000.000"
+    ]
+   ]
+  },
+  {
+   "id": "nodiac12",
+   "type": "nodiac",
+   "q": "giao hoa toc ha noi co khong",
+   "gold": [
+    [
+     "giao-hang-hoa-toc.md",
+     "Hà Nội có giao hỏa tốc không?"
+    ]
+   ],
+   "facts": [
+    [
+     "chưa có",
+     "không"
+    ]
+   ]
+  },
+  {
+   "id": "nodiac13",
+   "type": "nodiac",
+   "q": "huy don hang the nao",
+   "gold": [
+    [
+     "huy-don.md",
+     "Tôi có thể hủy đơn không?"
+    ]
+   ],
+   "facts": [
+    [
+     "2 giờ"
+    ]
+   ]
+  },
+  {
+   "id": "nodiac14",
+   "type": "nodiac",
+   "q": "cua hang mo cua may gio",
+   "gold": [
+    [
+     "cua-hang.md",
+     "Giờ mở cửa"
+    ]
+   ],
+   "facts": [
+    [
+     "9:00"
+    ]
+   ]
+  },
+  {
+   "id": "nodiac15",
+   "type": "nodiac",
+   "q": "ma welcome10 giam bao nhieu",
+   "gold": [
+    [
+     "ma-giam-gia.md",
+     "Mã WELCOME10 cho khách mới"
+    ]
+   ],
+   "facts": [
+    [
+     "10%"
+    ]
+   ]
+  },
+  {
+   "id": "nodiac16",
+   "type": "nodiac",
+   "q": "bang size ao so mi",
+   "gold": [
+    [
+     "chon-size-ao.md",
+     "Bảng size áo sơ mi"
+    ]
+   ],
+   "facts": [
+    [
+     "91–95"
+    ]
+   ]
+  },
+  {
+   "id": "nodiac17",
+   "type": "nodiac",
+   "q": "bao hanh giay bao lau",
+   "gold": [
+    [
+     "bao-hanh.md",
+     "Chính sách bảo hành"
+    ]
+   ],
+   "facts": [
+    [
+     "6 tháng"
+    ]
+   ]
+  },
+  {
+   "id": "nodiac18",
+   "type": "nodiac",
+   "q": "xuat hoa don vat the nao",
+   "gold": [
+    [
+     "hoa-don-vat.md",
+     "Làm sao để lấy hóa đơn đỏ (VAT)?"
+    ]
+   ],
+   "facts": [
+    [
+     "mã số thuế"
+    ]
+   ]
+  },
+  {
+   "id": "nodiac19",
+   "type": "nodiac",
+   "q": "hang vang can chi tieu bao nhieu",
+   "gold": [
+    [
+     "thanh-vien-diem-thuong.md",
+     "Hạng thành viên"
+    ]
+   ],
+   "facts": [
+    [
+     "5.000.000"
+    ]
+   ]
+  },
+  {
+   "id": "nodiac20",
+   "type": "nodiac",
+   "q": "goi qua mat phi khong",
+   "gold": [
+    [
+     "goi-qua.md",
+     "Dịch vụ gói quà"
+    ]
+   ],
+   "facts": [
+    [
+     "15.000"
+    ]
+   ]
+  },
+  {
+   "id": "confuse01",
+   "type": "confuse",
+   "q": "Áo sơ mi đỏ có form gì?",
+   "gold": [
+    [
+     "sp-ao-so-mi-do.md",
+     "Thông tin sản phẩm"
+    ]
+   ],
+   "facts": [
+    [
+     "slim fit"
+    ]
+   ]
+  },
+  {
+   "id": "confuse02",
+   "type": "confuse",
+   "q": "Áo sơ mi xanh có form gì?",
+   "gold": [
+    [
+     "sp-ao-so-mi-xanh.md",
+     "Thông tin sản phẩm"
+    ]
+   ],
+   "facts": [
+    [
+     "regular fit"
+    ]
+   ]
+  },
+  {
+   "id": "confuse03",
+   "type": "confuse",
+   "q": "Mã màu của áo sơ mi đỏ là gì?",
+   "gold": [
+    [
+     "sp-ao-so-mi-do.md",
+     "Thông tin sản phẩm"
+    ]
+   ],
+   "facts": [
+    [
+     "WINE-02"
+    ]
+   ]
+  },
+  {
+   "id": "confuse04",
+   "type": "confuse",
+   "q": "Đơn đi tỉnh từ bao nhiêu thì được freeship?",
+   "gold": [
+    [
+     "giao-hang-tinh.md",
+     "Phí giao hàng đi tỉnh"
+    ]
+   ],
+   "facts": [
+    [
+     "800.000"
+    ]
+   ]
+  },
+  {
+   "id": "confuse05",
+   "type": "confuse",
+   "q": "Hoàn tiền về thẻ ATM nội địa mất bao lâu?",
+   "gold": [
+    [
+     "hoan-tien.md",
+     "Khi nào tôi nhận được tiền hoàn?"
+    ]
+   ],
+   "facts": [
+    [
+     "3–5",
+     "3-5"
+    ]
+   ]
+  },
+  {
+   "id": "confuse06",
+   "type": "confuse",
+   "q": "Hàng giảm giá bị lỗi sản xuất thì có được hoàn tiền không?",
+   "gold": [
+    [
+     "doi-tra-hang-giam-gia.md",
+     "Hàng giảm giá bị lỗi sản xuất"
+    ]
+   ],
+   "facts": [
+    [
+     "được",
+     "hoàn tiền"
+    ]
+   ]
+  },
+  {
+   "id": "confuse07",
+   "type": "confuse",
+   "q": "Hạng Kim cương được giảm bao nhiêu phần trăm?",
+   "gold": [
+    [
+     "thanh-vien-diem-thuong.md",
+     "Hạng thành viên"
+    ]
+   ],
+   "facts": [
+    [
+     "10%"
+    ]
+   ]
+  },
+  {
+   "id": "confuse08",
+   "type": "confuse",
+   "q": "Đổi trả do giao sai hàng có mất phí không?",
+   "gold": [
+    [
+     "doi-tra-chinh-sach.md",
+     "Đổi trả có mất phí không?"
+    ]
+   ],
+   "facts": [
+    [
+     "miễn phí"
+    ]
+   ]
+  },
+  {
+   "id": "confuse09",
+   "type": "confuse",
+   "q": "Ở tỉnh thì trả hàng gửi qua đâu?",
+   "gold": [
+    [
+     "doi-tra-quy-trinh.md",
+     "Lấy hàng tận nơi"
+    ]
+   ],
+   "facts": [
+    [
+     "Viettel Post"
+    ]
+   ]
+  },
+  {
+   "id": "confuse10",
+   "type": "confuse",
+   "q": "Bảo hành mất bao nhiêu ngày?",
+   "gold": [
+    [
+     "bao-hanh.md",
+     "Cách gửi bảo hành"
+    ]
+   ],
+   "facts": [
+    [
+     "5 đến 10",
+     "5–10"
+    ]
+   ]
+  },
+  {
+   "id": "multi01",
+   "type": "multi",
+   "q": "Mình ở Hà Nội, muốn nhận hàng trong ngày thì được không và phí bao nhiêu?",
+   "gold": [
+    [
+     "giao-hang-hoa-toc.md",
+     "Hà Nội có giao hỏa tốc không?"
+    ],
+    [
+     "giao-hang-noi-thanh.md",
+     "Phí giao hàng nội thành"
+    ]
+   ],
+   "facts": [
+    [
+     "chưa có",
+     "không"
+    ]
+   ]
+  },
+  {
+   "id": "multi02",
+   "type": "multi",
+   "q": "Trả hàng mua bằng COD thì nhận tiền thế nào và bao lâu?",
+   "gold": [
+    [
+     "hoan-tien.md",
+     "Khi nào tôi nhận được tiền hoàn?"
+    ],
+    [
+     "doi-tra-quy-trinh.md",
+     "Đổi trả tại cửa hàng"
+    ]
+   ],
+   "facts": [
+    [
+     "chuyển khoản"
+    ]
+   ]
+  },
+  {
+   "id": "multi03",
+   "type": "multi",
+   "q": "Mua giày rồi muốn đổi thì điều kiện và thời hạn là gì?",
+   "gold": [
+    [
+     "doi-tra-giay.md",
+     "Thời hạn đổi trả giày sneaker"
+    ],
+    [
+     "doi-tra-giay.md",
+     "Điều kiện đổi trả giày"
+    ]
+   ],
+   "facts": [
+    [
+     "15 ngày"
+    ],
+    [
+     "hộp"
+    ]
+   ]
+  },
+  {
+   "id": "multi04",
+   "type": "multi",
+   "q": "Mua đơn 4 triệu có trả góp được không, và có trả COD được không?",
+   "gold": [
+    [
+     "thanh-toan-tra-gop.md",
+     "Có mua trả góp được không?"
+    ],
+    [
+     "thanh-toan-phuong-thuc.md",
+     "Giới hạn COD"
+    ]
+   ],
+   "facts": [
+    [
+     "3.000.000"
+    ]
+   ]
+  },
+  {
+   "id": "multi05",
+   "type": "multi",
+   "q": "Thành viên hạng Vàng ở tỉnh mua đơn 300 nghìn có phải trả phí ship không?",
+   "gold": [
+    [
+     "thanh-vien-diem-thuong.md",
+     "Hạng thành viên"
+    ],
+    [
+     "giao-hang-tinh.md",
+     "Phí giao hàng đi tỉnh"
+    ]
+   ],
+   "facts": [
+    [
+     "miễn phí"
+    ]
+   ]
+  },
+  {
+   "id": "multi06",
+   "type": "multi",
+   "q": "Áo sơ mi đỏ khác áo sơ mi xanh ở điểm nào?",
+   "gold": [
+    [
+     "sp-ao-so-mi-do.md",
+     "Thông tin sản phẩm"
+    ],
+    [
+     "sp-ao-so-mi-xanh.md",
+     "Thông tin sản phẩm"
+    ]
+   ],
+   "facts": [
+    [
+     "slim fit"
+    ],
+    [
+     "regular fit"
+    ]
+   ]
+  },
+  {
+   "id": "multi07",
+   "type": "multi",
+   "q": "Gửi quà cho bạn mà trả COD thì có vấn đề gì không, phí gói bao nhiêu?",
+   "gold": [
+    [
+     "goi-qua.md",
+     "Giao quà tới người nhận khác"
+    ],
+    [
+     "goi-qua.md",
+     "Dịch vụ gói quà"
+    ]
+   ],
+   "facts": [
+    [
+     "15.000"
+    ]
+   ]
+  },
+  {
+   "id": "multi08",
+   "type": "multi",
+   "q": "Mua online có đổi tại cửa hàng được không, và cửa hàng mở mấy giờ?",
+   "gold": [
+    [
+     "doi-tra-quy-trinh.md",
+     "Đổi trả tại cửa hàng"
+    ],
+    [
+     "cua-hang.md",
+     "Giờ mở cửa"
+    ]
+   ],
+   "facts": [
+    [
+     "9:00"
+    ]
+   ]
+  },
+  {
+   "id": "multi09",
+   "type": "multi",
+   "q": "Nhận hoàn tiền bằng điểm có lợi gì và điểm dùng được bao lâu?",
+   "gold": [
+    [
+     "hoan-tien.md",
+     "Hoàn tiền bằng điểm thưởng"
+    ],
+    [
+     "thanh-vien-diem-thuong.md",
+     "Điểm có hết hạn không?"
+    ]
+   ],
+   "facts": [
+    [
+     "10%"
+    ],
+    [
+     "12 tháng"
+    ]
+   ]
+  },
+  {
+   "id": "multi10",
+   "type": "multi",
+   "q": "Đơn đang giao rồi thì còn hủy được không, nếu đã trả tiền thì sao?",
+   "gold": [
+    [
+     "huy-don.md",
+     "Đơn đã đóng gói hoặc đang giao"
+    ],
+    [
+     "huy-don.md",
+     "Hủy đơn đã thanh toán"
+    ]
+   ],
+   "facts": [
+    [
+     "từ chối nhận hàng"
+    ]
+   ]
+  },
+  {
+   "id": "en01",
+   "type": "en",
+   "q": "How much is inner-city shipping?",
+   "gold": [
+    [
+     "giao-hang-noi-thanh.md",
+     "Phí giao hàng nội thành"
+    ]
+   ],
+   "facts": [
+    [
+     "25.000"
+    ]
+   ]
+  },
+  {
+   "id": "en02",
+   "type": "en",
+   "q": "How long do I have to return sneakers?",
+   "gold": [
+    [
+     "doi-tra-giay.md",
+     "Thời hạn đổi trả giày sneaker"
+    ]
+   ],
+   "facts": [
+    [
+     "15"
+    ]
+   ]
+  },
+  {
+   "id": "en03",
+   "type": "en",
+   "q": "Do you ship internationally?",
+   "gold": [
+    [
+     "giao-hang-quoc-te.md",
+     "Mây Fashion có giao hàng ra nước ngoài không?"
+    ]
+   ],
+   "facts": [
+    [
+     "not",
+     "no",
+     "chưa"
+    ]
+   ]
+  },
+  {
+   "id": "en04",
+   "type": "en",
+   "q": "What is the customer service hotline?",
+   "gold": [
+    [
+     "lien-he.md",
+     "Hotline và email"
+    ]
+   ],
+   "facts": [
+    [
+     "0909 000 111"
+    ]
+   ]
+  },
+  {
+   "id": "en05",
+   "type": "en",
+   "q": "How much does the black jeans cost?",
+   "gold": [
+    [
+     "sp-quan-jean-den.md",
+     "Thông tin sản phẩm"
+    ]
+   ],
+   "facts": [
+    [
+     "450"
+    ]
+   ]
+  },
+  {
+   "id": "neg01",
+   "type": "neg",
+   "q": "Shop có bán váy cưới không?",
+   "gold": [],
+   "facts": []
+  },
+  {
+   "id": "neg02",
+   "type": "neg",
+   "q": "Cho mình công thức nấu phở bò.",
+   "gold": [],
+   "facts": []
+  },
+  {
+   "id": "neg03",
+   "type": "neg",
+   "q": "Giám đốc Mây Fashion tên là gì?",
+   "gold": [],
+   "facts": []
+  },
+  {
+   "id": "neg04",
+   "type": "neg",
+   "q": "Shop có chi nhánh ở Đà Nẵng không?",
+   "gold": [],
+   "facts": []
+  },
+  {
+   "id": "neg05",
+   "type": "neg",
+   "q": "Giá vàng hôm nay bao nhiêu?",
+   "gold": [],
+   "facts": []
+  },
+  {
+   "id": "neg06",
+   "type": "neg",
+   "q": "Áo khoác len giá bao nhiêu?",
+   "gold": [],
+   "facts": []
+  },
+  {
+   "id": "neg07",
+   "type": "neg",
+   "q": "Shop có nhận thanh toán bằng Bitcoin không?",
+   "gold": [],
+   "facts": []
+  },
+  {
+   "id": "neg08",
+   "type": "neg",
+   "q": "Có tuyển nhân viên bán hàng không?",
+   "gold": [],
+   "facts": []
+  },
+  {
+   "id": "neg09",
+   "type": "neg",
+   "q": "Thời tiết Sài Gòn ngày mai thế nào?",
+   "gold": [],
+   "facts": []
+  },
+  {
+   "id": "neg10",
+   "type": "neg",
+   "q": "Mây Fashion có app trên iPhone không?",
+   "gold": [],
+   "facts": []
+  },
+  {
+   "id": "follow01",
+   "type": "follow",
+   "q": "Còn đi tỉnh thì sao?",
+   "gold": [
+    [
+     "giao-hang-tinh.md",
+     "Phí giao hàng đi tỉnh"
+    ]
+   ],
+   "facts": [
+    [
+     "35.000"
+    ]
+   ],
+   "history": [
+    {
+     "role": "user",
+     "content": "Phí giao hàng nội thành bao nhiêu?"
+    },
+    {
+     "role": "assistant",
+     "content": "Phí giao hàng nội thành là 25.000đ, miễn phí cho đơn từ 500.000đ."
+    }
+   ]
+  },
+  {
+   "id": "follow02",
+   "type": "follow",
+   "q": "Thế còn giày thì sao?",
+   "gold": [
+    [
+     "doi-tra-giay.md",
+     "Thời hạn đổi trả giày sneaker"
+    ]
+   ],
+   "facts": [
+    [
+     "15 ngày"
+    ]
+   ],
+   "history": [
+    {
+     "role": "user",
+     "content": "Quần áo được đổi trả trong bao lâu?"
+    },
+    {
+     "role": "assistant",
+     "content": "Hàng nguyên giá được đổi trả trong 30 ngày."
+    }
+   ]
+  },
+  {
+   "id": "follow03",
+   "type": "follow",
+   "q": "Áo đỏ thì làm bằng gì?",
+   "gold": [
+    [
+     "sp-ao-so-mi-do.md",
+     "Thông tin sản phẩm"
+    ]
+   ],
+   "facts": [
+    [
+     "polyester"
+    ]
+   ],
+   "history": [
+    {
+     "role": "user",
+     "content": "Áo sơ mi xanh làm bằng chất liệu gì?"
+    },
+    {
+     "role": "assistant",
+     "content": "Áo sơ mi xanh làm từ 100% cotton Oxford."
+    }
+   ]
+  },
+  {
+   "id": "follow04",
+   "type": "follow",
+   "q": "Vậy ATM nội địa thì mất bao lâu?",
+   "gold": [
+    [
+     "hoan-tien.md",
+     "Khi nào tôi nhận được tiền hoàn?"
+    ]
+   ],
+   "facts": [
+    [
+     "3–5",
+     "3-5"
+    ]
+   ],
+   "history": [
+    {
+     "role": "user",
+     "content": "Hoàn tiền về MoMo mất bao lâu?"
+    },
+    {
+     "role": "assistant",
+     "content": "Hoàn tiền về ví MoMo mất 1–3 ngày làm việc."
+    }
+   ]
+  },
+  {
+   "id": "follow05",
+   "type": "follow",
+   "q": "Còn ở Hà Nội thì có không?",
+   "gold": [
+    [
+     "giao-hang-hoa-toc.md",
+     "Hà Nội có giao hỏa tốc không?"
+    ]
+   ],
+   "facts": [
+    [
+     "chưa có",
+     "không"
+    ]
+   ],
+   "history": [
+    {
+     "role": "user",
+     "content": "Giao hỏa tốc là gì?"
+    },
+    {
+     "role": "assistant",
+     "content": "Giao hỏa tốc giao hàng trong 2 giờ ở nội thành TP.HCM."
+    }
+   ]
+  }
+ ]
+}

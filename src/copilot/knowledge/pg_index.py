@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from copilot import db
 from copilot.knowledge.chunker import Chunk
-from copilot.knowledge.embedder import Embedder
+from copilot.knowledge.embedder import Embedder, embed_query
 
 
 class PgKnowledgeIndex:
@@ -37,7 +37,7 @@ class PgKnowledgeIndex:
     def retrieve(self, query: str) -> list[tuple[Chunk, float]]:
         if not query.strip():
             return []
-        query_vec = db.format_vector(self._embedder.embed([query])[0])
+        query_vec = db.format_vector(embed_query(self._embedder, query))
 
         # Always JOIN document so the true page URL travels with each chunk (used by
         # the citation builder for crawled/ingested corpora, where chunk.source is a
@@ -55,7 +55,7 @@ class PgKnowledgeIndex:
         where = ("WHERE " + " AND ".join(conditions) + " ") if conditions else ""
         # cosine similarity = 1 - cosine distance (<=>). Order by distance asc = score desc.
         sql = (
-            "SELECT c.id, c.text, c.source, c.title, d.url, "
+            "SELECT c.id, c.text, c.source, c.title, d.url, d.title, "
             "1 - (c.embedding <=> %s::vector) AS score "
             "FROM chunk c "
             + joins
@@ -73,11 +73,11 @@ class PgKnowledgeIndex:
 
         results: list[tuple[Chunk, float]] = []
         for row in rows:
-            chunk_id, text, source, title, url, score = row
+            chunk_id, text, source, title, url, doc_title, score = row
             score = float(score)
             if score < self._min_score:
                 continue
             results.append(
-                (Chunk(id=str(chunk_id), text=text, source=source, title=title, url=url or ""), score)
+                (Chunk(id=str(chunk_id), text=text, source=source, title=title, url=url or "", doc_title=doc_title or ""), score)
             )
         return results

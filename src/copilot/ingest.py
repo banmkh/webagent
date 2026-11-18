@@ -16,8 +16,8 @@ from urllib.parse import urlsplit
 
 from copilot.crawl.crawler import CrawlResult, CrawlSink, should_reindex
 from copilot.crawl.extract import content_hash, html_to_text
-from copilot.knowledge.chunker import chunk_markdown
-from copilot.knowledge.embedder import Embedder
+from copilot.knowledge.chunker import chunk_markdown, contextual_text, with_doc_title
+from copilot.knowledge.embedder import Embedder, embed_passages
 
 
 def ingest_documents(
@@ -76,7 +76,7 @@ def ingest_documents(
 
         source = urlsplit(url).path or "/"
         title = (doc.get("title") or "").strip() or source
-        chunks = chunk_markdown(text, source)
+        chunks = with_doc_title(chunk_markdown(text, source), title)
         if not chunks:
             sink.replace_document(site_id, url, title, chash, [])
             report(
@@ -86,7 +86,7 @@ def ingest_documents(
             )
             continue
 
-        vectors = embedder.embed([c.text for c in chunks])
+        vectors = embed_passages(embedder, [contextual_text(c) for c in chunks])
         paired = list(zip(chunks, vectors))
         sink.replace_document(site_id, url, title, chash, paired)
         result.chunks_indexed += len(paired)
