@@ -2,8 +2,10 @@ FROM python:3.12-slim AS builder
 
 WORKDIR /app
 
-# HF_HOME is where fastembed caches the downloaded ONNX model.
-ENV HF_HOME=/opt/hf-cache
+# fastembed caches models under FASTEMBED_CACHE_PATH (its default is /tmp/fastembed_cache, NOT
+# HF_HOME), so both point at /opt/hf-cache — the dir the runtime stage copies.
+ENV HF_HOME=/opt/hf-cache \
+    FASTEMBED_CACHE_PATH=/opt/hf-cache
 
 # Bake the ONNX embedding model BEFORE copying any source, so this layer (and
 # the pip layer above it) survives code edits — otherwise every source change
@@ -14,7 +16,8 @@ RUN pip install --no-cache-dir fastembed==0.7.3
 RUN python -c "from fastembed import TextEmbedding; TextEmbedding('BAAI/bge-small-en-v1.5')"
 # Multilingual model used by Vietnamese deployments (EMBED_MODEL=intfloat/multilingual-e5-small,
 # see wiki/knowledge/rag-pipeline/vietnamese-retrieval) — baked too so the server needs no download.
-RUN python -c "from fastembed import TextEmbedding; TextEmbedding('intfloat/multilingual-e5-small')"
+# fastembed does not list e5-small, so register it exactly like copilot.knowledge.embedder._CUSTOM_MODELS.
+RUN python -c "from fastembed import TextEmbedding; from fastembed.common.model_description import ModelSource, PoolingType; TextEmbedding.add_custom_model(model='intfloat/multilingual-e5-small', pooling=PoolingType.MEAN, normalization=True, sources=ModelSource(hf='intfloat/multilingual-e5-small'), dim=384, model_file='onnx/model.onnx'); TextEmbedding('intfloat/multilingual-e5-small')"
 
 COPY pyproject.toml ./
 COPY src/ ./src/
@@ -50,7 +53,8 @@ COPY manifests/ ./manifests/
 
 # Runtime needs fastembed (the embeddings extra) so the KB actually works in the
 # container — without it, init_knowledge_index fails and every question abstains.
-ENV HF_HOME=/opt/hf-cache
+ENV HF_HOME=/opt/hf-cache \
+    FASTEMBED_CACHE_PATH=/opt/hf-cache
 
 # Baked model cache from the builder — no network / cold-start download at runtime.
 COPY --from=builder /opt/hf-cache /opt/hf-cache
