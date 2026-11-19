@@ -94,6 +94,18 @@ CREATE UNIQUE INDEX IF NOT EXISTS site_profile_version_idx ON site_profile (vers
 CREATE UNIQUE INDEX IF NOT EXISTS site_profile_one_active_idx
     ON site_profile ((status)) WHERE status = 'active';
 
+-- Open-web extension personal tokens (token_store.py). Only sha256(secret) is stored; the
+-- plaintext is shown once at mint time. user_ref is always "ext-user:<input>".
+CREATE TABLE IF NOT EXISTS extension_token (
+    token_id    TEXT PRIMARY KEY,
+    token_hash  TEXT NOT NULL,
+    user_ref    TEXT NOT NULL,
+    label       TEXT NOT NULL DEFAULT '',
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    expires_at  TIMESTAMPTZ,
+    revoked_at  TIMESTAMPTZ
+);
+
 -- Observability: one row per crawl invocation. Updated live during the crawl so a
 -- monitoring dashboard can watch discovery/fetch/embed counts climb in real time.
 CREATE TABLE IF NOT EXISTS crawl_run (

@@ -37,6 +37,7 @@ Start: [[overview]] — end-to-end synthesis · [[log]] — append-only change r
 - [[wiki/concepts/tool-chaining|Tool Chaining]] — host loop feeds `tool_results` back; `chain`/`done`, verbatim `$result:` refs
 - [[wiki/concepts/capabilities-intent|Capabilities Intent]] — "what can you do?" answered deterministically from the request's catalog, pre-LLM short-circuit
 - [[wiki/concepts/dom-agent|DOM Agent]] — server plans one `ui_click/fill/select` per snapshot, widget executes; structural L1/L2/refuse levels, tighten-only guide, residual risks, measurements pending
+- [[wiki/concepts/open-web-extension|Open-web Extension]] — personal `wa_pt_` tokens, origin policy + sensitive-site denylist, challenge refusal, extension S3; off by default, embedded path pinned
 - [[wiki/concepts/dom-agent/level-rules|DOM Agent Level Rules]] — R1–R7 refusals, S1–S4 level rows, `ui_*` refusal codes
 
 ## Widget

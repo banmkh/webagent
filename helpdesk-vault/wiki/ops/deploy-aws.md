@@ -33,6 +33,7 @@ The runtime image copies from the builder stage, so **every build runs the full 
 - `COPILOT_DEV_MODE=false`, which enforces a strong `DEV_VERIFY_CODE` and no `CRAWL_ALLOW_PRIVATE`.
 - `KB_BACKEND=memory` with `KNOWLEDGE_DIR=/kb`. Plans (and later tokens/quota) go to Postgres, while retrieval keeps the measured hybrid (page headers + routed BM25, [[wiki/knowledge/rag-pipeline/vietnamese-retrieval]]). The Pg retrieval path is dense-only (open item: Postgres hybrid).
 - `COPILOT_TRACE=content` writes `/var/log/copilot/trace.jsonl` on the `copilot_logs` volume ([[wiki/ops/trace-log]]).
+- Copilot runs uvicorn with `--proxy-headers --forwarded-allow-ips *`, so the per-IP throttle and the trace see the real client rather than Caddy's container IP. This is safe only because 8095 is unpublished and reachable from Caddy alone.
 - Caddy `flush_interval -1` so SSE (`/v1/chat/stream`) is not buffered. Request bodies are capped at 2 MB.
 
 ## Not yet

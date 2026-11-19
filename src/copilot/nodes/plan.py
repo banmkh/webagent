@@ -10,6 +10,7 @@ from copilot.actions import ActionBuildCtx, ActionError, lookup_action
 from copilot.chain import ChainRefError, resolve_result_refs
 from copilot.result import STATUS_DONE, STATUS_NEEDS_CLARIFICATION, STATUS_REFUSED
 from copilot.site_profile import site_profile
+from copilot.ui_origin import guide_for
 from copilot.state import CopilotState
 
 
@@ -41,12 +42,20 @@ def plan_node(state: CopilotState) -> CopilotState:
     # frozen. The level comes from the element's structure (ui_agent.evaluate_element), never from
     # the LLM; $result refs are not resolved (widget results are untrusted and unreferenceable).
     if state.get("dom_snapshot") is not None and action_name in ui_agent.UI_TOOL_NAMES:
-        user_texts = [state.get("message", "")] + [
-            t["text"] for t in state.get("history") or [] if t.get("role") == "user"
-        ]
+        policy = state.get("ui_policy")
+        if policy is not None and getattr(policy, "mode", "") == "extension":
+            # Extension S3: a fill value counts as "from the user" only if it is in the LATEST
+            # message — earlier turns may hold text the page injected via a previous answer.
+            user_texts = [state.get("message", "")]
+        else:
+            user_texts = [state.get("message", "")] + [
+                t["text"] for t in state.get("history") or [] if t.get("role") == "user"
+            ]
+        snapshot = state["dom_snapshot"]
         try:
             bound = ui_agent.bind_step(
-                action_name, action_args, state["dom_snapshot"], site_profile().ui_guide, user_texts
+                action_name, action_args, snapshot,
+                guide_for(snapshot.get("origin", ""), policy, site_profile().ui_guide), user_texts,
             )
         except ui_agent.UiRefusal as refusal:
             return {**state, "status": STATUS_REFUSED, "refusal_code": refusal.code}

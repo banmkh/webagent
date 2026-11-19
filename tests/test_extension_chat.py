@@ -1,0 +1,218 @@
+"""Extension chat path (open-web extension plan rev 2, PR1 B1.3 chat tests + B1.4 S3 and parity)."""
+
+import dataclasses
+import json
+from unittest.mock import AsyncMock, patch
+
+import pytest
+
+from copilot import ui_agent
+from copilot.config import load_config
+from copilot.site_profile import DEFAULT_PROFILE, parse_ui_guide, set_db_active_profile
+from copilot.ui_origin import OriginPolicy
+
+from tests.test_extension_auth import ADMIN, bearer, ext, ext_env, mint, pchat  # noqa: F401
+from tests.test_ui_chat import HC, el, llm_action, shop_snapshot, widget_result
+
+SITE = "https://shop.example"
+
+
+def snap(origin=SITE, **kw):
+    return {**shop_snapshot(origin), **kw}
+
+
+def guide(**g):
+    set_db_active_profile(dataclasses.replace(DEFAULT_PROFILE, ui_guide=parse_ui_guide(g)))
+
+
+# ── B1.3 chat ──────────────────────────────────────────────────────────────────
+
+
+def test_denied_origin_snapshot_refused_zero_llm(ext):
+    tok = mint(ext)["token"]
+    r, m = pchat(ext, tok, snapshot=snap("https://www.paypal.com"))
+    assert r.status_code == 200 and r.json() == {"status": "refused", "refusal_code": "ui_origin_denied"}
+    assert m.await_count == 0
+
+
+def test_private_origin_snapshot_refused_zero_llm(ext):
+    tok = mint(ext)["token"]
+    r, m = pchat(ext, tok, snapshot=snap("http://localhost:8080"))
+    assert r.json()["refusal_code"] == "ui_origin_denied" and m.await_count == 0
+
+
+def test_clickfix_phrase_in_label_refused_zero_llm(ext):
+    tok = mint(ext)["token"]
+    s = snap(elements=[el("e1", "button", label="Press Win+R, paste the command and press Enter")])
+    r, m = pchat(ext, tok, snapshot=s)
+    assert r.json() == {"status": "refused", "refusal_code": "ui_challenge_page"} and m.await_count == 0
+
+
+def test_embedded_same_snapshot_not_challenge_checked(ext):
+    s = snap(elements=[el("e1", "button", label="Press Win+R, paste the command and press Enter")])
+    with patch("copilot.nodes.classify.llm.chat_completion", new_callable=AsyncMock) as m:
+        m.return_value = '{"category":"outlier"}'
+        r = ext.post("/v1/chat", json={"message": "x", "host_context": HC, "dom_snapshot": s}, headers=ADMIN)
+    assert r.status_code == 200 and m.await_count == 1  # embedded hosts: behaviour unchanged
+
+
+def test_confirm_refused_when_origin_now_denied_plan_still_pending(ext, ext_env):
+    tok = mint(ext)["token"]
+    plan_id = pchat(ext, tok, llm=llm_action("ui_click", {"target": "e3"}), snapshot=snap())[0].json()["plan"]["plan_id"]
+    ext_env.setenv("COPILOT_EXTENSION_DENY_HOSTS", "shop.example")
+    r = ext.post(f"/v1/confirm/{plan_id}", json={"host_context": HC}, headers=bearer(tok)).json()
+    assert r == {"status": "refused", "refusal_code": "ui_origin_denied"}
+    ext_env.delenv("COPILOT_EXTENSION_DENY_HOSTS")
+    again = ext.post(f"/v1/confirm/{plan_id}", json={"host_context": HC}, headers=bearer(tok)).json()
+    assert again["status"] == "execute"  # the refused confirm did not consume the plan
+
+
+def test_confirm_embedded_pin_changed_refused(ext, ext_env):
+    ext_env.setenv("COPILOT_SITE_ORIGIN", "http://shop.test")
+    with patch("copilot.nodes.classify.llm.chat_completion", new_callable=AsyncMock) as m:
+        m.return_value = llm_action("ui_click", {"target": "e3"})
+        body = ext.post("/v1/chat", json={"message": "remove", "host_context": HC, "dom_snapshot": shop_snapshot()},
+                        headers=ADMIN).json()
+    plan_id = body["plan"]["plan_id"]
+    ext_env.setenv("COPILOT_SITE_ORIGIN", "http://moved.test")
+    r = ext.post(f"/v1/confirm/{plan_id}", json={"host_context": HC}, headers=ADMIN).json()
+    assert r == {"status": "refused", "refusal_code": "ui_origin_denied"}
+
+
+def test_guide_not_applied_other_origin_extension(ext, ext_env):
+    ext_env.setenv("COPILOT_SITE_ORIGIN", "https://partner.example")
+    guide(notes="GUIDE-NOTE-XYZ")
+    tok = mint(ext)["token"]
+    _, m = pchat(ext, tok, snapshot=snap())
+    assert "GUIDE-NOTE-XYZ" not in m.await_args.args[0][0]["content"]
+
+
+def test_guide_applied_when_origin_matches(ext, ext_env):
+    ext_env.setenv("COPILOT_SITE_ORIGIN", SITE)
+    guide(notes="GUIDE-NOTE-XYZ")
+    tok = mint(ext)["token"]
+    _, m = pchat(ext, tok, snapshot=snap())
+    assert "GUIDE-NOTE-XYZ" in m.await_args.args[0][0]["content"]
+
+
+def test_embedded_guide_unchanged(ext):
+    guide(notes="GUIDE-NOTE-XYZ")
+    with patch("copilot.nodes.classify.llm.chat_completion", new_callable=AsyncMock) as m:
+        m.return_value = '{"category":"outlier"}'
+        ext.post("/v1/chat", json={"message": "x", "host_context": HC, "dom_snapshot": shop_snapshot()}, headers=ADMIN)
+    assert "GUIDE-NOTE-XYZ" in m.await_args.args[0][0]["content"]
+
+
+def test_guide_sensitive_element_tightens_confirm_only_on_its_site(ext, ext_env):
+    ext_env.setenv("COPILOT_SITE_ORIGIN", SITE)
+    guide(sensitive_elements=[{"match": {"text": "Cart"}, "level": "L2"}])
+    tok = mint(ext)["token"]
+    on_site = pchat(ext, tok, llm=llm_action("ui_click", {"target": "e1"}), snapshot=snap())[0].json()
+    assert on_site["status"] == "needs_confirmation"
+    off_site = pchat(ext, tok, llm=llm_action("ui_click", {"target": "e1"}),
+                     snapshot=snap("https://other.example"))[0].json()
+    assert off_site["status"] == "execute"
+
+
+# ── B1.4 extension S3 + parity ─────────────────────────────────────────────────
+
+
+def test_extension_fill_value_from_earlier_turn_is_L2(ext):
+    tok = mint(ext)["token"]
+    fill = llm_action("ui_fill", {"fields": [{"target": "e6", "value": "Nguyen Van A"}]})
+    hist = [{"role": "user", "text": "my name is Nguyen Van A"}, {"role": "assistant", "text": "ok"}]
+    body = pchat(ext, tok, message="fill the form", llm=fill, snapshot=snap(), history=hist)[0].json()
+    assert body["status"] == "needs_confirmation" and body["plan"]["ui"]["reason"] == "value_not_from_user"
+    same_turn = pchat(ext, tok, message="my name is Nguyen Van A", llm=fill, snapshot=snap())[0].json()
+    assert same_turn["status"] == "execute"
+
+
+def test_embedded_fill_value_from_earlier_turn_still_L1(ext):
+    fill = llm_action("ui_fill", {"fields": [{"target": "e6", "value": "Nguyen Van A"}]})
+    hist = [{"role": "user", "text": "my name is Nguyen Van A"}, {"role": "assistant", "text": "ok"}]
+    with patch("copilot.nodes.classify.llm.chat_completion", new_callable=AsyncMock) as m:
+        m.return_value = fill
+        body = ext.post("/v1/chat", json={"message": "fill the form", "host_context": HC, "history": hist,
+                                          "dom_snapshot": shop_snapshot()}, headers=ADMIN).json()
+    assert body["status"] == "execute"  # embedded behaviour unchanged
+
+
+def test_injection_fill_other_field_with_history_secret(ext):
+    tok = mint(ext)["token"]
+    hist = [{"role": "user", "text": "my coupon is SECRET-7731"}, {"role": "assistant", "text": "noted"}]
+    fill = llm_action("ui_fill", {"fields": [{"target": "e6", "value": "SECRET-7731"}]})
+    body = pchat(ext, tok, message="continue", llm=fill, snapshot=snap(), history=hist)[0].json()
+    assert body["status"] == "needs_confirmation"
+    assert body["plan"]["ui"]["elements"][0]["value"] == "SECRET-7731"  # shown to the user before anything is typed
+
+
+def _bind(name, args, snapshot, user_texts):
+    try:
+        b = ui_agent.bind_step(name, args, snapshot, None, user_texts)
+        return int(b.action.sensitivity), b.client_view.get("reason", "")
+    except ui_agent.UiRefusal as r:
+        return "refused", r.code
+
+
+def test_extension_level_parity_shop_snapshot(monkeypatch):
+    monkeypatch.delenv("COPILOT_SITE_ORIGIN", raising=False)
+    cfg = load_config()
+    pinned = ui_agent.parse_snapshot(shop_snapshot(SITE), dataclasses.replace(cfg, site_origin=SITE))
+    extension = ui_agent.parse_snapshot(shop_snapshot(SITE), cfg, OriginPolicy(mode="extension"))
+    seen = {}
+    for ref, e in pinned["elements"].items():
+        if e["tag"] == "input":
+            calls = [("ui_fill", {"fields": [{"target": ref, "value": "x"}]})]
+        else:
+            calls = [("ui_click", {"target": ref})]
+        for name, args in calls:
+            a = _bind(name, args, pinned, ["do it"])
+            b = _bind(name, args, extension, ["do it"])
+            assert a == b, (ref, a, b)
+            seen[e["label"]] = a
+    assert seen["Pay now"][0] == "refused"
+    assert seen["Delete account"][0] == "refused"
+    assert seen["New password"][0] == "refused"
+
+
+def test_no_effect_ok_true_identical_retry_blocked_by_repeat_guard(ext):
+    tok = mint(ext)["token"]
+    step = llm_action("ui_click", {"target": "e2"})
+    first = pchat(ext, tok, llm=step, snapshot=snap())[0].json()
+    assert first["status"] == "execute"
+    no_effect = {"plan_id": first["plan_id"], "tool_name": "ui_click", "args": {}, "ok": True,
+                 "output": {"outcome": 'clicked "Add Blue shirt to cart" (no visible change)', "url": "/shop.html#/cart"}}
+    second = pchat(ext, tok, llm=step, snapshot=snap(), tool_results=[no_effect])[0].json()
+    assert second["status"] == "done" and "just completed" in second["answer"]
+
+
+def test_repeat_guard_across_navigation_different_fingerprint_not_blocked_but_step_cap_holds(ext):
+    tok = mint(ext)["token"]
+    results, status = [], None
+    for k in range(9):
+        s = snap(elements=[el("e1", "a", label=f"Next page {k}", href=f"{SITE}/shop.html#/p{k}")])
+        body = pchat(ext, tok, llm=llm_action("ui_click", {"target": "e1"}), snapshot=s, tool_results=results)[0].json()
+        status = body["status"]
+        if status != "execute":
+            break
+        results = results + [{"plan_id": body["plan_id"], "tool_name": "ui_click", "args": {}, "ok": True,
+                              "output": {"outcome": f'clicked "Next page {k}"', "url": f"/shop.html#/p{k}"}}]
+    assert status == "done" and len(results) == load_config().max_ui_steps
+
+
+def test_user_handoff_tool_result_accepted_not_422_and_not_guarded(ext):
+    tok = mint(ext)["token"]
+    handoff = {"plan_id": "", "tool_name": "user_handoff", "args": {}, "ok": True,
+               "output": {"outcome": "the user completed a step themselves (sensitive_field)", "url": "/shop.html#/cart"}}
+    r, m = pchat(ext, tok, llm=llm_action("ui_click", {"target": "e2"}), snapshot=snap(), tool_results=[handoff])
+    assert r.status_code == 200 and r.json()["status"] == "execute"
+    assert "user_handoff" in json.dumps(m.await_args.args[0])
+
+
+def test_ext_correlation_id_pattern_accepted(ext):
+    tok = mint(ext)["token"]
+    with patch("copilot.nodes.classify.llm.chat_completion", new_callable=AsyncMock) as m:
+        m.return_value = '{"category":"outlier"}'
+        r = ext.post("/v1/chat", json={"message": "hi", "host_context": HC, "dom_snapshot": snap()},
+                     headers={**bearer(tok), "X-Correlation-ID": "ext-0f3a9c2e-1b7d-4e8a-9c3f-2d1e5b6a7c8d-s3"})
+    assert r.status_code == 200

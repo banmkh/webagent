@@ -10,7 +10,10 @@ Keys: OPENROUTER_API_KEY, COPILOT_MODEL, CLASSIFY_MODEL, COPILOT_CLASSIFY_MAX_TO
       COPILOT_CORS_ORIGINS, DATABASE_URL, CRAWL_MAX_PAGES, CRAWL_TIMEOUT,
       CRAWL_USER_AGENT, CRAWL_ALLOW_PRIVATE, CRAWL_KNOWLEDGE_GATE,
       CRAWL_KNOWLEDGE_MARGIN, COPILOT_UI_AGENT_ENABLED, COPILOT_SITE_ORIGIN,
-      COPILOT_UI_STEP_MAX_TOKENS, COPILOT_MAX_UI_STEPS, COPILOT_USAGE_LOG.
+      COPILOT_UI_STEP_MAX_TOKENS, COPILOT_MAX_UI_STEPS, COPILOT_USAGE_LOG,
+      COPILOT_EXTENSION_ENABLED, COPILOT_EXTENSION_ALLOWED_ORIGINS, COPILOT_EXTENSION_DENY_HOSTS,
+      COPILOT_EXTENSION_TOKEN_TTL_DAYS, COPILOT_EXTENSION_RATE_PER_MIN, COPILOT_EXTENSION_RATE_PER_DAY,
+      COPILOT_PAGE_QA_ENABLED, KB_BACKEND.
 Never log the API key or service_token.
 """
 
@@ -93,6 +96,15 @@ class Config:
     ui_step_max_tokens: int = 512                 # classify max_tokens only when a snapshot is present
     max_ui_steps: int = 8                         # UI steps per user message; clamped [1, 8]
     usage_log_path: str = ""                      # If set, per-request LLM usage lines are also appended here
+    # Open-web extension (principal.py / ui_origin.py). Off by default: with it off, personal
+    # `wa_pt_` bearers are ignored and the admin token routes answer 404.
+    extension_enabled: bool = False               # COPILOT_EXTENSION_ENABLED
+    extension_allowed_origins: tuple[str, ...] = ()  # optional allowlist; empty = any public origin (user grant is the opt-in)
+    extension_deny_hosts: tuple[str, ...] = ()    # extra denied hosts (exact or ".suffix"); adds to the built-in list
+    extension_token_ttl_days: int = 30            # personal token lifetime, clamped [1, 365]
+    extension_rate_per_min: int = 30              # per-token requests per minute, clamped [1, 600]
+    extension_rate_per_day: int = 500             # per-token requests per UTC day, clamped [1, 100000]
+    page_qa_enabled: bool = False                 # COPILOT_PAGE_QA_ENABLED (personal principals with v2 only)
 
 
 ORIGIN_RE = re.compile(r"^https?://[^/?#\s]+$", re.IGNORECASE)
@@ -104,6 +116,19 @@ def _normalize_origin(raw: str) -> str:
     value = raw.strip()
     bare = value[:-1] if value.endswith("/") else value
     return bare.lower() if ORIGIN_RE.match(bare) else value
+
+
+def _flag(name: str) -> bool:
+    return os.environ.get(name, "").strip().lower() in ("true", "1", "yes")
+
+
+def _clamped(name: str, default: int, lo: int, hi: int) -> int:
+    raw = os.environ.get(name, "").strip()
+    try:
+        value = int(raw) if raw else default
+    except ValueError:
+        value = default
+    return max(lo, min(hi, value))
 
 
 def load_config() -> Config:
@@ -177,6 +202,17 @@ def load_config() -> Config:
         ui_step_max_tokens=max(128, int(os.environ.get("COPILOT_UI_STEP_MAX_TOKENS", "512"))),
         max_ui_steps=max(1, min(8, int(os.environ.get("COPILOT_MAX_UI_STEPS", "8")))),
         usage_log_path=os.environ.get("COPILOT_USAGE_LOG", "").strip(),
+        extension_enabled=_flag("COPILOT_EXTENSION_ENABLED"),
+        extension_allowed_origins=tuple(
+            _normalize_origin(o) for o in os.environ.get("COPILOT_EXTENSION_ALLOWED_ORIGINS", "").split(",") if o.strip()
+        ),
+        extension_deny_hosts=tuple(
+            h.strip().lower() for h in os.environ.get("COPILOT_EXTENSION_DENY_HOSTS", "").split(",") if h.strip()
+        ),
+        extension_token_ttl_days=_clamped("COPILOT_EXTENSION_TOKEN_TTL_DAYS", 30, 1, 365),
+        extension_rate_per_min=_clamped("COPILOT_EXTENSION_RATE_PER_MIN", 30, 1, 600),
+        extension_rate_per_day=_clamped("COPILOT_EXTENSION_RATE_PER_DAY", 500, 1, 100000),
+        page_qa_enabled=_flag("COPILOT_PAGE_QA_ENABLED"),
     )
 
 
@@ -207,7 +243,25 @@ def validate_config(cfg: Config) -> None:
             f"COPILOT_SITE_ORIGIN must be scheme://host[:port] (http or https, no path, query "
             f"or fragment), got {cfg.site_origin!r}."
         )
-    if cfg.ui_agent_enabled and not cfg.dev_mode and not cfg.site_origin:
+    if cfg.extension_enabled and not cfg.ui_agent_enabled:
+        raise RuntimeError(
+            "COPILOT_EXTENSION_ENABLED=true requires COPILOT_UI_AGENT_ENABLED=true: the extension "
+            "drives the DOM-agent path."
+        )
+    if cfg.extension_enabled and not cfg.dev_mode and not cfg.service_token:
+        raise RuntimeError(
+            "COPILOT_EXTENSION_ENABLED in production requires COPILOT_SERVICE_TOKEN: it authenticates "
+            "the admin token routes and keeps non-personal callers gated."
+        )
+    if cfg.extension_enabled and not cfg.dev_mode and not cfg.database_url:
+        raise RuntimeError(
+            "COPILOT_EXTENSION_ENABLED in production requires DATABASE_URL: personal tokens must "
+            "survive restarts and be revocable across workers."
+        )
+    for origin in cfg.extension_allowed_origins:
+        if not ORIGIN_RE.match(origin):
+            raise RuntimeError(f"COPILOT_EXTENSION_ALLOWED_ORIGINS entry is not scheme://host[:port]: {origin!r}.")
+    if cfg.ui_agent_enabled and not cfg.dev_mode and not cfg.site_origin and not cfg.extension_enabled:
         raise RuntimeError(
             "COPILOT_UI_AGENT_ENABLED=true requires COPILOT_SITE_ORIGIN in production "
             "(COPILOT_DEV_MODE=false): the snapshot origin must be pinned to the host site."

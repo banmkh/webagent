@@ -70,6 +70,7 @@ from copilot.site_profile import site_profile
 from copilot.state import CopilotState
 from copilot.store import PlanConflict, PlanNotFound
 from copilot.ui_agent import UiRefusal, action_from_ui_snapshot, validate_ui_args
+from copilot.ui_origin import guide_for, origin_allowed
 
 
 def _after_classify(state: CopilotState) -> str:
@@ -225,7 +226,7 @@ def tools_specs_for(tools: "dict[str, Any] | None", name: str) -> "dict[str, Any
     return getattr(action, "spec", None) if action is not None else None
 
 
-def _plan_action(plan_dict: dict[str, Any], tools: "dict[str, Any] | None"):
+def _plan_action(plan_dict: dict[str, Any], tools: "dict[str, Any] | None", policy: Any = None):
     """Resolve the Action a stored plan executes with, honouring the host-scoped catalog.
 
     Returns (action, host_scoped, refusal_code). Order: a catalog sent WITH this request
@@ -237,8 +238,14 @@ def _plan_action(plan_dict: dict[str, Any], tools: "dict[str, Any] | None"):
     # A frozen DOM-agent step wins over any catalog sent with this request (a host catalog can
     # never speak for a ui_* step): re-derive its level from the stored elements + CURRENT guide.
     if snapshot and snapshot.get("kind") == "ui":
+        # Origin re-check BEFORE any claim: a site that became denied (or a pin that changed)
+        # since the card was shown can no longer be acted on, even with a valid plan_id.
+        origin = str(snapshot.get("origin", ""))
+        cfg = load_config()
+        if not (origin_allowed(origin, cfg) if policy is None else origin_allowed(origin, cfg, policy)):
+            return None, True, "ui_origin_denied"
         try:
-            return action_from_ui_snapshot(snapshot, site_profile().ui_guide), True, ""
+            return action_from_ui_snapshot(snapshot, guide_for(origin, policy, site_profile().ui_guide)), True, ""
         except UiRefusal as refusal:
             return None, True, refusal.code
     if tools is not None:
@@ -262,6 +269,7 @@ async def run_confirm(
     bearer: str | None = None,
     roles: "tuple[str, ...] | None" = None,
     tools: "dict[str, Any] | None" = None,
+    policy: Any = None,
 ) -> AgentResult:
     """Confirm pipeline: verify → claim → re-derive call → execute.
 
@@ -290,7 +298,7 @@ async def run_confirm(
     action_name: str = plan_dict.get("action_name", "")
     action_args: dict[str, Any] = plan_dict.get("action_args", {})
 
-    action, host_scoped, refusal = _plan_action(plan_dict, tools)
+    action, host_scoped, refusal = _plan_action(plan_dict, tools, policy)
     if action is None:
         return AgentResult(status=STATUS_REFUSED, refusal_code=refusal or "unknown_action")
 
@@ -439,6 +447,7 @@ async def run_revise(
     roles: "tuple[str, ...] | None" = None,
     verify_hash: str = "",
     tools: "dict[str, Any] | None" = None,
+    policy: Any = None,
 ) -> AgentResult:
     """Revise pipeline: a user edit NEVER mutates the pending plan.
 
@@ -469,7 +478,7 @@ async def run_revise(
         return AgentResult(status=STATUS_REFUSED, refusal_code="plan_not_found")
 
     action_name: str = plan_dict.get("action_name", "")
-    action, host_scoped, refusal = _plan_action(plan_dict, tools)
+    action, host_scoped, refusal = _plan_action(plan_dict, tools, policy)
     if action is None:
         return AgentResult(status=STATUS_REFUSED, refusal_code=refusal or "unknown_action")
     if action.adapter == "ui":

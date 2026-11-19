@@ -25,6 +25,16 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from copilot import llm, observability, trace
 from copilot.trace_http import TraceMiddleware
+from copilot import extension_admin
+from copilot.principal import (
+    Principal,
+    PrincipalError,
+    TokenRateLimiter,
+    legacy_identity,
+    make_resolve_principal,
+    personal_identity,
+    reject_ext_session_ref,
+)
 from copilot.actions import close_shared_adapter, init_shared_adapter
 from copilot.auth import verify_user_token
 from copilot.config import load_config, validate_config
@@ -34,6 +44,8 @@ from copilot.ui_agent import (
     MAX_UI_TOOL_RESULTS,
     UI_TOOL_NAMES,
     DomSnapshotModel,
+    UiChallengePage,
+    UiOriginDenied,
     UiSnapshotError,
     count_ui_results,
     parse_snapshot,
@@ -49,6 +61,7 @@ from copilot.result import (
     STATUS_EXECUTE,
     STATUS_NEEDS_CONFIRMATION,
     STATUS_NEEDS_VERIFICATION,
+    STATUS_REFUSED,
     AgentResult,
 )
 from copilot.store import InMemoryPlanStore
@@ -99,6 +112,13 @@ async def verify_admin_token(
         raise _AuthError("invalid_token")
 
 
+# Personal extension tokens (wa_pt_…) when COPILOT_EXTENSION_ENABLED, else verify_service_token
+# verbatim. Every chat/confirm/revise/events endpoint depends on this.
+resolve_principal = make_resolve_principal(verify_service_token)
+# Same authentication for /v1/events, but telemetry never spends the token's request budget.
+resolve_principal_uncounted = make_resolve_principal(verify_service_token, count_rate=False)
+
+
 # ── Lifespan ──────────────────────────────────────────────────────────────────
 
 
@@ -115,6 +135,14 @@ async def lifespan(app: FastAPI):
     app.state.profile_store = (
         PgSiteProfileStore(cfg.database_url) if cfg.database_url else InMemorySiteProfileStore()
     )
+    # Personal extension tokens (open-web extension): Pg when DATABASE_URL is set (required in
+    # prod with the extension on), else in-memory. Rate limiter is per-process.
+    from copilot.token_store import InMemoryExtensionTokenStore, PgExtensionTokenStore
+
+    app.state.token_store = (
+        PgExtensionTokenStore(cfg.database_url) if cfg.database_url else InMemoryExtensionTokenStore()
+    )
+    app.state.token_limiter = TokenRateLimiter()
     try:
         active = await app.state.profile_store.get_active()
         if active is not None:
@@ -201,6 +229,13 @@ def _error(code: str, message: str, cid: str, status: int) -> JSONResponse:
 async def auth_error_handler(request: Request, exc: _AuthError) -> JSONResponse:
     cid = request.headers.get("X-Correlation-ID") or str(uuid.uuid4())
     return _error(str(exc), "Unauthorized", cid, 401)
+
+
+@app.exception_handler(PrincipalError)
+async def principal_error_handler(request: Request, exc: PrincipalError) -> JSONResponse:
+    cid = request.headers.get("X-Correlation-ID") or str(uuid.uuid4())
+    trace.event("auth.rejected", meta={"code": exc.code, "status": exc.status})
+    return _error(exc.code, exc.message, cid, exc.status)
 
 
 @app.exception_handler(RequestValidationError)
@@ -537,13 +572,14 @@ def _log_chat_usage(req: ChatRequest, cid: str, result: "AgentResult | None") ->
 
 
 async def _run_chat_and_persist(
-    req: ChatRequest, request: Request, cid: str, issue_challenge: bool = True
+    req: ChatRequest, request: Request, cid: str, issue_challenge: bool = True,
+    principal: Principal | None = None,
 ) -> tuple[AgentResult, str]:
     """`_chat_and_persist` wrapped in per-request LLM usage accounting (llm.start_usage)."""
     token = llm.start_usage()
     result: AgentResult | None = None
     try:
-        result, challenge_code = await _chat_and_persist(req, request, cid, issue_challenge)
+        result, challenge_code = await _chat_and_persist(req, request, cid, issue_challenge, principal)
         return result, challenge_code
     finally:
         _log_chat_usage(req, cid, result)
@@ -551,7 +587,8 @@ async def _run_chat_and_persist(
 
 
 async def _chat_and_persist(
-    req: ChatRequest, request: Request, cid: str, issue_challenge: bool = True
+    req: ChatRequest, request: Request, cid: str, issue_challenge: bool = True,
+    principal: Principal | None = None,
 ) -> tuple[AgentResult, str]:
     """Run the chat graph and, for L2/L3, persist the plan and stamp its plan_id.
 
@@ -566,47 +603,69 @@ async def _chat_and_persist(
     hc = req.host_context.model_dump()
     hc.pop("auth_token", None)
     hc.pop("api_token", None)
-    # roles never ride in the state host_context (dict[str,str], logged); the
-    # trusted copy (host_delegated only) goes into auth_roles below.
-    hc_roles = hc.pop("roles", None) or []
-    if cfg_auth.execution_mode == "host_delegated":
-        # ADR-0005 Option A: the caller IS the host backend (behind the
-        # service-token gate — see validate_config), so host_context identity and
-        # roles are trusted verbatim; user JWTs are retired in this mode. An empty
-        # user_ref is a guest: docs Q&A works, action features refuse.
-        authenticated = bool(hc.get("user_ref"))
-        auth_user_ref = hc.get("user_ref", "")
-        auth_roles = [str(r) for r in hc_roles]
-        auth_bearer = ""
+    p = principal or Principal("open")
+    if p.kind == "personal":
+        # Personal extension token: the TOKEN decides who and which session — body identity,
+        # roles and host tools are ignored/refused (plan rev 2 §3.1).
+        hc.pop("roles", None)
+        if req.tools:
+            raise _ChatError("invalid_tools", "tools: not accepted with a personal token")
+        ident = personal_identity(p, cfg_auth)
+        hc["session_ref"], hc["user_ref"] = ident.session_ref, ident.user_ref
+        authenticated, auth_user_ref, auth_roles, auth_bearer = True, ident.user_ref, [], ""
+        trace.update(session=ident.session_ref, user=ident.user_ref)
     else:
-        # Verify the host-signed user JWT (fail-closed to guest). Authenticated
-        # identity comes from the VERIFIED claims — the untrusted
-        # host_context.user_ref is overridden so action identifiers can never be
-        # spoofed. The JWT itself is stripped from the state host_context (never
-        # carried into nodes/logs). Gating is opt-in: enforced only once an auth
-        # public key is configured; until then the service stays open (mirrors
-        # the COPILOT_SERVICE_TOKEN dev default).
-        auth = verify_user_token(req.host_context.auth_token, cfg_auth)
-        authenticated = auth.authenticated or not cfg_auth.auth_public_key
-        if auth.authenticated:
-            hc["user_ref"] = auth.user_ref
-        auth_user_ref = auth.user_ref
-        auth_roles = list(auth.roles)
-        # Bearer forwarded on host API calls (execute_node) so the host
-        # authenticates the action AS THE USER. Prefer the host-native session
-        # token (api_token); fall back to the aud=copilot JWT for hosts not yet
-        # supplying one. Only a VERIFIED caller's token is forwarded; never
-        # logged or persisted.
-        auth_bearer = (
-            req.host_context.api_token or req.host_context.auth_token
-            if auth.authenticated
-            else ""
-        )
-    scoped_tools = _request_tools(req.tools)
+        # roles never ride in the state host_context (dict[str,str], logged); the
+        # trusted copy (host_delegated only) goes into auth_roles below.
+        hc_roles = hc.pop("roles", None) or []
+        if cfg_auth.execution_mode == "host_delegated":
+            # ADR-0005 Option A: the caller IS the host backend (behind the
+            # service-token gate — see validate_config), so host_context identity and
+            # roles are trusted verbatim; user JWTs are retired in this mode. An empty
+            # user_ref is a guest: docs Q&A works, action features refuse.
+            authenticated = bool(hc.get("user_ref"))
+            auth_user_ref = hc.get("user_ref", "")
+            auth_roles = [str(r) for r in hc_roles]
+            auth_bearer = ""
+        else:
+            # Verify the host-signed user JWT (fail-closed to guest). Authenticated
+            # identity comes from the VERIFIED claims — the untrusted
+            # host_context.user_ref is overridden so action identifiers can never be
+            # spoofed. The JWT itself is stripped from the state host_context (never
+            # carried into nodes/logs). Gating is opt-in: enforced only once an auth
+            # public key is configured; until then the service stays open (mirrors
+            # the COPILOT_SERVICE_TOKEN dev default).
+            auth = verify_user_token(req.host_context.auth_token, cfg_auth)
+            authenticated = auth.authenticated or not cfg_auth.auth_public_key
+            if auth.authenticated:
+                hc["user_ref"] = auth.user_ref
+            auth_user_ref = auth.user_ref
+            auth_roles = list(auth.roles)
+            # Bearer forwarded on host API calls (execute_node) so the host
+            # authenticates the action AS THE USER. Prefer the host-native session
+            # token (api_token); fall back to the aud=copilot JWT for hosts not yet
+            # supplying one. Only a VERIFIED caller's token is forwarded; never
+            # logged or persisted.
+            auth_bearer = (
+                req.host_context.api_token or req.host_context.auth_token
+                if auth.authenticated
+                else ""
+            )
+        ident = legacy_identity(req.host_context.session_ref, hc.get("user_ref", ""), auth_roles,
+                                auth_bearer, authenticated, cfg_auth, p)
+    session_ref = ident.session_ref
+    scoped_tools = _request_tools(req.tools) if ident.tools_allowed else {}
     snapshot = None
     if cfg_auth.ui_agent_enabled and req.dom_snapshot is not None:
         try:
-            snapshot = parse_snapshot(req.dom_snapshot.model_dump(), cfg_auth)
+            raw_snapshot = req.dom_snapshot.model_dump()
+            snapshot = (parse_snapshot(raw_snapshot, cfg_auth) if ident.policy is None
+                        else parse_snapshot(raw_snapshot, cfg_auth, ident.policy))
+        except (UiOriginDenied, UiChallengePage) as exc:
+            # Extension policy refusals: answered before any LLM call, never a 422.
+            code = "ui_challenge_page" if isinstance(exc, UiChallengePage) else "ui_origin_denied"
+            trace.event("ui.snapshot_refused", meta={"refusal_code": code})
+            return AgentResult(status=STATUS_REFUSED, refusal_code=code), ""
         except UiSnapshotError as exc:
             raise _ChatError("invalid_dom_snapshot", f"dom_snapshot: {exc}") from exc
         if scoped_tools and any(n in UI_TOOL_NAMES for n in scoped_tools):
@@ -637,11 +696,14 @@ async def _chat_and_persist(
         "auth_roles": auth_roles,
         "auth_bearer": auth_bearer,
         "correlation_id": cid,
+        # Origin policy for THIS caller (None = embedded legacy rule). EPHEMERAL, never logged:
+        # read by classify/plan for guide scoping and the extension S3 rule.
+        "ui_policy": ident.policy,
     }
     if snapshot is not None:
         # Untrusted page data: request-only state (never hc / logs / the persisted plan).
         state["dom_snapshot"] = snapshot
-        last_step = await _last_ui_step(request, state["tool_results"], req.host_context.session_ref)
+        last_step = await _last_ui_step(request, state["tool_results"], session_ref)
         if last_step is not None:
             state["ui_last_step"] = last_step
     try:
@@ -656,13 +718,13 @@ async def _chat_and_persist(
         internal_plan = final_state.get("plan") or {}
         verify_hash = ""
         if result.status == STATUS_NEEDS_VERIFICATION and issue_challenge:
-            challenge_code, verify_hash = _mint_challenge(req.host_context.session_ref, cfg)
+            challenge_code, verify_hash = _mint_challenge(session_ref, cfg)
         try:
             plan_id = await store.create_plan(
                 action_name=internal_plan.get("action_name", ""),
                 action_args=internal_plan.get("action_args", {}),
                 sensitivity_level=internal_plan.get("sensitivity", 1),
-                session_ref=req.host_context.session_ref,
+                session_ref=session_ref,
                 correlation_id=cid,
                 ttl_seconds=cfg.plan_ttl_seconds,
                 verify_hash=verify_hash,
@@ -688,12 +750,12 @@ async def _chat_and_persist(
                 action_name=internal_plan.get("action_name", ""),
                 action_args=internal_plan.get("action_args", {}),
                 sensitivity_level=internal_plan.get("sensitivity", 1),
-                session_ref=req.host_context.session_ref,
+                session_ref=session_ref,
                 correlation_id=cid,
                 ttl_seconds=cfg.plan_ttl_seconds,
                 tool_spec=(final_state.get("tool_specs") or state["tool_specs"]).get(internal_plan.get("action_name", "")),
             )
-            await store.claim_plan(plan_id, req.host_context.session_ref)
+            await store.claim_plan(plan_id, session_ref)
         except Exception as exc:
             raise _ChatError("internal_error", "Failed to persist plan") from exc
         result.plan_id = plan_id
@@ -733,11 +795,12 @@ async def chat(
     req: ChatRequest,
     request: Request,
     x_correlation_id: str = Header("", alias="X-Correlation-ID"),
-    _auth: None = Depends(verify_service_token),
+    principal: Principal = Depends(resolve_principal),
 ) -> JSONResponse:
     cid = x_correlation_id or str(uuid.uuid4())
+    reject_ext_session_ref(principal, req.host_context.session_ref, load_config())
     try:
-        result, challenge_code = await _run_chat_and_persist(req, request, cid)
+        result, challenge_code = await _run_chat_and_persist(req, request, cid, principal=principal)
     except _ChatError as exc:
         return _error(exc.code, exc.message, cid, 422 if exc.code in ("invalid_tools", "invalid_dom_snapshot") else 500)
     headers = {CHALLENGE_HEADER: challenge_code} if challenge_code else None
@@ -749,7 +812,7 @@ async def chat_stream(
     req: ChatRequest,
     request: Request,
     x_correlation_id: str = Header("", alias="X-Correlation-ID"),
-    _auth: None = Depends(verify_service_token),
+    principal: Principal = Depends(resolve_principal),
 ) -> StreamingResponse:
     """SSE server side of contract streaming-v1.
 
@@ -759,6 +822,7 @@ async def chat_stream(
     (confirm cards are not streamable text). Same auth + request model as /v1/chat.
     """
     cid = x_correlation_id or str(uuid.uuid4())
+    reject_ext_session_ref(principal, req.host_context.session_ref, load_config())
 
     async def event_stream() -> Any:
         # The WHOLE body is guarded so server rule 3 (never leave a stream open
@@ -766,7 +830,7 @@ async def chat_stream(
         # result.to_dict() are deterministic today, but a future change to either
         # can't silently drop the terminal event.
         try:
-            result, _ = await _run_chat_and_persist(req, request, cid, issue_challenge=False)
+            result, _ = await _run_chat_and_persist(req, request, cid, issue_challenge=False, principal=principal)
             # Tokens only for the answered (L1 question) path; the client discards
             # them once `result` arrives, so an abstain that contradicts them is fine.
             if result.status == STATUS_ANSWERED and result.answer:
@@ -787,9 +851,10 @@ async def confirm(
     req: ConfirmRequest,
     request: Request,
     x_correlation_id: str = Header("", alias="X-Correlation-ID"),
-    _auth: None = Depends(verify_service_token),
+    principal: Principal = Depends(resolve_principal),
 ) -> JSONResponse:
     cid = x_correlation_id or str(uuid.uuid4())
+    reject_ext_session_ref(principal, req.host_context.session_ref, load_config())
 
     # Confirming an action executes it — require an authenticated caller (defense in
     # depth; a guest can never obtain a plan_id since plan_node refuses guests). The
@@ -800,7 +865,16 @@ async def confirm(
     hc.pop("auth_token", None)
     hc.pop("api_token", None)
     hc_roles = hc.pop("roles", None) or []
-    if cfg_auth.execution_mode == "host_delegated":
+    policy = None
+    if principal.kind == "personal":
+        # The token owns the session: a plan made under another token is simply not found.
+        if req.tools:
+            return _error("invalid_tools", "tools: not accepted with a personal token", cid, 422)
+        ident = personal_identity(principal, cfg_auth, at_confirm=True)
+        hc["session_ref"], hc["user_ref"] = ident.session_ref, ident.user_ref
+        trace.update(session=ident.session_ref, user=ident.user_ref)
+        bearer, roles, policy = None, None, ident.policy
+    elif cfg_auth.execution_mode == "host_delegated":
         # ADR-0005 Option A: the caller is the host backend (service-token gate) —
         # host_context identity/roles trusted verbatim, no user JWT, no bearer to
         # forward (nothing is dispatched). Empty user_ref → not an authenticated
@@ -835,7 +909,8 @@ async def confirm(
             correlation_id=cid,
             bearer=bearer,
             roles=roles,
-            tools=_request_tools(req.tools),
+            tools={} if principal.kind == "personal" else _request_tools(req.tools),
+            policy=policy,
         )
     except _ChatError as exc:
         return _error(exc.code, exc.message, cid, 422)
@@ -851,7 +926,7 @@ async def revise(
     req: ReviseRequest,
     request: Request,
     x_correlation_id: str = Header("", alias="X-Correlation-ID"),
-    _auth: None = Depends(verify_service_token),
+    principal: Principal = Depends(resolve_principal),
 ) -> JSONResponse:
     """Replace a pending plan's args with user-edited values (slice D).
 
@@ -860,13 +935,22 @@ async def revise(
     the security order (validate edit → consume old plan → create new plan).
     """
     cid = x_correlation_id or str(uuid.uuid4())
+    reject_ext_session_ref(principal, req.host_context.session_ref, load_config())
 
     cfg_auth = load_config()
     hc = req.host_context.model_dump()
     hc.pop("auth_token", None)
     hc.pop("api_token", None)
     hc_roles = hc.pop("roles", None) or []
-    if cfg_auth.execution_mode == "host_delegated":
+    policy = None
+    if principal.kind == "personal":
+        if req.tools:
+            return _error("invalid_tools", "tools: not accepted with a personal token", cid, 422)
+        ident = personal_identity(principal, cfg_auth, at_confirm=True)
+        hc["session_ref"], hc["user_ref"] = ident.session_ref, ident.user_ref
+        trace.update(session=ident.session_ref, user=ident.user_ref)
+        roles, policy = None, ident.policy
+    elif cfg_auth.execution_mode == "host_delegated":
         if not hc.get("user_ref"):
             return _error("authentication_required", "Sign in to use this feature", cid, 401)
         roles: tuple[str, ...] | None = tuple(str(r) for r in hc_roles)
@@ -890,7 +974,8 @@ async def revise(
             correlation_id=cid,
             roles=roles,
             verify_hash=verify_hash,
-            tools=_request_tools(req.tools),
+            tools={} if principal.kind == "personal" else _request_tools(req.tools),
+            policy=policy,
         )
     except _ChatError as exc:
         return _error(exc.code, exc.message, cid, 422)
@@ -934,13 +1019,16 @@ class ClientEventsRequest(BaseModel):
 @app.post("/v1/events")
 async def client_events(
     req: ClientEventsRequest,
-    _auth: None = Depends(verify_service_token),
+    principal: Principal = Depends(resolve_principal_uncounted),
 ) -> Response:
     """Fire-and-forget client telemetry for the experiment trace. 204 always (also when the
     trace is off, so clients need no feature detection). Event data is untrusted and stored
     as data only, under `client.<kind>`; it never reaches the agent."""
     if trace.enabled():
-        trace.update(session=req.session_ref, user=req.user_ref, client=req.source)
+        if principal.kind == "personal":  # the token, not the body, says who sent the events
+            trace.update(session=principal.session_ref, user=principal.user_ref, client=req.source)
+        else:
+            trace.update(session=req.session_ref, user=req.user_ref, client=req.source)
         for ev in req.events:
             trace.event(f"client.{ev.kind}", meta={"source": req.source, "client_ts": ev.ts,
                                                    "client_version": req.client_version},
@@ -1132,6 +1220,9 @@ def _require_db(cid: str) -> JSONResponse | None:
     if not load_config().database_url:
         return _error("db_unavailable", "Observability requires DATABASE_URL", cid, 503)
     return None
+
+
+app.include_router(extension_admin.build_router(verify_admin_token))
 
 
 @app.get("/dashboard", response_class=HTMLResponse)

@@ -159,3 +159,20 @@ def test_site_domain_scoping_excludes_foreign_corpus():
         DATABASE_URL, _StubEmbedder(v), top_k=4, min_score=0.3, site_domain="nosuch.test"
     )
     assert other.retrieve("what is the platform?") == []
+
+
+def test_pg_extension_token_roundtrip():
+    from copilot.token_store import PgExtensionTokenStore
+
+    store = PgExtensionTokenStore(DATABASE_URL)
+
+    async def go():
+        rec, plaintext = await store.create("ext-user:pg", "laptop", 30)
+        assert (await store.verify(plaintext)).token_id == rec.token_id
+        assert await store.verify(plaintext[:-1] + ("A" if plaintext[-1] != "A" else "B")) is None
+        assert any(r.token_id == rec.token_id for r in await store.list())
+        assert await store.revoke(rec.token_id) is True
+        assert await store.verify(plaintext) is None
+        assert await store.revoke("000000000000") is False
+
+    asyncio.run(go())

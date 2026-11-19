@@ -54,6 +54,9 @@ class CopilotState(TypedDict, total=False):
     # Action plan_node bound to it. EPHEMERAL + request-only like history: untrusted page data,
     # NEVER merged into host_context, the persisted plan, or any log line.
     dom_snapshot: dict[str, Any] | None
+    # Origin policy of THIS caller (ui_origin.OriginPolicy; None = embedded legacy rule). EPHEMERAL +
+    # request-only like auth_bearer: drives guide scoping and the extension S3 rule, never logged.
+    ui_policy: Any
     ui_action: Any
     # Trusted summary of the previous UI step of this loop ({tool, fingerprints, args}), read from
     # the stored plan (never from the client) so plan_node can refuse an identical repeat.

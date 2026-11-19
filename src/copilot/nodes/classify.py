@@ -14,6 +14,7 @@ from copilot.chain import lenient_done, tool_results_note
 from copilot.config import load_config
 from copilot.history import fallback_query, history_note, is_followup
 from copilot.site_profile import SiteProfile, render_ui_guide, site_profile
+from copilot.ui_origin import guide_for
 from copilot.ui_agent import UiPrompt, count_ui_results, render_snapshot_note, ui_rules_block, ui_tool_actions
 from copilot.jsonutil import extract_json
 from copilot.result import STATUS_ANSWERED, STATUS_DONE, STATUS_NEEDS_CLARIFICATION
@@ -198,7 +199,8 @@ async def classify_node(state: CopilotState) -> CopilotState:
     profile = site_profile()
     ui_prompt = None
     if snapshot:
-        guide = profile.ui_guide
+        # A host's UI guide speaks only for its own site (extension: origin must equal the pin).
+        guide = guide_for(snapshot.get("origin", ""), state.get("ui_policy"), profile.ui_guide)
         ui_prompt = UiPrompt(render_ui_guide(guide) if guide is not None else "", ui_tool_actions())
     messages = [{"role": "system", "content": _build_system_prompt(
         profile, list(scoped.values()) if scoped is not None else None, ui_prompt)}]

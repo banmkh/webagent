@@ -1,0 +1,72 @@
+{
+ "admin_consoles": {
+  "domains": [
+   "console.aws.amazon.com",
+   "portal.azure.com",
+   "console.cloud.google.com",
+   "admin.microsoft.com"
+  ],
+  "first_label": [
+   "admin",
+   "console",
+   "cpanel",
+   "whm"
+  ]
+ },
+ "banking_payments": {
+  "domains": [
+   "paypal.com",
+   "stripe.com",
+   "chase.com",
+   "wellsfargo.com",
+   "hsbc.com",
+   "coinbase.com",
+   "binance.com",
+   "revolut.com",
+   "venmo.com",
+   "wise.com"
+  ],
+  "label_contains": [
+   "bank"
+  ]
+ },
+ "government": {
+  "domains": [],
+  "label_contains": [
+   "dichvucong"
+  ],
+  "label_equals": [
+   "gov",
+   "mil"
+  ]
+ },
+ "health": {
+  "domains": [],
+  "label_contains": [
+   "health",
+   "hospital",
+   "clinic",
+   "patient",
+   "medical",
+   "pharmacy",
+   "mychart"
+  ]
+ },
+ "identity_mail": {
+  "domains": [
+   "okta.com",
+   "auth0.com",
+   "accounts.google.com",
+   "login.microsoftonline.com",
+   "mail.google.com",
+   "outlook.live.com"
+  ],
+  "first_label": [
+   "login",
+   "signin",
+   "sso",
+   "accounts",
+   "id"
+  ]
+ }
+}

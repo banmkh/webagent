@@ -20,6 +20,11 @@ sources: ["src/copilot/ui_agent.py"]
 | S1 | structural base: same-origin link / plain button / toggle L1; submit or POST form L2; unknown role L2 | L1/L2 |
 | S2–S4 | L2 phrases (`order`, `đặt hàng`, `delete`…), value not from user's words, guide `L2` | raise to L2 |
 
+Extension policy only ([[wiki/concepts/open-web-extension]]):
+- a denied or non-public snapshot origin, or a url/origin mismatch → `ui_origin_denied`, with 0 LLM calls; it is also re-checked before the confirm claim;
+- a challenge or ClickFix phrase in labels, or a challenge title → `ui_challenge_page`;
+- **extension S3:** the value must be in the latest user message, otherwise L2.
+
 `/v1/revise` on a UI plan → `ui_revise_unsupported`. Step cap is `status:"done"`, not a refusal.
 
 - Confirm re-derives: `action_from_ui_snapshot` (`:663`) = max(stored, rules on frozen elements + current guide); a refusal there happens before the claim.

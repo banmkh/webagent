@@ -21,5 +21,13 @@ sources: ["src/copilot/actions.py", "src/copilot/guardrails.py", "src/copilot/st
 - [[wiki/security/guardrails/user-auth-jwt]] — signed per-user JWT identity
 - [[wiki/security/guardrails/guest-vs-authenticated]] — capability split + fail-closed
 - **UI steps (2026-10-29)** — [[wiki/concepts/dom-agent]]: level from element structure only (labels/guide raise or refuse; never L3); the step is frozen on the plan (`kind:"ui"`, no typed values) and re-derived on confirm with the CURRENT guide before the claim; `adapter="ui"` never makes HTTP in any mode (the widget executes: origin, ref, preimage, widget-root, sensitive checks); `/v1/revise` refused. Rules: [[wiki/concepts/dom-agent/level-rules]].
+- **Personal extension tokens (2026-11-20)**, [[wiki/concepts/open-web-extension]]:
+  - only `sha256(secret)` is stored and the plaintext is shown once;
+  - an unknown id and a wrong secret get the same 401 body;
+  - the token, not the body, decides session and user;
+  - no host tools or registry actions for a personal principal;
+  - plans are owned by the token session;
+  - `ext:` session refs are reserved;
+  - the extension origin policy is never `None`, and it re-checks origin before the confirm claim.
 
 Related: [[wiki/security/sensitivity-model]] · [[wiki/security/ssrf-defense]] · [[wiki/concepts/actions-and-adapters]] · [[overview]]

@@ -31,7 +31,9 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from copilot.actions import Action, ActionBuildCtx, ActionError, ArgSpec, HTTPCall, lookup_action
 from copilot.config import ORIGIN_RE as _ORIGIN_RE
 from copilot.sensitivity import SensitivityLevel
+from copilot import ui_challenge
 from copilot.textutil import _CTRL, normalize_label
+from copilot.ui_origin import OriginPolicy, origin_allowed, origin_of  # noqa: F401  (re-export)
 
 if TYPE_CHECKING:
     from copilot.config import Config
@@ -51,6 +53,14 @@ class UiSnapshotError(ValueError):
     """The dom_snapshot is structurally unacceptable (bad / mismatched / unpinned origin)."""
 
 
+class UiOriginDenied(UiSnapshotError):
+    """Extension policy: the snapshot's origin is denied (sensitive / non-public / not allowlisted)."""
+
+
+class UiChallengePage(UiSnapshotError):
+    """The page is a bot challenge or ClickFix lure: hand off to the user, never drive it."""
+
+
 class UiRefusal(Exception):
     """A UI step the server will not plan. `code` is the client-visible refusal code."""
 
@@ -62,12 +72,9 @@ class UiRefusal(Exception):
 
 # ── Origin seam ───────────────────────────────────────────────────────────────
 
-
-def origin_allowed(origin: str, cfg: "Config") -> bool:
-    """The ONLY server-side origin decision. Unpinned (COPILOT_SITE_ORIGIN unset) → any origin;
-    pinned → exactly that origin."""
-    return not cfg.site_origin or cfg.site_origin == origin.lower()
-
+# The ONLY server-side origin decision lives in ui_origin (policy-aware) and is re-exported here
+# (imported at the top) so existing import sites keep working. policy=None is the original
+# pinned/unpinned rule verbatim.
 
 # ── Label normalization (parity with widget/src/dom-snapshot.ts; fixture-pinned) ────────────
 
@@ -165,7 +172,7 @@ def _fingerprint(el: dict[str, Any]) -> str:
     return hashlib.sha256(_preimage(el).encode("utf-8")).hexdigest()
 
 
-def parse_snapshot(raw: dict[str, Any], cfg: "Config") -> dict[str, Any]:
+def parse_snapshot(raw: dict[str, Any], cfg: "Config", policy: "OriginPolicy | None" = None) -> dict[str, Any]:
     origin = str(raw.get("origin", "")).strip().lower()
     if not _ORIGIN_RE.match(origin):
         raise UiSnapshotError("origin must be http(s)://host[:port]")
@@ -175,7 +182,12 @@ def parse_snapshot(raw: dict[str, Any], cfg: "Config") -> dict[str, Any]:
         raise UiSnapshotError("url is not parseable") from exc
     if f"{parts.scheme}://{parts.netloc}".lower() != origin:
         raise UiSnapshotError("url origin does not match origin")
-    if not origin_allowed(origin, cfg):
+    if policy is not None and policy.mode == "extension":
+        if origin_of(str(raw.get("url", ""))) != origin:
+            raise UiOriginDenied("url origin does not match origin")
+        if not origin_allowed(origin, cfg, policy):
+            raise UiOriginDenied("origin is not allowed for the extension")
+    elif not (origin_allowed(origin, cfg) if policy is None else origin_allowed(origin, cfg, policy)):
         raise UiSnapshotError("origin is not allowed for this deployment")
 
     elements: dict[str, dict[str, Any]] = {}
@@ -221,6 +233,11 @@ def parse_snapshot(raw: dict[str, Any], cfg: "Config") -> dict[str, Any]:
             raise UiSnapshotError(f"duplicate ref {el['ref']!r}")
         elements[el["ref"]] = el
         order.append(el["ref"])
+
+    if policy is not None and policy.mode == "extension" and (
+        ui_challenge.labels_hit(elements) or ui_challenge.title_hit(str(raw.get("title", "")))
+    ):
+        raise UiChallengePage("the page asks for human verification or to run a command")
 
     return {
         "origin": origin,

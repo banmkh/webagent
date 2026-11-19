@@ -59,7 +59,8 @@ How the co-pilot reaches the host website — decided, and what is explicitly ou
   IDOR/scope-widening arg rejection (identifiers only from `ActionBuildCtx`, never LLM args); fresh-context
   re-derive on confirm; single-use plan claim; L3 second-factor lock. Do not weaken these.
 - **Never trust caller-supplied identity without the auth gate.** `session_ref`/`user_ref` are only trusted
-  behind the `COPILOT_SERVICE_TOKEN` gate or an upstream auth proxy.
+  behind the `COPILOT_SERVICE_TOKEN` gate or an upstream auth proxy — or come from a personal `wa_pt_` token
+  resolved by `principal.py` (extension; the token, never the body, decides session and user).
 - Deferred surfaces stay clean stubs/TODOs — no half-implementations: crawl+RAG knowledge base,
   server-side UI automation adapter, DB persistence. (Real L3 2FA shipped 2026-08-26:
   host-delivered challenge codes — `helpdesk-vault/wiki/security/guardrails/verification.md`.)
@@ -84,7 +85,7 @@ scope + plan approval gates. Worktrees branch off `origin/main`. See `.claude/co
 `OPENROUTER_API_KEY`, `COPILOT_MODEL`, `HOST_API_BASE_URL`, `COPILOT_SERVICE_TOKEN` (auth gate; empty = dev,
 unauthenticated), `COPILOT_DEV_MODE` (`true` dev default; `false` fail-fast on weak L3 verify code),
 `DEV_VERIFY_CODE` (dev-mode fallback only), `COPILOT_VERIFY_PEPPER`, `COPILOT_VERIFY_MAX_ATTEMPTS`,
-`PLAN_TTL_SECONDS`, `COPILOT_TRACE` / `COPILOT_TRACE_LOG` (experiment trace, off by default). See `.env.example`.
+`PLAN_TTL_SECONDS`, `COPILOT_TRACE` / `COPILOT_TRACE_LOG` (experiment trace, off by default), `COPILOT_EXTENSION_ENABLED` + `COPILOT_EXTENSION_*` (open-web extension, off by default). See `.env.example`.
 
 ## 9. Second Brain — the wiki (project backbone)
 
