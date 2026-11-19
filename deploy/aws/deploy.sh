@@ -2,6 +2,7 @@
 # Build and (re)start the stack on the server. Run from the repo checkout on the EC2 host:
 #   bash deploy/aws/deploy.sh          # build + up + health check
 #   bash deploy/aws/deploy.sh --init   # first run: create .env.prod with random secrets
+#   NO_BUILD=1 bash deploy/aws/deploy.sh  # image already loaded by push_image.sh (recommended)
 set -euo pipefail
 cd "$(dirname "$0")"
 ENV=.env.prod
@@ -26,9 +27,11 @@ fi
 grep -q '^OPENROUTER_API_KEY=.' "$ENV" || { echo "OPENROUTER_API_KEY missing in $ENV" >&2; exit 1; }
 set -a; . "./$ENV"; set +a
 
-docker compose -f docker-compose.prod.yml --env-file "$ENV" build
-docker compose -f docker-compose.prod.yml --env-file "$ENV" up -d
-for i in $(seq 1 60); do
+if [ "${NO_BUILD:-0}" != "1" ]; then
+  docker compose -f docker-compose.prod.yml --env-file "$ENV" build
+fi
+docker compose -f docker-compose.prod.yml --env-file "$ENV" up -d --no-build
+for i in $(seq 1 90); do
   if curl -fsS -m 5 "https://${SITE_HOST}/healthz" >/dev/null 2>&1; then
     echo "healthy: https://${SITE_HOST}/healthz"; exit 0
   fi

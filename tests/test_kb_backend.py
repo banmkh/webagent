@@ -47,3 +47,28 @@ def test_validate_kb_backend(kb_config, backend, db, ok):
     else:
         with pytest.raises(RuntimeError):
             validate_config(cfg)
+
+
+def test_fastembed_called_with_small_batches(monkeypatch):
+    """fastembed's default batch (256) OOM-killed a 4 GB server; embed() must pass a small batch."""
+    from copilot.knowledge import embedder as emb
+
+    seen = {}
+
+    class FakeModel:
+        def embed(self, texts, batch_size=256):
+            seen["batch_size"] = batch_size
+            import numpy as np
+            return [np.zeros(3) for _ in texts]
+
+    e = emb.FastEmbedEmbedder.__new__(emb.FastEmbedEmbedder)
+    e._model, e._query_prefix, e._passage_prefix = FakeModel(), "", ""
+    monkeypatch.delenv("EMBED_BATCH_SIZE", raising=False)
+    e.embed(["a", "b"])
+    assert seen["batch_size"] == 16
+    monkeypatch.setenv("EMBED_BATCH_SIZE", "999")
+    e.embed(["a"])
+    assert seen["batch_size"] == 256
+    monkeypatch.setenv("EMBED_BATCH_SIZE", "junk")
+    e.embed(["a"])
+    assert seen["batch_size"] == 16

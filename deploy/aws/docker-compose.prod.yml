@@ -5,6 +5,7 @@ services:
   caddy:
     image: caddy:2.8
     restart: unless-stopped
+    mem_limit: 128m
     ports:
       - "80:80"
       - "443:443"
@@ -20,10 +21,17 @@ services:
         condition: service_healthy
 
   copilot:
+    # Built AND tested on the workstation (push_image.sh runs the pytest builder stage), then
+    # shipped with `docker save | ssh docker load` — the 4 GB server only runs containers.
+    image: "webagent-copilot:${IMAGE_TAG:-latest}"
     build:
       context: ../..
       target: runtime
     restart: unless-stopped
+    # Hard caps so a runaway process is OOM-killed inside its container, never the whole host
+    # (sshd stays reachable). Index build with EMBED_BATCH_SIZE=16 peaks ~1.8 GB.
+    mem_limit: 2600m
+    memswap_limit: 3000m
     # Behind Caddy every request comes from Caddy's container IP. Trust X-Forwarded-For so per-IP
     # limits and the trace see the real client. Safe: 8095 is not published — only Caddy, on the
     # private compose network, can reach copilot.
@@ -47,7 +55,7 @@ services:
       interval: 30s
       timeout: 5s
       retries: 3
-      start_period: 60s
+      start_period: 240s
     logging:
       driver: json-file
       options: {max-size: "20m", max-file: "5"}
@@ -55,6 +63,7 @@ services:
   db:
     image: pgvector/pgvector:pg16
     restart: unless-stopped
+    mem_limit: 512m
     environment:
       POSTGRES_USER: copilot
       POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}"

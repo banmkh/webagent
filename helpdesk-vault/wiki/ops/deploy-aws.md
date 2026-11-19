@@ -24,8 +24,9 @@ sources: ["deploy/aws/docker-compose.prod.yml", "deploy/aws/Caddyfile", "deploy/
    - ufw allowing 22, 80 and 443;
    - unattended-upgrades.
 2. Ship the code (`git archive HEAD | ssh … tar -x`) and the KB folders (`deploy/aws/kb/<site>/…md`).
-3. `bash deploy/aws/deploy.sh --init`, the first time only: generates `POSTGRES_PASSWORD`, `COPILOT_SERVICE_TOKEN`, `DEV_VERIFY_CODE` and `COPILOT_VERIFY_PEPPER`. `OPENROUTER_API_KEY` is piped in over SSH and never echoed.
-4. `bash deploy/aws/deploy.sh` builds and starts the stack, then polls `https://$SITE_HOST/healthz`.
+3. **Recommended:** from the workstation, run `SSH_KEY=… HOST=ubuntu@<ip> bash deploy/aws/push_image.sh`. It builds the runtime image locally, which runs the pytest builder stage (the CI gate). It then ships the code, `docker save | ssh docker load`s the image, and restarts with `NO_BUILD=1`. Building on the 4 GB host itself is possible (`deploy.sh` without `NO_BUILD`) but slow.
+4. `bash deploy/aws/deploy.sh --init`, the first time only: generates `POSTGRES_PASSWORD`, `COPILOT_SERVICE_TOKEN`, `DEV_VERIFY_CODE` and `COPILOT_VERIFY_PEPPER`. `OPENROUTER_API_KEY` is piped in over SSH and never echoed.
+5. `bash deploy/aws/deploy.sh` builds and starts the stack, then polls `https://$SITE_HOST/healthz`.
 
 The runtime image copies from the builder stage, so **every build runs the full pytest gate** (about 10–15 min on 2 vCPU).
 
@@ -35,6 +36,14 @@ The runtime image copies from the builder stage, so **every build runs the full 
 - `COPILOT_TRACE=content` writes `/var/log/copilot/trace.jsonl` on the `copilot_logs` volume ([[wiki/ops/trace-log]]).
 - Copilot runs uvicorn with `--proxy-headers --forwarded-allow-ips *`, so the per-IP throttle and the trace see the real client rather than Caddy's container IP. This is safe only because 8095 is unpublished and reachable from Caddy alone.
 - Caddy `flush_interval -1` so SSE (`/v1/chat/stream`) is not buffered. Request bodies are capped at 2 MB.
+
+## Incident 2026-11-20: host hung by OOM
+The first deploy built fine, but copilot's startup index build (511 chunks, e5-small) used fastembed's default batch of 256. A batch's attention tensors peaked at **8.7 GB**, so the kernel OOM-killed uvicorn in a loop. Memory pressure starved `sshd`: SSH hung at the banner exchange while EC2 status checks still passed.
+
+Fixes:
+- `EMBED_BATCH_SIZE=16` (default) brings the peak down to **1.8 GB** with the same build time.
+- Per-container `mem_limit` (copilot 2.6 GB, db 512 MB, caddy 128 MB), so a runaway is killed inside its container and the host stays reachable.
+- Images are built off-host.
 
 ## Not yet
 - Extension mode (`COPILOT_EXTENSION_ENABLED`) stays off until PR1 (personal tokens) and PR1b (accounts and quota) land ([[plans/page-aware-planner-aws]]). Until then only service-token callers can chat.

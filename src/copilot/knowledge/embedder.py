@@ -6,6 +6,7 @@ extra / pull the ONNX runtime. FastEmbedEmbedder imports fastembed lazily,
 inside its constructor, only when a caller actually wants the real embedder.
 """
 
+import os
 from typing import Protocol
 
 
@@ -27,6 +28,14 @@ MODEL_PREFIXES: dict[str, tuple[str, str]] = {
 _CUSTOM_MODELS: dict[str, dict] = {
     "intfloat/multilingual-e5-small": {"dim": 384, "pooling": "MEAN", "model_file": "onnx/model.onnx"},
 }
+
+
+def _batch_size() -> int:
+    """EMBED_BATCH_SIZE (default 16, clamped [1, 256]): passages embedded per ONNX run."""
+    try:
+        return max(1, min(256, int(os.environ.get("EMBED_BATCH_SIZE", "16"))))
+    except ValueError:
+        return 16
 
 
 def embed_query(embedder: Embedder, query: str) -> list[float]:
@@ -57,7 +66,10 @@ class FastEmbedEmbedder:
         self._query_prefix, self._passage_prefix = MODEL_PREFIXES.get(model_name, ("", ""))
 
     def embed(self, texts: list[str]) -> list[list[float]]:
-        return [vec.tolist() for vec in self._model.embed(texts)]
+        # fastembed's default batch is 256: with 512-token passages the attention tensors of one
+        # batch reach several GB (measured: 511 chunks peaked at 8.7 GB and OOM-killed a 4 GB
+        # server). Small batches keep RAM flat at the same throughput order on CPU.
+        return [vec.tolist() for vec in self._model.embed(texts, batch_size=_batch_size())]
 
     def embed_query(self, query: str) -> list[float]:
         return self.embed([self._query_prefix + query])[0]
