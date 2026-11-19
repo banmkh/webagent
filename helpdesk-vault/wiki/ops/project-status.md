@@ -39,11 +39,11 @@ Not in the stack:
 
 ## Infrastructure
 - **AWS EC2** `i-0e3f7f89b5869008f`, ap-southeast-2 (Sydney), t3.medium, Ubuntu 26.04, 30 GB.
-  - IP 52.64.113.23. **No Elastic IP yet**, so the IP changes on stop/start.
+  - Elastic IP 15.135.180.252 (attached 2026-11-20; stable across stop/start).
   - SSH is allowed only from the operator's WARP IP. The key lives on the workstation.
   - Docker and the firewall are installed.
 - **Stack state:** stopped (`copilot` and `caddy` stopped, `db` up). The OOM cause is fixed (`EMBED_BATCH_SIZE`, memory caps). Redeploy with `deploy/aws/push_image.sh`.
-- Planned public URL: `https://52-64-113-23.sslip.io`. The extension is off on the server until PR2 lands.
+- Public URL: `https://15-135-180-252.sslip.io` (extension enabled with the PR2 deploy).
 - The live demo stack on the workstation (steam-clone, shop, IUHCoder) is local only.
 
 ## Next tasks (in order)

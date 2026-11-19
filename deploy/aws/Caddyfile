@@ -1,4 +1,4 @@
-# TLS is automatic (Let's Encrypt) for SITE_HOST, e.g. 52-64-113-23.sslip.io or api.example.com.
+# TLS is automatic (Let's Encrypt) for SITE_HOST, e.g. 15-135-180-252.sslip.io or api.example.com.
 {
 	email {$ACME_EMAIL}
 }

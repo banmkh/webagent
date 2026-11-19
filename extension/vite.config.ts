@@ -5,7 +5,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { defineConfig, type Plugin } from 'vite'
 
-const DEFAULT_BACKEND = process.env.WEBAGENT_BACKEND ?? 'https://52-64-113-23.sslip.io'
+const DEFAULT_BACKEND = process.env.WEBAGENT_BACKEND ?? 'https://15-135-180-252.sslip.io'
 const BENCH_ORIGINS: string[] = JSON.parse(readFileSync(resolve(__dirname, '../bench/origins.json'), 'utf8')).origins
 
 // Writes dist*/manifest.json from public/manifest.json. Only `--mode bench` adds static host
