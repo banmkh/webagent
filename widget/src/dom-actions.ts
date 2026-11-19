@@ -37,6 +37,12 @@ export interface ExecuteOptions {
   // ref -> preimage frozen by the server on a confirmed plan; must equal the live preimage.
   frozen?: Map<string, string>
   settleMs?: number
+  // Extension opt-ins — must match the SnapshotOptions the registry was built with so the live
+  // preimage equals the snapshot one.
+  deep?: boolean
+  redact?: boolean
+  // PR4 origin_change: the ONE cross-origin destination a confirmed L2 link may open (never _blank).
+  allowCrossOriginTo?: string
 }
 
 const FILL_INPUT_TYPES = new Set([
@@ -72,7 +78,7 @@ function resolve(ref: unknown, registry: Registry, opts: ExecuteOptions): { el: 
   if (!entry) throw new Abort('invalid')
   const el = entry.el.deref()
   if (!el || !el.isConnected) throw new Abort('page_changed')
-  const desc = describe(el, opts.doc)
+  const desc = describe(el, el.ownerDocument ?? opts.doc, { redact: opts.redact === true })
   const live = preimage(desc)
   if (live !== entry.preimage) throw new Abort('page_changed')
   const frozen = opts.frozen?.get(ref)
@@ -91,16 +97,32 @@ function sameOrigin(url: string, base: string): boolean {
   }
 }
 
+function originOf(url: string, base: string): string {
+  try {
+    return new URL(url, base).origin
+  } catch {
+    return ''
+  }
+}
+
 function checkClickTarget(el: Element, desc: ReturnType<typeof describe>, opts: ExecuteOptions): void {
   const base = opts.win.location.href
-  if (desc.tag === 'a' && (desc.target_blank || !sameOrigin(desc.href, base))) throw new Abort('refused_cross_origin')
+  if (desc.tag === 'a') {
+    if (desc.target_blank) throw new Abort('refused_cross_origin')
+    // The live href (not the possibly redacted desc.href) decides where the click really goes.
+    const href = (el as HTMLAnchorElement).href || desc.href
+    const allowed = opts.allowCrossOriginTo !== undefined && originOf(href, base) === opts.allowCrossOriginTo
+    if (!sameOrigin(href, base) && !allowed) throw new Abort('refused_cross_origin')
+  }
   if (desc.in_form && desc.form_action && !sameOrigin(desc.form_action, base)) throw new Abort('refused_cross_origin')
   const formaction = el.getAttribute('formaction')
   if (formaction && !sameOrigin(formaction, opts.doc.baseURI)) throw new Abort('refused_cross_origin')
   if (desc.disabled) throw new Abort('invalid')
 }
 
-function setNativeValue(el: HTMLInputElement | HTMLTextAreaElement, value: string, win: Window & typeof globalThis): void {
+function setNativeValue(el: HTMLInputElement | HTMLTextAreaElement, value: string, topWin: Window & typeof globalThis): void {
+  // Inside a same-origin iframe the element belongs to that frame's realm: use ITS prototypes.
+  const win = (el.ownerDocument.defaultView ?? topWin) as Window & typeof globalThis
   const proto = el instanceof win.HTMLTextAreaElement ? win.HTMLTextAreaElement.prototype : win.HTMLInputElement.prototype
   Object.getOwnPropertyDescriptor(proto, 'value')?.set?.call(el, value)
   el.dispatchEvent(new win.Event('input', { bubbles: true }))
@@ -124,7 +146,7 @@ export async function executeUiStep(
     if (tool === 'ui_click') {
       const { el, desc } = resolve(args.target, registry, opts)
       checkClickTarget(el, desc, opts)
-      highlight(el, 600, opts.doc)
+      highlight(el, 600)
       ;(el as HTMLElement).click()
       await settle(settleMs)
       return { ok: true, outcome: `clicked "${desc.label}"` }
@@ -142,7 +164,7 @@ export async function executeUiStep(
         return { el: el as HTMLInputElement | HTMLTextAreaElement, value: f.value }
       })
       for (const { el, value } of planned) {
-        highlight(el, 600, opts.doc)
+        highlight(el, 600)
         setNativeValue(el, value, win)
       }
       await settle(settleMs)
@@ -157,9 +179,10 @@ export async function executeUiStep(
         (o) => o.value === args.value || normalizeLabel(o.value, 80) === args.value || o.text.trim().toLowerCase() === want,
       )
       if (!option) throw new Abort('invalid')
-      highlight(el, 600, opts.doc)
+      highlight(el, 600)
       ;(el as HTMLSelectElement).value = option.value
-      el.dispatchEvent(new win.Event('change', { bubbles: true }))
+      const ewin = (el.ownerDocument.defaultView ?? win) as Window & typeof globalThis
+      el.dispatchEvent(new ewin.Event('change', { bubbles: true }))
       await settle(settleMs)
       return { ok: true, outcome: `selected "${normalizeLabel(option.text, 80)}"` }
     }

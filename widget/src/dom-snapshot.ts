@@ -30,6 +30,9 @@ export interface DomElement {
   // Boolean only: whether the control currently holds a value. The value itself is never read out.
   has_value: boolean
   options: DomOption[]
+  // Only with SnapshotOptions.deep (extension): 0 = top document, n = n-th same-origin frame.
+  frame?: number
+  in_shadow?: boolean
 }
 
 export interface DomSnapshot {
@@ -54,6 +57,56 @@ export interface SnapshotOptions {
   exclude?: ExcludeInput
   maxElements?: number
   maxChars?: number
+  // Extension opt-ins (default off, so the widget payload stays byte-identical):
+  // deep   — also walk OPEN shadow roots and SAME-ORIGIN iframes (cross-origin frames are skipped)
+  // redact — strip URL query values / non-route fragments and mask secret-looking element text
+  deep?: boolean
+  redact?: boolean
+}
+
+export interface DescribeOptions {
+  redact?: boolean
+}
+
+// ── Redaction (extension only; parity with plan §3.4) ─────────────────────────
+
+// Keep the fragment only when it is a client route (#/… or #!/…); replace every query value.
+export function redactUrl(raw: string): string {
+  if (!raw) return raw
+  let u: URL
+  try {
+    u = new URL(raw)
+  } catch {
+    return raw
+  }
+  const params = Array.from(u.searchParams.keys())
+  const query = params.length ? '?' + params.map((k) => `${encodeURIComponent(k)}=…`).join('&') : ''
+  const hash = /^#!?\//.test(u.hash) ? u.hash : ''
+  return `${u.origin}${u.pathname}${query}${hash}`
+}
+
+function luhn(digits: string): boolean {
+  let sum = 0
+  for (let i = 0; i < digits.length; i++) {
+    let d = Number(digits[digits.length - 1 - i])
+    if (i % 2) {
+      d *= 2
+      if (d > 9) d -= 9
+    }
+    sum += d
+  }
+  return sum % 10 === 0
+}
+
+// Unconditional mask for element text fields under `redact` (cards, IBANs, JWTs, long tokens, k=v secrets).
+export function maskSecretLike(s: string): string {
+  if (!s) return s
+  let t = s.replace(/\b\d(?:[ -]?\d){12,18}\b/g, (m) => (luhn(m.replace(/\D/g, '')) ? '[card]' : m))
+  t = t.replace(/\b[A-Z]{2}\d{2}[A-Z0-9]{11,30}\b/g, '[iban]')
+  t = t.replace(/\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/g, '[token]')
+  t = t.replace(/\b(access_token|api_key|token|secret|password)=\S+/gi, '$1=…')
+  t = t.replace(/\b(?=[A-Za-z0-9_-]*[A-Za-z])(?=[A-Za-z0-9_-]*\d)[A-Za-z0-9_-]{24,}\b/g, '[token]')
+  return t
 }
 
 // Marker on the highlight overlay (see dom-actions.ts); the snapshot must never see it.
@@ -173,7 +226,7 @@ const FILL_TYPES = new Set([
   '', 'text', 'search', 'email', 'tel', 'url', 'number', 'date', 'month', 'week', 'time', 'datetime-local',
 ])
 
-export function describe(el: Element, doc: Document): ElementDesc {
+export function describe(el: Element, doc: Document, opts: DescribeOptions = {}): ElementDesc {
   const tag = el.tagName.toLowerCase()
   const isAnchor = tag === 'a'
   const typed = tag === 'input' || tag === 'button'
@@ -190,14 +243,23 @@ export function describe(el: Element, doc: Document): ElementDesc {
     autocomplete: normalizeLabel(el.getAttribute('autocomplete') ?? '', 64),
   }
   const sensitive = detectSensitive(base)
-  return {
+  const red = opts.redact === true
+  const url = (u: string): string => (red ? redactUrl(u) : u)
+  if (red) {
+    // Masked deterministically here, so the executor's re-describe yields the same preimage.
+    base.label = maskSecretLike(base.label)
+    base.name = maskSecretLike(base.name)
+    base.dom_key = maskSecretLike(base.dom_key)
+    base.placeholder = maskSecretLike(base.placeholder)
+  }
+  const out: ElementDesc = {
     ...base,
-    href: isAnchor ? cleanUrl((el as HTMLAnchorElement).href, 512) : '',
+    href: isAnchor ? cleanUrl(url((el as HTMLAnchorElement).href), 512) : '',
     target_blank: isAnchor && (el as HTMLAnchorElement).target === '_blank',
     in_form: form !== null,
     form_method: form ? normalizeLabel(form.method, 8) : '',
-    form_action: form ? cleanUrl(form.action, 512) : '',
-    data_hint: dataHint(el),
+    form_action: form ? cleanUrl(url(form.action), 512) : '',
+    data_hint: red ? maskSecretLike(dataHint(el)) : dataHint(el),
     sensitive,
     disabled: el.matches(':disabled'),
     has_value: !sensitive && hasValue(el, tag, base.type),
@@ -208,6 +270,7 @@ export function describe(el: Element, doc: Document): ElementDesc {
             .map((o) => ({ value: normalizeLabel(o.value, 80), label: normalizeLabel(o.text, 80) }))
         : [],
   }
+  return out
 }
 
 function excludedRoots(exclude: ExcludeInput): Element[] {
@@ -215,19 +278,72 @@ function excludedRoots(exclude: ExcludeInput): Element[] {
   return list.filter((e): e is Element => !!e)
 }
 
-function isHidden(el: Element, win: Window, cache: WeakMap<Element, boolean>): boolean {
+function isHidden(el: Element, win: Window, cache: WeakMap<Element, boolean>, deep = false): boolean {
   if (el.closest('[hidden]') || el.closest('[aria-hidden="true"]')) return true
   if (el.tagName === 'INPUT' && (el as HTMLInputElement).type === 'hidden') return true
   for (let n: Element | null = el; n; n = n.parentElement) {
     let hidden = cache.get(n)
     if (hidden === undefined) {
-      const cs = win.getComputedStyle(n)
+      const cs = (n.ownerDocument.defaultView ?? win).getComputedStyle(n)
       hidden = cs.display === 'none' || cs.visibility === 'hidden'
       cache.set(n, hidden)
     }
     if (hidden) return true
   }
+  if (!deep) return false
+  // Continue above the element's root: a shadow host, or the <iframe> element in the parent doc.
+  const root = el.getRootNode()
+  // nodeType 11 = DocumentFragment, i.e. a ShadowRoot (realm-independent, unlike instanceof).
+  if (root.nodeType === 11 && (root as ShadowRoot).host) {
+    return isHidden((root as ShadowRoot).host, win, cache, true)
+  }
+  const frameEl = el.ownerDocument.defaultView?.frameElement
+  return frameEl ? isHidden(frameEl, win, cache, true) : false
+}
+
+// A shadow element is excluded when any shadow host on its chain is inside an excluded root.
+function excludedHost(el: Element, r: Element): boolean {
+  let root = el.getRootNode()
+  while (root.nodeType === 11 && (root as ShadowRoot).host) {
+    const host = (root as ShadowRoot).host
+    if (r.contains(host)) return true
+    root = host.getRootNode()
+  }
   return false
+}
+
+interface Scope {
+  root: Document | ShadowRoot
+  doc: Document
+  frame: number
+  inShadow: boolean
+}
+
+// Document order: the top document, then each open shadow root / same-origin frame found under it
+// (depth-first). Closed shadow roots and cross-origin frames are never entered.
+function scopes(doc: Document): Scope[] {
+  const out: Scope[] = []
+  let frames = 0
+  const visit = (root: Document | ShadowRoot, d: Document, frame: number, inShadow: boolean): void => {
+    out.push({ root, doc: d, frame, inShadow })
+    for (const host of Array.from(root.querySelectorAll('*'))) {
+      const sr = (host as HTMLElement).shadowRoot
+      if (sr) visit(sr, d, frame, true)
+      if (host.tagName === 'IFRAME' || host.tagName === 'FRAME') {
+        let child: Document | null = null
+        try {
+          // Same-origin only: browsers return null (or throw) for a cross-origin or sandboxed frame.
+          // about:blank / srcdoc frames inherit the parent's origin and are readable.
+          child = (host as HTMLIFrameElement).contentDocument
+        } catch {
+          child = null
+        }
+        if (child) visit(child, child, ++frames, false)
+      }
+    }
+  }
+  visit(doc, doc, 0, false)
+  return out
 }
 
 function size(d: ElementDesc): number {
@@ -251,28 +367,34 @@ export function takeSnapshot(
   let chars = 0
   let truncated = false
 
-  for (const el of Array.from(doc.querySelectorAll(CANDIDATES))) {
-    if (roots.some((r) => r.contains(el))) continue
-    if (el.closest(`[${OVERLAY_ATTR}]`)) continue
-    if (isHidden(el, win, cache)) continue
+  const deep = opts.deep === true
+  const dopts: DescribeOptions = { redact: opts.redact === true }
+  const list: Scope[] = deep ? scopes(doc) : [{ root: doc, doc, frame: 0, inShadow: false }]
+  outer: for (const scope of list) {
+    for (const el of Array.from(scope.root.querySelectorAll(CANDIDATES))) {
+      if (roots.some((r) => r.contains(el) || (deep && excludedHost(el, r)))) continue
+      if (el.closest(`[${OVERLAY_ATTR}]`)) continue
+      if (isHidden(el, win, cache, deep)) continue
 
-    const desc = describe(el, doc)
-    const cost = size(desc)
-    if (elements.length >= maxElements || chars + cost > maxChars) {
-      truncated = true
-      break
+      const desc = describe(el, scope.doc, dopts)
+      const cost = size(desc)
+      if (elements.length >= maxElements || chars + cost > maxChars) {
+        truncated = true
+        break outer
+      }
+      chars += cost
+      const ref = `e${elements.length + 1}`
+      elements.push(deep ? { ref, ...desc, frame: scope.frame, in_shadow: scope.inShadow } : { ref, ...desc })
+      registry.set(ref, { el: new WeakRef(el), preimage: preimage(desc) })
     }
-    chars += cost
-    const ref = `e${elements.length + 1}`
-    elements.push({ ref, ...desc })
-    registry.set(ref, { el: new WeakRef(el), preimage: preimage(desc) })
   }
 
   const { origin, pathname, hash } = win.location
+  const pageUrl = origin + pathname + hash
   return {
     payload: {
       origin,
-      url: origin + pathname + hash,
+      url: opts.redact ? redactUrl(pageUrl) : pageUrl,
       title: normalizeLabel(doc.title, 200),
       truncated,
       elements,
