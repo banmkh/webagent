@@ -23,6 +23,8 @@ from typing import Any
 
 from langgraph.graph import END, START, StateGraph
 
+from copilot import trace
+
 from copilot.action_manifest import ManifestError, action_from_snapshot, resolve_action_args
 from copilot.actions import (
     ActionBuildCtx,
@@ -118,16 +120,16 @@ def build_graph() -> Any:
     """Build and compile the co-pilot StateGraph."""
     g = StateGraph(CopilotState)
 
-    g.add_node("classify", classify_node)
+    g.add_node("classify", trace.traced_node("classify", classify_node))
     # Named "build_plan" (not "plan") to avoid collision with the "plan" state key.
-    g.add_node("build_plan", plan_node)
-    g.add_node("guard", guard_node)
-    g.add_node("execute", execute_node)
-    g.add_node("respond", respond_node)
-    g.add_node("retrieve", retrieve_node)
-    g.add_node("generate", generate_node)
-    g.add_node("evaluate", evaluate_node)
-    g.add_node("manager", manager_node)
+    g.add_node("build_plan", trace.traced_node("build_plan", plan_node))
+    g.add_node("guard", trace.traced_node("guard", guard_node))
+    g.add_node("execute", trace.traced_node("execute", execute_node))
+    g.add_node("respond", trace.traced_node("respond", respond_node))
+    g.add_node("retrieve", trace.traced_node("retrieve", retrieve_node))
+    g.add_node("generate", trace.traced_node("generate", generate_node))
+    g.add_node("evaluate", trace.traced_node("evaluate", evaluate_node))
+    g.add_node("manager", trace.traced_node("manager", manager_node))
 
     g.add_edge(START, "classify")
     g.add_conditional_edges(

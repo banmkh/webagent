@@ -18,7 +18,7 @@ import threading
 import uuid
 from typing import Any
 
-from copilot import db
+from copilot import db, trace
 from copilot.config import load_config
 
 
@@ -236,6 +236,7 @@ def log_llm_usage(
         "tool": tool,
     })
     _USAGE_LOGGER.info(line)
+    trace.event("chat.usage", meta={k: v for k, v in json.loads(line).items() if k != "event"})
     path = load_config().usage_log_path
     if path:
         with _USAGE_FILE_LOCK, open(path, "a", encoding="utf-8") as f:

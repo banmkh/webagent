@@ -1,15 +1,19 @@
 """LLM client: openai SDK at OpenRouter base_url.
 
-NEVER log the messages array or the API key.
+NEVER log the messages array or the API key — except through `copilot.trace` at the
+operator-chosen COPILOT_TRACE=full experiment level (secrets masked there).
 Temperature 0 for classify / plan calls.
 """
 
 import asyncio
 import os
+import time
 from contextvars import ContextVar, Token
 from dataclasses import dataclass
 
 import openai
+
+from copilot import trace
 
 # Transient upstream faults worth one short-backoff retry. Free-model provider
 # routes intermittently return 429s, 5xx, or malformed bodies (choices=None);
@@ -42,6 +46,7 @@ class LlmUsage:
 
 
 _USAGE: ContextVar[LlmUsage | None] = ContextVar("llm_usage", default=None)
+_LAST_CALL_USAGE: ContextVar[object] = ContextVar("llm_last_call_usage", default=None)
 
 
 def start_usage() -> Token:
@@ -57,6 +62,7 @@ def end_usage(token: Token) -> None:
 
 
 def _record(usage: object) -> None:
+    _LAST_CALL_USAGE.set(usage)
     acc = _USAGE.get()
     if acc is None:
         return
@@ -195,6 +201,8 @@ async def chat_completion(
     stream = stream_enabled()
     for attempt in range(1, _MAX_ATTEMPTS + 1):
         _count_call()  # every attempt, retries included, is a billable call
+        t0 = time.monotonic()
+        _LAST_CALL_USAGE.set(None)
         try:
             if stream:
                 response = await client.chat.completions.create(
@@ -206,23 +214,49 @@ async def chat_completion(
                     **({"stream_options": {"include_usage": True}} if _stream_usage_enabled() else {}),
                     **kwargs,
                 )
-                return await _collect_stream(response)
-            response = await client.chat.completions.create(
-                model=resolved_model,
-                messages=messages,
-                temperature=temperature,
-                max_tokens=resolved_max_tokens,
-                **kwargs,
-            )
-            if not getattr(response, "choices", None):
-                raise MalformedCompletionError("completion has no choices")
-            _record(getattr(response, "usage", None))
-            return response.choices[0].message.content or ""
+                text = await _collect_stream(response)
+            else:
+                response = await client.chat.completions.create(
+                    model=resolved_model,
+                    messages=messages,
+                    temperature=temperature,
+                    max_tokens=resolved_max_tokens,
+                    **kwargs,
+                )
+                if not getattr(response, "choices", None):
+                    raise MalformedCompletionError("completion has no choices")
+                _record(getattr(response, "usage", None))
+                text = response.choices[0].message.content or ""
+            _trace_call(resolved_model, temperature, resolved_max_tokens, attempt, t0, messages, text, None)
+            return text
         except Exception as exc:
+            _trace_call(resolved_model, temperature, resolved_max_tokens, attempt, t0, messages, None, exc)
             if attempt == _MAX_ATTEMPTS or not _is_retryable(exc):
                 raise
             await asyncio.sleep(_BACKOFF_SECONDS * attempt)
     raise AssertionError("unreachable")  # loop always returns or raises
+
+
+def _trace_call(model: str, temperature: float, max_tokens: int, attempt: int, t0: float,
+                messages: list[dict[str, str]], text: str | None, exc: Exception | None) -> None:
+    """One `llm.call` trace event per attempt (no-op unless COPILOT_TRACE is set)."""
+    if not trace.enabled():
+        return
+    usage = _LAST_CALL_USAGE.get()
+    meta = {
+        "model": model, "temperature": temperature, "max_tokens": max_tokens, "attempt": attempt,
+        "latency_ms": round((time.monotonic() - t0) * 1000), "ok": exc is None,
+        "prompt_tokens": getattr(usage, "prompt_tokens", None),
+        "completion_tokens": getattr(usage, "completion_tokens", None),
+        "cost_usd": getattr(usage, "cost", None),
+        "n_messages": len(messages),
+        "completion_chars": len(text) if text is not None else None,
+        "empty_completion": text == "" if text is not None else None,
+    }
+    if exc is not None:
+        meta["error"] = type(exc).__name__
+        meta["status_code"] = getattr(exc, "status_code", None)
+    trace.event("llm.call", meta=meta, full={"messages": messages, "completion": text})
 
 
 async def _collect_stream(response) -> str:

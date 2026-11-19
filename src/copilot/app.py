@@ -20,10 +20,11 @@ from fastapi import Depends, FastAPI, Header, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
+from fastapi.responses import HTMLResponse, JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from copilot import llm, observability
+from copilot import llm, observability, trace
+from copilot.trace_http import TraceMiddleware
 from copilot.actions import close_shared_adapter, init_shared_adapter
 from copilot.auth import verify_user_token
 from copilot.config import load_config, validate_config
@@ -183,6 +184,11 @@ if _cors_origins:
         max_age=600,
     )
 
+# Experiment trace log (copilot.trace): a pass-through unless COPILOT_TRACE is set. Added
+# last so it is the OUTERMOST layer: it sees every request (CORS preflights included) and
+# injects X-Correlation-ID before any endpoint reads it.
+app.add_middleware(TraceMiddleware)
+
 
 def _error(code: str, message: str, cid: str, status: int) -> JSONResponse:
     return JSONResponse(
@@ -199,7 +205,9 @@ async def auth_error_handler(request: Request, exc: _AuthError) -> JSONResponse:
 
 @app.exception_handler(RequestValidationError)
 async def validation_exception_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
-    cid = str(uuid.uuid4())
+    cid = request.headers.get("X-Correlation-ID") or str(uuid.uuid4())
+    trace.event("http.invalid_request", meta={"n_errors": len(exc.errors())},
+                content={"errors": [{"loc": e.get("loc"), "type": e.get("type")} for e in exc.errors()[:20]]})
     return _error("invalid_request", "Request body is invalid", cid, 422)
 
 
@@ -896,6 +904,63 @@ async def revise(
     _stamp_verification_channel(result, challenge_code, cfg_auth)
     headers = {CHALLENGE_HEADER: challenge_code} if challenge_code else None
     return JSONResponse(content=result.to_dict(), headers=headers)
+
+
+# ── Experiment trace: client events + admin read-back ─────────────────────────
+
+
+class ClientEventModel(BaseModel):
+    """One client-side event (widget or extension): what the user did or what the UI saw."""
+
+    kind: str = Field(pattern=r"^[a-z][a-z0-9_.]{0,47}$")
+    ts: float = 0.0                                   # client clock, epoch ms or s (informational)
+    data: dict[str, Any] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def _cap(self) -> "ClientEventModel":
+        if len(json.dumps(self.data, default=str)) > 4096:
+            raise ValueError("event data too large")
+        return self
+
+
+class ClientEventsRequest(BaseModel):
+    source: str = Field("widget", pattern=r"^(widget|extension|bench)$")
+    session_ref: str = Field("", max_length=128)
+    user_ref: str = Field("", max_length=128)
+    client_version: str = Field("", max_length=32)
+    events: list[ClientEventModel] = Field(max_length=50)
+
+
+@app.post("/v1/events")
+async def client_events(
+    req: ClientEventsRequest,
+    _auth: None = Depends(verify_service_token),
+) -> Response:
+    """Fire-and-forget client telemetry for the experiment trace. 204 always (also when the
+    trace is off, so clients need no feature detection). Event data is untrusted and stored
+    as data only, under `client.<kind>`; it never reaches the agent."""
+    if trace.enabled():
+        trace.update(session=req.session_ref, user=req.user_ref, client=req.source)
+        for ev in req.events:
+            trace.event(f"client.{ev.kind}", meta={"source": req.source, "client_ts": ev.ts,
+                                                   "client_version": req.client_version},
+                        content={"data": ev.data})
+    return Response(status_code=204)
+
+
+@app.get("/v1/admin/traces")
+async def admin_traces(
+    cid: str = "",
+    session: str = "",
+    since: float = 0.0,
+    kinds: str = "",
+    limit: int = 500,
+    _auth: None = Depends(verify_admin_token),
+) -> JSONResponse:
+    """Read back trace events from COPILOT_TRACE_LOG, filtered (cid, session, since, kind prefixes)."""
+    events = await run_in_threadpool(trace.read_events, cid=cid, session=session, since=since,
+                                     kinds=kinds, limit=limit)
+    return JSONResponse(content={"events": events, "count": len(events), "level": trace.level()})
 
 
 @app.post("/v1/admin/crawl")

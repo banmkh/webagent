@@ -16,6 +16,8 @@ export interface AutoConfig {
   getApiToken?: () => string | null | undefined | Promise<string | null | undefined>
   // Opt-in DOM agent (data-ui-agent="true").
   uiAgent?: boolean
+  // Opt-in experiment telemetry to {apiBase}/v1/events (data-telemetry="on").
+  telemetry?: boolean
 }
 
 const HOST_ROOT_ID = 'copilot-host-root'
@@ -54,6 +56,7 @@ export function readConfigFromScript(scriptEl: HTMLScriptElement | null): AutoCo
     position: scriptEl.dataset.position,
     title: scriptEl.dataset.title,
     ...(scriptEl.dataset.uiAgent === 'true' ? { uiAgent: true } : {}),
+    ...(scriptEl.dataset.telemetry === 'on' ? { telemetry: true } : {}),
   }
 }
 
@@ -81,6 +84,7 @@ export function initFromConfig(cfg: AutoConfig): (() => void) | undefined {
     getAuthToken: cfg.getAuthToken,
     getApiToken: cfg.getApiToken,
     uiAgent: cfg.uiAgent,
+    telemetry: cfg.telemetry,
     widgetRoot: hostDiv,
   })
 }

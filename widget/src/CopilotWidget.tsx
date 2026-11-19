@@ -13,6 +13,7 @@ import { createUiContext, resumeAfterConfirm, runUiLoop, type UiLoopContext } fr
 import { loadTurns, persistTurns } from './persistence'
 import { registerResetHandler, registerRestoreHandler } from './control'
 import { WIDGET_CSS } from './styles'
+import { emit, setTelemetryUser } from './telemetry'
 import { SparkIcon, SendIcon, GearIcon } from './icons'
 import { THEMES, loadTheme, saveTheme, type ThemeId } from './theme'
 import { SIZES, loadSize, saveSize, type SizeId } from './size'
@@ -40,6 +41,17 @@ const DEFAULT_TITLE = 'Co-pilot'
 
 // Empty-state starter prompts (host-agnostic; safe on any site).
 const SUGGESTIONS = ['What can you do?', 'Check my balance', 'My games']
+
+function emitResult(result: AgentResult, extra: Record<string, unknown> = {}): void {
+  const r = result as unknown as Record<string, unknown>
+  emit('result_shown', {
+    status: r.status, tool: r.tool_name ?? '', refusal_code: r.refusal_code ?? '', ...extra,
+  })
+}
+
+function emitError(err: unknown): void {
+  emit('error_shown', { code: toApiError(err).code })
+}
 
 function ProgressDots(): JSX.Element {
   return (
@@ -117,6 +129,7 @@ export function CopilotWidget({ api, hostContext, accent, position, title, uiAge
       registerResetHandler(() => {
         abortRef.current?.abort()
         setActiveRef(hostContext.session_ref)
+        emit('user_logout')
         dispatch({ type: 'reset' })
       }),
     [hostContext.session_ref],
@@ -129,6 +142,8 @@ export function CopilotWidget({ api, hostContext, accent, position, title, uiAge
     () =>
       registerRestoreHandler((userRef) => {
         setActiveRef(userRef)
+        setTelemetryUser(userRef)
+        emit('user_login')
         dispatch({ type: 'load', turns: loadTurns(userRef) })
       }),
     [],
@@ -137,8 +152,10 @@ export function CopilotWidget({ api, hostContext, accent, position, title, uiAge
   async function runApiCall(fn: () => Promise<AgentResult>): Promise<void> {
     try {
       const result = await fn()
+      emitResult(result)
       dispatch({ type: 'receive', result })
     } catch (err) {
+      emitError(err)
       dispatch({ type: 'error', error: toApiError(err) })
     }
   }
@@ -151,9 +168,11 @@ export function CopilotWidget({ api, hostContext, accent, position, title, uiAge
     try {
       const { result, ctx } = await run
       uiCtxRef.current = ctx.pendingPlan ? ctx : null
+      emitResult(result, { ui_steps: ctx.step })
       dispatch({ type: 'receive', result })
     } catch (err) {
       uiCtxRef.current = null
+      emitError(err)
       dispatch({ type: 'error', error: toApiError(err) })
     }
   }
@@ -173,6 +192,7 @@ export function CopilotWidget({ api, hostContext, accent, position, title, uiAge
     // preceded this message. Assistant turns are distilled from structure, never result bodies.
     const history = distillHistory(state.turns, HISTORY_MAX_TURNS, HISTORY_MAX_CHARS)
     setDraft('')
+    emit('message_sent', { chars: text.length, ui_agent: !!uiAgent, history_turns: history.length, path: window.location.pathname })
     dispatch({ type: 'send', text })
 
     if (uiAgent) {
@@ -190,8 +210,14 @@ export function CopilotWidget({ api, hostContext, accent, position, title, uiAge
       hostContext,
       {
         onToken: (delta) => dispatch({ type: 'streamToken', text: delta }),
-        onResult: (result) => dispatch({ type: 'receive', result }),
-        onError: (error) => dispatch({ type: 'error', error }),
+        onResult: (result) => {
+          emitResult(result)
+          dispatch({ type: 'receive', result })
+        },
+        onError: (error) => {
+          emit('error_shown', { code: error.code })
+          dispatch({ type: 'error', error })
+        },
       },
       controller.signal,
       history,
@@ -200,6 +226,7 @@ export function CopilotWidget({ api, hostContext, accent, position, title, uiAge
 
   async function handleConfirm(planId: string): Promise<void> {
     if (pending) return
+    emit('confirm_click', { plan_id: planId })
     dispatch({ type: 'confirmSent' })
     setVerifyCode('')
     const uiCtx = uiCtxRef.current
@@ -212,6 +239,7 @@ export function CopilotWidget({ api, hostContext, accent, position, title, uiAge
 
   async function handleVerify(planId: string, code: string): Promise<void> {
     if (pending) return
+    emit('verify_submit', { plan_id: planId, code_chars: code.length })
     dispatch({ type: 'confirmSent' })
     setVerifyCode('')
     try {
@@ -221,6 +249,7 @@ export function CopilotWidget({ api, hostContext, accent, position, title, uiAge
         // the attempt cap) — keep the Verify card live so the user can retry instead of
         // burying it under a blocked turn. A lock-out (verification_locked) or any other
         // outcome resolves the card as usual.
+        emit('verify_failed', { plan_id: planId })
         dispatch({ type: 'error', error: { code: 'verification_failed', message: 'Wrong code — check the message you received and try again' } })
       } else {
         dispatch({ type: 'receive', result })
@@ -232,6 +261,7 @@ export function CopilotWidget({ api, hostContext, accent, position, title, uiAge
 
   async function handleRevise(planId: string, args: Record<string, unknown>): Promise<void> {
     if (pending) return
+    emit('revise_submit', { plan_id: planId, fields: Object.keys(args) })
     dispatch({ type: 'confirmSent' })
     setVerifyCode('')
     try {
@@ -253,6 +283,7 @@ export function CopilotWidget({ api, hostContext, accent, position, title, uiAge
   }
 
   function handleCancel(): void {
+    emit('cancel_click')
     uiCtxRef.current = null
     dispatch({ type: 'cancel' })
     setVerifyCode('')
@@ -274,7 +305,7 @@ export function CopilotWidget({ api, hostContext, accent, position, title, uiAge
           data and no raw-HTML sink, so the widget's XSS guard stays satisfied. */}
       <style>{WIDGET_CSS}</style>
 
-      <button className="cp-fab" style={pos} onClick={() => setOpen((o) => !o)}>
+      <button className="cp-fab" style={pos} onClick={() => setOpen((o) => { emit(o ? 'panel_close' : 'panel_open'); return !o })}>
         <SparkIcon />
         {open ? 'Close co-pilot' : 'Ask co-pilot'}
       </button>
@@ -300,7 +331,7 @@ export function CopilotWidget({ api, hostContext, accent, position, title, uiAge
             >
               <GearIcon />
             </button>
-            <button className="cp-headbtn cp-close" aria-label="Close" onClick={() => setOpen(false)}>
+            <button className="cp-headbtn cp-close" aria-label="Close" onClick={() => { emit('panel_close'); setOpen(false) }}>
               ×
             </button>
 

@@ -178,3 +178,4 @@ Branch feature/dom-agent-ui-steps (plan helpdesk-vault/plans/dom-agent-ui-steps.
 - 2026-11-18 · rag: Vietnamese partner corpus + 125-q golden set; offline ablation (8 embedders, header, BM25, rerank); product retrieval 0.496 → 0.922 Hit@4 (e5-small + routed BM25) → [[wiki/knowledge/rag-pipeline/vietnamese-retrieval]], [[plans/rag-partner-kb]]
 - 2026-11-18 · llm: per-call billed cost (`usage.cost`) summed per request into the usage log → [[wiki/knowledge/rag-pipeline/vietnamese-retrieval]]
 - 2026-11-18 · procedures: admin procedure drafter (partner doc → KB page + playbooks, ungrounded/risky flags); live on IUHCoder guide → [[wiki/concepts/procedure-drafter]]
+- 2026-11-20 · ops: experiment trace log (`COPILOT_TRACE` off|meta|content|full) — HTTP middleware, per-node and per-LLM-call events, `/v1/events` client telemetry (widget `data-telemetry="on"`), `/v1/admin/traces`, `scripts/trace_view.py` → [[wiki/ops/trace-log]]

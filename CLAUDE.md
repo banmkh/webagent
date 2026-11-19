@@ -84,7 +84,7 @@ scope + plan approval gates. Worktrees branch off `origin/main`. See `.claude/co
 `OPENROUTER_API_KEY`, `COPILOT_MODEL`, `HOST_API_BASE_URL`, `COPILOT_SERVICE_TOKEN` (auth gate; empty = dev,
 unauthenticated), `COPILOT_DEV_MODE` (`true` dev default; `false` fail-fast on weak L3 verify code),
 `DEV_VERIFY_CODE` (dev-mode fallback only), `COPILOT_VERIFY_PEPPER`, `COPILOT_VERIFY_MAX_ATTEMPTS`,
-`PLAN_TTL_SECONDS`. See `.env.example`.
+`PLAN_TTL_SECONDS`, `COPILOT_TRACE` / `COPILOT_TRACE_LOG` (experiment trace, off by default). See `.env.example`.
 
 ## 9. Second Brain — the wiki (project backbone)
 

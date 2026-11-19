@@ -4,6 +4,7 @@
 // card and resumes only through resumeAfterConfirm().
 
 import { executeUiStep } from './dom-actions'
+import { emit } from './telemetry'
 import { preimage, takeSnapshot, type ExcludeInput, type Registry } from './dom-snapshot'
 import type { AgentResult, ChatOptions, HistoryTurn, HostContext, UiToolResult } from './types'
 
@@ -110,6 +111,7 @@ async function drive(
       frozen,
       settleMs: deps.settleMs,
     })
+    emit('ui_step', { tool: result.tool_name, ok: out.ok, abort: out.abort ?? '', outcome: out.abort ? '' : out.outcome, step: ctx.step + 1, path: win.location.pathname + win.location.hash })
     if (out.abort) {
       return { result: { status: 'refused', refusal_code: `ui_${out.abort}` }, ctx: { ...ctx, pendingPlan: undefined } }
     }
