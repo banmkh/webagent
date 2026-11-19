@@ -1,0 +1,100 @@
+// Messages between the service worker (SW), the content script (CS) and the side panel.
+// The CS accepts messages only from this extension's own pages/SW (never a tab) carrying the
+// current loop nonce; the panel talks to the SW over a named port.
+import type { DomSnapshot } from '../../widget/src/dom-snapshot'
+
+export type Effect = 'none' | 'dom' | 'url' | 'value'
+
+export type CsRequest =
+  | { kind: 'init'; nonce: string }
+  | { kind: 'snapshot'; nonce: string }
+  | {
+      kind: 'exec'
+      nonce: string
+      tool: string
+      args: Record<string, unknown>
+      frozen?: Array<[string, string]>
+      allowCrossOriginTo?: string
+    }
+  | { kind: 'settle'; nonce: string; quietMs?: number; maxMs?: number; hint?: Effect }
+
+export interface ChallengeInfo {
+  reason: 'challenge' | 'clickfix'
+  detail: string
+}
+
+export type CsResponse =
+  | { ok: true; kind: 'init' }
+  | { ok: true; kind: 'snapshot'; payload: DomSnapshot; challenge: ChallengeInfo | null }
+  | { ok: true; kind: 'exec'; result: { ok: boolean; outcome: string; abort?: string } }
+  | { ok: true; kind: 'settle'; effect: Effect; url: string }
+  | { ok: false; error: 'bad_sender' | 'bad_nonce' | 'no_snapshot' | 'invalid' }
+
+// ── panel ⇄ service worker ────────────────────────────────────────────────────
+
+export type PanelCommand =
+  | { type: 'hello' }
+  | { type: 'start'; text: string; tabId: number }
+  | { type: 'confirm' }
+  | { type: 'cancel' }
+  | { type: 'resume' }
+  | { type: 'stop' }
+  | { type: 'login'; username: string; password: string }
+  | { type: 'register'; username: string; password: string; inviteCode: string }
+  | { type: 'guest' }
+  | { type: 'logout' }
+  | { type: 'history' }
+  | { type: 'clearHistory' }
+  | { type: 'granted'; origin: string }
+
+export type StopReason =
+  | 'done'
+  | 'step_limit'
+  | 'no_effect'
+  | 'origin_left'
+  | 'origin_denied'
+  | 'auth'
+  | 'rate_limited'
+  | 'quota'
+  | 'persist_failed'
+  | 'interrupted'
+  | 'navigation_timeout'
+  | 'not_granted'
+  | 'network'
+  | 'cancelled'
+  | 'page_changed'
+  | 'refused'
+
+export interface CardView {
+  planId: string
+  tool: string
+  page: string
+  reason: string
+  elements: Array<{ target: string; label: string; value: string | null }>
+}
+
+export interface Turn {
+  role: 'user' | 'assistant' | 'step' | 'system'
+  text: string
+  citations?: Array<{ title: string; source: string }>
+}
+
+export interface Quota {
+  limit: number
+  used: number
+  resets_at: string
+}
+
+export interface PanelState {
+  auth: { kind: 'none' } | { kind: 'account'; username: string } | { kind: 'guest' }
+  connected: boolean            // backend origin permission granted
+  busy: boolean
+  turns: Turn[]
+  card: CardView | null
+  handoff: { reason: 'challenge' | 'sensitive_field'; detail: string } | null
+  grant: { origin: string } | null
+  quota: Quota | null
+  error: string | null
+  history: Turn[] | null
+  backend: string
+}

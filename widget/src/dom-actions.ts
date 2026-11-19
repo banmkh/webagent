@@ -43,6 +43,9 @@ export interface ExecuteOptions {
   redact?: boolean
   // PR4 origin_change: the ONE cross-origin destination a confirmed L2 link may open (never _blank).
   allowCrossOriginTo?: string
+  // Extension: per-load nonce stamped on the highlight overlay (data-webagent-ov) so the settle
+  // observer can ignore exactly our own boxes — a page cannot forge it.
+  overlayMark?: string
 }
 
 const FILL_INPUT_TYPES = new Set([
@@ -59,10 +62,11 @@ function fail(abort: UiAbort): StepOutcome {
   return { ok: false, outcome: `step aborted: ${abort}`, abort }
 }
 
-export function highlight(el: Element, ms: number, doc: Document = el.ownerDocument): () => void {
+export function highlight(el: Element, ms: number, doc: Document = el.ownerDocument, mark?: string): () => void {
   const r = el.getBoundingClientRect()
   const box = doc.createElement('div')
   box.setAttribute(OVERLAY_ATTR, '')
+  if (mark) box.setAttribute('data-webagent-ov', mark)
   box.style.cssText =
     `position:fixed;left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;` +
     'outline:3px solid #f59e0b;background:rgba(245,158,11,.15);pointer-events:none;z-index:2147483646'
@@ -146,7 +150,7 @@ export async function executeUiStep(
     if (tool === 'ui_click') {
       const { el, desc } = resolve(args.target, registry, opts)
       checkClickTarget(el, desc, opts)
-      highlight(el, 600)
+      highlight(el, 600, el.ownerDocument, opts.overlayMark)
       ;(el as HTMLElement).click()
       await settle(settleMs)
       return { ok: true, outcome: `clicked "${desc.label}"` }
@@ -164,7 +168,7 @@ export async function executeUiStep(
         return { el: el as HTMLInputElement | HTMLTextAreaElement, value: f.value }
       })
       for (const { el, value } of planned) {
-        highlight(el, 600)
+        highlight(el, 600, el.ownerDocument, opts.overlayMark)
         setNativeValue(el, value, win)
       }
       await settle(settleMs)
@@ -179,7 +183,7 @@ export async function executeUiStep(
         (o) => o.value === args.value || normalizeLabel(o.value, 80) === args.value || o.text.trim().toLowerCase() === want,
       )
       if (!option) throw new Abort('invalid')
-      highlight(el, 600)
+      highlight(el, 600, el.ownerDocument, opts.overlayMark)
       ;(el as HTMLSelectElement).value = option.value
       const ewin = (el.ownerDocument.defaultView ?? win) as Window & typeof globalThis
       el.dispatchEvent(new ewin.Event('change', { bubbles: true }))

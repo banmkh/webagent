@@ -1,0 +1,431 @@
+// MV3 service worker: the only place that holds the personal token and talks to the backend.
+// It drives one agent loop per tab through the pure loop (loop.ts) and the content script, and
+// renders the panel over a sender-checked port. It never uses tabs.query (only tabs.get on the
+// loop's own tab) and never confirms a step on the user's behalf.
+import { AuthError, QuotaError, RateLimited, createApi, type Api, type AgentResult, type HistoryTurn } from './api'
+import { isDeniedOrigin } from './denylist'
+import { initialState, persistable, recover, run, type Driver, type LoopEvent, type LoopState } from './loop'
+import type { CsRequest, CsResponse, PanelCommand, PanelState, StopReason, Turn } from './protocol'
+
+const VERSION = chrome.runtime.getManifest?.().version ?? '0'
+const LOAD_TIMEOUT_MS = 15000
+const HISTORY_TURNS = 6
+
+// ── storage helpers ───────────────────────────────────────────────────────────
+
+interface AuthRecord {
+  token: string
+  kind: 'account' | 'guest'
+  username: string | null
+}
+
+async function getAuth(): Promise<AuthRecord | null> {
+  const { auth } = await chrome.storage.local.get('auth')
+  return (auth as AuthRecord) ?? null
+}
+
+export async function getBackend(): Promise<string> {
+  const { backend } = await chrome.storage.local.get('backend')
+  return (backend as string) || __WEBAGENT_DEFAULT_BACKEND__
+}
+
+async function api(): Promise<Api> {
+  return createApi({
+    baseUrl: await getBackend(),
+    getToken: async () => (await getAuth())?.token ?? null,
+    version: VERSION,
+  })
+}
+
+// ── panel state ───────────────────────────────────────────────────────────────
+
+const ports = new Set<chrome.runtime.Port>()
+let panel: PanelState = {
+  auth: { kind: 'none' },
+  connected: false,
+  busy: false,
+  turns: [],
+  card: null,
+  handoff: null,
+  grant: null,
+  quota: null,
+  error: null,
+  history: null,
+  backend: '',
+}
+let loop: LoopState = initialState()
+let lastStart: { text: string; tabId: number; history: HistoryTurn[] } | null = null
+
+function push(): void {
+  for (const p of ports) p.postMessage({ type: 'state', state: panel })
+}
+
+function say(turn: Turn): void {
+  panel = { ...panel, turns: [...panel.turns, turn].slice(-200) }
+}
+
+const STOP_TEXT: Record<StopReason, string> = {
+  done: '',
+  step_limit: 'Stopped after 8 steps (step limit).',
+  no_effect: 'Stopped: the last two steps changed nothing on the page.',
+  origin_left: 'Stopped: the page moved to another website.',
+  origin_denied: 'WebAgent does not work on this kind of site (banking, health, government, sign-in or private network).',
+  auth: 'Your session has expired. Please sign in again.',
+  rate_limited: 'Too many requests right now. Please wait a minute.',
+  quota: 'You have reached today’s limit.',
+  persist_failed: 'Stopped: browser storage is full.',
+  interrupted: 'The previous step was interrupted (the browser paused the extension). Please ask again.',
+  navigation_timeout: 'Stopped: the page took too long to load.',
+  not_granted: 'WebAgent needs your permission to work on this site.',
+  network: 'Could not reach the WebAgent server.',
+  cancelled: 'Cancelled.',
+  page_changed: 'The page changed before the step could run. Please ask again.',
+  refused: 'That step was refused for safety.',
+}
+
+const REFUSAL_TEXT: Record<string, string> = {
+  ui_origin_denied: 'WebAgent does not work on this site.',
+  ui_challenge_page: 'This page asks for human verification. Please complete it yourself.',
+  ui_sensitive_field: 'This field needs you (password, card or code).',
+  ui_level_refused: 'That action is not allowed for the assistant (payment, deleting the account, passwords).',
+  ui_cross_origin: 'That link leads to another website, which the assistant will not open.',
+  quota_exceeded: 'You have reached today’s limit.',
+}
+
+function describeResult(r: AgentResult | undefined): string {
+  if (!r) return ''
+  if (typeof r.answer === 'string' && r.answer) return r.answer
+  if (typeof r.question === 'string' && r.question) return r.question
+  const code = typeof r.refusal_code === 'string' ? r.refusal_code : ''
+  if (code) return REFUSAL_TEXT[code] ?? `Refused (${code}).`
+  return ''
+}
+
+function syncFromLoop(s: LoopState): void {
+  const resting = ['CARD', 'PAUSE', 'END', 'STOPPED', 'IDLE'].includes(s.phase)
+  panel = {
+    ...panel,
+    busy: !resting,
+    card: s.phase === 'CARD' && s.card ? { ...s.card } : null,
+    handoff: s.phase === 'PAUSE' && s.handoff ? s.handoff : null,
+    grant: s.phase === 'STOPPED' && s.stop === 'not_granted' ? { origin: s.origin } : null,
+  }
+}
+
+// ── driver ────────────────────────────────────────────────────────────────────
+
+async function send(tabId: number, msg: CsRequest): Promise<CsResponse> {
+  return (await chrome.tabs.sendMessage(tabId, msg, { frameId: 0 })) as CsResponse
+}
+
+async function inject(tabId: number, nonce: string): Promise<void> {
+  await chrome.scripting.executeScript({ target: { tabId, frameIds: [0] }, files: ['content.js'] })
+  const r = await send(tabId, { kind: 'init', nonce })
+  if (!r.ok) throw new Error('content script refused init')
+}
+
+function originOf(url: string | undefined): string {
+  try {
+    return url ? new URL(url).origin : ''
+  } catch {
+    return ''
+  }
+}
+
+function waitForComplete(tabId: number, timeoutMs: number): Promise<chrome.tabs.Tab | null> {
+  return new Promise((resolve) => {
+    const done = (tab: chrome.tabs.Tab | null): void => {
+      chrome.tabs.onUpdated.removeListener(listener)
+      clearTimeout(timer)
+      resolve(tab)
+    }
+    const listener = (id: number, info: chrome.tabs.TabChangeInfo, tab: chrome.tabs.Tab): void => {
+      if (id === tabId && info.status === 'complete') done(tab)
+    }
+    const timer = setTimeout(() => done(null), timeoutMs)
+    chrome.tabs.onUpdated.addListener(listener)
+    chrome.tabs.get(tabId).then((tab) => {
+      if (tab.status === 'complete') done(tab)
+    }, () => done(null))
+  })
+}
+
+export function errorReason(err: unknown): StopReason {
+  if (err instanceof AuthError) return 'auth'
+  if (err instanceof QuotaError) return 'quota'
+  if (err instanceof RateLimited) return 'rate_limited'
+  return 'network'
+}
+
+function driverFor(tabId: number, nonce: string, client: Api): Driver {
+  let injected = false
+  const ensure = async (): Promise<void> => {
+    if (!injected) {
+      await inject(tabId, nonce)
+      injected = true
+    }
+  }
+  // A full page load replaces the document (and our content script) — detect it so the loop
+  // re-injects instead of treating the dropped message channel as a failure.
+  const navigatedSince = async (before: string): Promise<string | null> => {
+    const tab = await chrome.tabs.get(tabId)
+    return tab.status === 'loading' || tab.url !== before ? tab.url ?? '' : null
+  }
+  return {
+    async precheck(origin) {
+      const granted = await chrome.permissions.contains({ origins: [`${origin}/*`] })
+      return { denied: isDeniedOrigin(origin), granted }
+    },
+    async snapshot() {
+      await ensure()
+      const r = await send(tabId, { kind: 'snapshot', nonce })
+      if (!r.ok || r.kind !== 'snapshot') throw new Error('snapshot failed')
+      return { payload: r.payload, challenge: r.challenge }
+    },
+    async exec(step) {
+      const before = (await chrome.tabs.get(tabId)).url ?? ''
+      try {
+        await ensure()
+        const r = await send(tabId, { kind: 'exec', nonce, tool: step.tool, args: step.args, frozen: step.frozen })
+        if (!r.ok || r.kind !== 'exec') throw new Error('exec failed')
+        return r.result
+      } catch (err) {
+        const nav = await navigatedSince(before)
+        if (nav !== null) {
+          injected = false
+          return { navigated: nav }
+        }
+        throw err
+      }
+    },
+    async settle(hint) {
+      const before = (await chrome.tabs.get(tabId)).url ?? ''
+      try {
+        const r = await send(tabId, { kind: 'settle', nonce, hint })
+        if (!r.ok || r.kind !== 'settle') throw new Error('settle failed')
+        return { effect: r.effect, url: r.url }
+      } catch (err) {
+        const nav = await navigatedSince(before)
+        if (nav !== null) {
+          injected = false
+          return { navigated: nav }
+        }
+        throw err
+      }
+    },
+    async awaitLoad() {
+      const tab = await waitForComplete(tabId, LOAD_TIMEOUT_MS)
+      if (!tab) return null
+      injected = false
+      return { origin: originOf(tab.url), url: tab.url ?? '' }
+    },
+    chat: (body, cid) => client.chat(body, cid),
+    confirm: (planId, cid) => client.confirm(planId, cid),
+    async persist(s) {
+      await chrome.storage.session.set({ [`loop:${tabId}`]: persistable(s) })
+    },
+    emit(s) {
+      loop = s
+      syncFromLoop(s)
+      push()
+    },
+    errorReason,
+  }
+}
+
+// ── loop control ──────────────────────────────────────────────────────────────
+
+function newId(): string {
+  return crypto.randomUUID()
+}
+
+async function drive(event: LoopEvent): Promise<void> {
+  const client = await api()
+  const d = driverFor(loop.tabId >= 0 ? loop.tabId : (event as { tabId?: number }).tabId ?? -1, loop.nonce || (event as { nonce?: string }).nonce || '', client)
+  const before = loop.toolResults.length
+  const s = await run(loop, event, d)
+  for (const r of s.toolResults.slice(before)) {
+    if (r.tool_name !== 'user_handoff') say({ role: 'step', text: r.output.outcome })
+  }
+  if (s.phase === 'END' || s.phase === 'STOPPED' || s.phase === 'CARD' || s.phase === 'PAUSE') {
+    const text = s.phase === 'STOPPED' && s.stop && s.stop !== 'done' ? STOP_TEXT[s.stop] || describeResult(s.result) : describeResult(s.result)
+    if (s.phase !== 'CARD' && text) {
+      const cites = Array.isArray(s.result?.citations) ? (s.result?.citations as Turn['citations']) : undefined
+      say({ role: s.phase === 'STOPPED' ? 'system' : 'assistant', text, citations: cites })
+    }
+    if (s.phase === 'END' || s.phase === 'STOPPED') await refreshQuota(client)
+  }
+  syncFromLoop(s)
+  push()
+}
+
+async function startLoop(text: string, tabId: number): Promise<void> {
+  const tab = await chrome.tabs.get(tabId)
+  const origin = originOf(tab.url)
+  const history: HistoryTurn[] = panel.turns
+    .filter((t) => t.role === 'user' || t.role === 'assistant')
+    .slice(-HISTORY_TURNS)
+    .map((t) => ({ role: t.role as 'user' | 'assistant', text: t.text.slice(0, 400) }))
+  lastStart = { text, tabId, history }
+  say({ role: 'user', text })
+  panel = { ...panel, error: null, grant: null }
+  loop = initialState(tabId)
+  ;(await api()).events([{ kind: 'message_sent', ts: Date.now(), data: { chars: text.length } }])
+  await drive({ type: 'start', message: text, history, tabId, origin, loopId: newId(), nonce: newId() })
+}
+
+// ── auth ──────────────────────────────────────────────────────────────────────
+
+async function refreshQuota(client?: Api): Promise<void> {
+  if (!(await getAuth())) return
+  try {
+    const me = await (client ?? (await api())).me()
+    panel = { ...panel, quota: me.quota }
+  } catch (err) {
+    if (err instanceof AuthError) await signOutLocal()
+  }
+}
+
+async function signOutLocal(): Promise<void> {
+  await chrome.storage.local.remove('auth')
+  panel = { ...panel, auth: { kind: 'none' }, quota: null, history: null }
+}
+
+async function authenticate(fn: (a: Api) => Promise<{ token: string; kind: 'account' | 'guest'; username: string | null; quota: PanelState['quota'] }>): Promise<void> {
+  try {
+    const r = await fn(await api())
+    await chrome.storage.local.set({ auth: { token: r.token, kind: r.kind, username: r.username } satisfies AuthRecord })
+    panel = {
+      ...panel,
+      auth: r.kind === 'account' ? { kind: 'account', username: r.username ?? '' } : { kind: 'guest' },
+      quota: r.quota,
+      error: null,
+    }
+  } catch (err) {
+    const code = err instanceof Error && 'code' in err ? String((err as { code: string }).code) : 'network'
+    panel = { ...panel, error: AUTH_ERRORS[code] ?? 'Could not reach the WebAgent server.' }
+  }
+}
+
+const AUTH_ERRORS: Record<string, string> = {
+  invalid_credentials: 'Wrong username or password.',
+  rate_limited: 'Too many attempts. Please wait a few minutes.',
+  signup_disabled: 'Registration is closed. Ask the administrator for an account.',
+  invalid_invite: 'That invite code is not valid.',
+  username_taken: 'That username is taken.',
+  invalid_username: 'Username: 3-64 characters (a-z, 0-9, . _ @ + -).',
+  invalid_password: 'Password: 8-128 characters, no spaces at the start or end.',
+  guest_disabled: 'Guest access is off. Please sign in.',
+}
+
+async function syncAuth(): Promise<void> {
+  const auth = await getAuth()
+  const backend = await getBackend()
+  const connected = await chrome.permissions.contains({ origins: [`${originOf(backend)}/*`] })
+  panel = {
+    ...panel,
+    backend,
+    connected,
+    auth: !auth ? { kind: 'none' } : auth.kind === 'account' ? { kind: 'account', username: auth.username ?? '' } : { kind: 'guest' },
+  }
+}
+
+// ── panel port ────────────────────────────────────────────────────────────────
+
+export async function handle(cmd: PanelCommand): Promise<void> {
+  switch (cmd.type) {
+    case 'hello':
+      await syncAuth()
+      await refreshQuota()
+      break
+    case 'login':
+      await authenticate((a) => a.login(cmd.username, cmd.password))
+      break
+    case 'register':
+      await authenticate((a) => a.register(cmd.username, cmd.password, cmd.inviteCode))
+      break
+    case 'guest':
+      await authenticate((a) => a.guest())
+      break
+    case 'logout':
+      try {
+        await (await api()).logout()
+      } catch {
+        /* the token may already be invalid */
+      }
+      await signOutLocal()
+      break
+    case 'history':
+      try {
+        const h = await (await api()).history()
+        panel = { ...panel, history: h.turns.map((t) => ({ role: t.role === 'user' ? 'user' : 'assistant', text: t.text })) }
+      } catch {
+        panel = { ...panel, error: 'Could not load history.' }
+      }
+      break
+    case 'clearHistory':
+      await (await api()).clearHistory().catch(() => undefined)
+      panel = { ...panel, history: [] }
+      break
+    case 'start':
+      if (!(await getAuth())) {
+        panel = { ...panel, error: 'Please sign in first.' }
+        break
+      }
+      push()
+      await startLoop(cmd.text, cmd.tabId)
+      return
+    case 'granted':
+      if (lastStart && cmd.origin === loop.origin) {
+        panel = { ...panel, turns: panel.turns.slice(0, -2) } // drop the user turn + "needs permission" notice
+        await startLoop(lastStart.text, lastStart.tabId)
+        return
+      }
+      break
+    case 'confirm':
+      ;(await api()).events([{ kind: 'confirm_click', ts: Date.now(), data: {} }])
+      await drive({ type: 'confirm' })
+      return
+    case 'cancel':
+      await drive({ type: 'cancel' })
+      return
+    case 'resume':
+      await drive({ type: 'resume' })
+      return
+    case 'stop':
+      await drive({ type: 'stop' })
+      return
+  }
+  push()
+}
+
+function trustedPort(port: chrome.runtime.Port): boolean {
+  const url = port.sender?.url ?? ''
+  return port.name === 'panel' && port.sender?.id === chrome.runtime.id && !port.sender?.tab &&
+    url.startsWith(`chrome-extension://${chrome.runtime.id}/`)
+}
+
+if (typeof chrome !== 'undefined' && chrome.runtime?.onConnect) {
+  chrome.runtime.onConnect.addListener((port) => {
+    if (!trustedPort(port)) {
+      port.disconnect()
+      return
+    }
+    ports.add(port)
+    port.onDisconnect.addListener(() => ports.delete(port))
+    port.onMessage.addListener((cmd: PanelCommand) => {
+      void handle(cmd)
+    })
+  })
+  chrome.sidePanel?.setPanelBehavior?.({ openPanelOnActionClick: true }).catch(() => undefined)
+}
+
+// Exposed for tests: rebuild state after a service-worker restart.
+export async function restore(tabId: number): Promise<LoopState | null> {
+  const key = `loop:${tabId}`
+  const saved = (await chrome.storage.session.get(key))[key] as LoopState | undefined
+  if (!saved) return null
+  loop = recover(saved)
+  syncFromLoop(loop)
+  return loop
+}

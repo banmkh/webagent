@@ -23,3 +23,8 @@ docker-compose.override.yml
 
 # Personal monthly acceptance reports — not project content
 nghiemthu*.md
+
+# Open-web extension build output
+extension/node_modules
+extension/dist
+extension/dist-bench
