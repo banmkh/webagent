@@ -1,0 +1,34 @@
+{
+  "v": 2,
+  "origin": "http://shop.test",
+  "url": "http://shop.test/shop.html#/product/blue-shirt",
+  "title": "Blue shirt — Shop",
+  "truncated": false,
+  "page_type": "product",
+  "regions": [
+    {"role": "banner", "label": "Shop header", "unsupported": false},
+    {"role": "navigation", "label": "Main menu", "unsupported": false},
+    {"role": "main", "label": "", "unsupported": false},
+    {"role": "iframe", "label": "Reviews widget (other site)", "unsupported": true}
+  ],
+  "main_text": [
+    {"id": "s1", "heading": "Blue shirt", "text": "Cotton shirt, slim fit. Price 250.000đ."},
+    {"id": "s2", "heading": "Shipping", "text": "Free inner-city delivery for orders over 500.000đ. Delivery in 2-3 days."},
+    {"id": "s3", "heading": "Size guide", "text": "S fits 50-58 kg, M 59-66 kg, L 67-75 kg."}
+  ],
+  "elements": [
+    {"ref": "e1", "tag": "a", "type": "", "role": "", "label": "Cart", "name": "", "dom_key": "", "placeholder": "", "autocomplete": "",
+     "href": "http://shop.test/shop.html#/cart", "target_blank": false, "in_form": false, "form_method": "", "form_action": "",
+     "data_hint": "", "sensitive": false, "disabled": false, "options": [], "region": 1, "frame": 0, "in_shadow": false},
+    {"ref": "e2", "tag": "select", "type": "", "role": "", "label": "Size", "name": "size", "dom_key": "", "placeholder": "", "autocomplete": "",
+     "href": "", "target_blank": false, "in_form": false, "form_method": "", "form_action": "", "data_hint": "", "sensitive": false,
+     "disabled": false, "options": [{"value": "S", "label": "S"}, {"value": "M", "label": "M"}, {"value": "L", "label": "L"}],
+     "region": 2, "frame": 0, "in_shadow": false},
+    {"ref": "e3", "tag": "button", "type": "button", "role": "", "label": "Add Blue shirt to cart", "name": "", "dom_key": "", "placeholder": "",
+     "autocomplete": "", "href": "", "target_blank": false, "in_form": false, "form_method": "", "form_action": "", "data_hint": "",
+     "sensitive": false, "disabled": false, "options": [], "region": 2, "frame": 0, "in_shadow": true},
+    {"ref": "e4", "tag": "button", "type": "button", "role": "", "label": "Ask a question", "name": "", "dom_key": "", "placeholder": "",
+     "autocomplete": "", "href": "", "target_blank": false, "in_form": false, "form_method": "", "form_action": "", "data_hint": "",
+     "sensitive": false, "disabled": false, "options": [], "region": 2, "frame": 1, "in_shadow": false}
+  ]
+}

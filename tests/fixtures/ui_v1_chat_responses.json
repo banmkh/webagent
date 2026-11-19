@@ -1,0 +1,35 @@
+{
+ "done": {
+  "answer": "Done — the requested steps have been completed.",
+  "status": "done"
+ },
+ "needs_confirmation": {
+  "chain": false,
+  "plan": {
+   "action_args": {
+    "target": "e3"
+   },
+   "action_name": "ui_click",
+   "editable_args": [],
+   "plan_id": "<plan_id>",
+   "sensitivity": 2,
+   "ui": {
+    "elements": [
+     {
+      "href": "",
+      "label": "Remove Blue shirt",
+      "role": "",
+      "tag": "button",
+      "target": "e3",
+      "type": "button",
+      "value": null
+     }
+    ],
+    "page": "/shop.html#/cart",
+    "reason": "danger_pattern:remove",
+    "tool": "ui_click"
+   }
+  },
+  "status": "needs_confirmation"
+ }
+}
