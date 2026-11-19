@@ -106,6 +106,35 @@ CREATE TABLE IF NOT EXISTS extension_token (
     revoked_at  TIMESTAMPTZ
 );
 
+-- Extension accounts (accounts.py). pw_hash = scrypt$N$r$p$salt$key; usernames are lowercase.
+CREATE TABLE IF NOT EXISTS ext_account (
+    id           UUID PRIMARY KEY,
+    username     TEXT NOT NULL UNIQUE,
+    pw_hash      TEXT NOT NULL,
+    created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+    daily_quota  INT,
+    disabled_at  TIMESTAMPTZ
+);
+-- Daily quota counters per identity (ext-user:/ext-guest:, plus the shared ext-guest:* row).
+CREATE TABLE IF NOT EXISTS ext_usage (
+    user_ref  TEXT NOT NULL,
+    day       TEXT NOT NULL,
+    messages  INT NOT NULL DEFAULT 0,
+    cost_usd  DOUBLE PRECISION NOT NULL DEFAULT 0,
+    PRIMARY KEY (user_ref, day)
+);
+-- Server-side conversation history (accounts only), pruned after COPILOT_EXT_HISTORY_DAYS.
+CREATE TABLE IF NOT EXISTS ext_history (
+    id        UUID PRIMARY KEY,
+    user_ref  TEXT NOT NULL,
+    ts        TIMESTAMPTZ NOT NULL DEFAULT now(),
+    role      TEXT NOT NULL,
+    text      TEXT NOT NULL,
+    meta      JSONB NOT NULL DEFAULT '{{}}'::jsonb
+);
+CREATE INDEX IF NOT EXISTS ext_history_user_ts_idx ON ext_history (user_ref, ts);
+CREATE INDEX IF NOT EXISTS extension_token_user_idx ON extension_token (user_ref);
+
 -- Observability: one row per crawl invocation. Updated live during the crawl so a
 -- monitoring dashboard can watch discovery/fetch/embed counts climb in real time.
 CREATE TABLE IF NOT EXISTS crawl_run (

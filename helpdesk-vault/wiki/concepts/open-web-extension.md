@@ -86,6 +86,8 @@ Under the extension policy, a fill value counts as "from the user" only if it ap
 - Rate limits are per process. Restarts reset them, and multiple workers multiply them. Quota that survives restarts lands in PR1b (accounts).
 - The denylist is a heuristic. Free-text names and unknown sensitive sites are not caught; the per-site user grant is the backstop.
 
-Next: PR1b accounts + quota → PR2 extension shell → PR3 Page Model v2 → PR5′ answer planner ([[plans/page-aware-planner-aws]]).
+Accounts, guests and quota: [[wiki/concepts/open-web-extension/accounts-and-quota]] (PR1b, done).
+
+Next: PR2 extension shell → PR3 Page Model v2 → PR5′ answer planner ([[plans/page-aware-planner-aws]]).
 
 Related: [[wiki/concepts/dom-agent]], [[wiki/concepts/dom-agent/level-rules]], [[wiki/security/guardrails]], [[wiki/ops/deploy-aws]].

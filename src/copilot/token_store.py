@@ -100,6 +100,7 @@ class ExtensionTokenStore(Protocol):
     async def verify(self, token: str) -> TokenRecord | None: ...
     async def list(self) -> list[TokenRecord]: ...
     async def revoke(self, token_id: str) -> bool: ...
+    async def revoke_user(self, user_ref: str) -> int: ...
 
 
 class InMemoryExtensionTokenStore:
@@ -136,6 +137,16 @@ class InMemoryExtensionTokenStore:
             if rec.revoked_at is None:
                 self._rows[token_id] = replace(rec, revoked_at=_now())
             return True
+
+    async def revoke_user(self, user_ref: str) -> int:
+        """Revoke every live token of one identity (account disabled / password changed)."""
+        n = 0
+        async with self._lock:
+            for tid, rec in list(self._rows.items()):
+                if rec.user_ref == user_ref and rec.revoked_at is None:
+                    self._rows[tid] = replace(rec, revoked_at=_now())
+                    n += 1
+        return n
 
 
 _COLS = "token_id, token_hash, user_ref, label, created_at, expires_at, revoked_at"
@@ -192,3 +203,13 @@ class PgExtensionTokenStore:
                     (token_id,),
                 )
                 return cur.rowcount > 0
+
+    async def revoke_user(self, user_ref: str) -> int:
+        conn = await db.connect_async(self._dsn)
+        async with conn:
+            async with conn.cursor() as cur:
+                await cur.execute(
+                    "UPDATE extension_token SET revoked_at = now() WHERE user_ref=%s AND revoked_at IS NULL",
+                    (user_ref,),
+                )
+                return cur.rowcount

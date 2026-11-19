@@ -25,7 +25,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from copilot import llm, observability, trace
 from copilot.trace_http import TraceMiddleware
-from copilot import extension_admin
+from copilot import ext_routes, extension_admin
 from copilot.principal import (
     Principal,
     PrincipalError,
@@ -143,6 +143,11 @@ async def lifespan(app: FastAPI):
         PgExtensionTokenStore(cfg.database_url) if cfg.database_url else InMemoryExtensionTokenStore()
     )
     app.state.token_limiter = TokenRateLimiter()
+    # Extension accounts, daily quota counters and account history (PR1b).
+    from copilot.accounts import InMemoryAccountStore, PgAccountStore
+
+    app.state.account_store = PgAccountStore(cfg.database_url) if cfg.database_url else InMemoryAccountStore()
+    app.state.ext_limits = ext_routes.ExtLimits()
     try:
         active = await app.state.profile_store.get_active()
         if active is not None:
@@ -583,7 +588,31 @@ async def _run_chat_and_persist(
         return result, challenge_code
     finally:
         _log_chat_usage(req, cid, result)
+        if principal is not None and principal.kind == "personal":
+            await _record_personal(request, principal, req, result)
         llm.end_usage(token)
+
+
+def _is_new_message(req: ChatRequest) -> bool:
+    """A request without tool_results starts a user turn; with them it continues a UI loop."""
+    return not req.tool_results
+
+
+async def _record_personal(request: Request, p: Principal, req: ChatRequest, result: "AgentResult | None") -> None:
+    """Quota counters (messages + billed cost) and account history. Never fails a chat."""
+    try:
+        usage = llm.current_usage()
+        store = request.app.state.account_store
+        new = _is_new_message(req)
+        await ext_routes.record_usage(store, p, new, getattr(usage, "cost_usd", 0.0) if usage else 0.0)
+        await ext_routes.record_history(store, p, req.message if new else None, result, load_config())
+    except Exception as exc:
+        logger.warning("extension usage/history recording failed (%s)", type(exc).__name__)
+
+
+async def _personal_quota_gate(request: Request, p: Principal, req: ChatRequest) -> None:
+    if p.kind == "personal":
+        await ext_routes.check_quota(request.app.state.account_store, p, load_config(), _is_new_message(req))
 
 
 async def _chat_and_persist(
@@ -799,6 +828,7 @@ async def chat(
 ) -> JSONResponse:
     cid = x_correlation_id or str(uuid.uuid4())
     reject_ext_session_ref(principal, req.host_context.session_ref, load_config())
+    await _personal_quota_gate(request, principal, req)
     try:
         result, challenge_code = await _run_chat_and_persist(req, request, cid, principal=principal)
     except _ChatError as exc:
@@ -823,6 +853,7 @@ async def chat_stream(
     """
     cid = x_correlation_id or str(uuid.uuid4())
     reject_ext_session_ref(principal, req.host_context.session_ref, load_config())
+    await _personal_quota_gate(request, principal, req)
 
     async def event_stream() -> Any:
         # The WHOLE body is guarded so server rule 3 (never leave a stream open
@@ -1223,6 +1254,8 @@ def _require_db(cid: str) -> JSONResponse | None:
 
 
 app.include_router(extension_admin.build_router(verify_admin_token))
+app.include_router(ext_routes.build_ext_router(resolve_principal_uncounted))
+app.include_router(ext_routes.build_admin_router(verify_admin_token))
 
 
 @app.get("/dashboard", response_class=HTMLResponse)

@@ -38,10 +38,10 @@ def _llm(content: str, cost=0.0001):
 
 def test_redact_drops_secret_keys_keeps_codes_and_counts():
     out = trace.redact({"auth_token": "abc", "api_token": "x", "Authorization": "Bearer zz", "code": "123456",
-                        "verify_code": "9", "password": "p", "status_code": 200, "refusal_code": "ui_x",
+                        "verify_code": "9", "password": "p", "invite_code": "inv", "status_code": 200, "refusal_code": "ui_x",
                         "max_tokens": 5, "prompt_tokens": 10, "nested": [{"service_token": "s"}]})
     assert out["auth_token"] == out["api_token"] == out["Authorization"] == "[redacted]"
-    assert out["code"] == out["verify_code"] == out["password"] == "[redacted]"
+    assert out["code"] == out["verify_code"] == out["password"] == out["invite_code"] == "[redacted]"
     assert out["nested"][0]["service_token"] == "[redacted]"
     assert (out["status_code"], out["refusal_code"], out["max_tokens"], out["prompt_tokens"]) == (200, "ui_x", 5, 10)
 

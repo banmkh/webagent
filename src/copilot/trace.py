@@ -44,7 +44,7 @@ _SECRET_EXACT = frozenset({
 })
 _SECRET_SUFFIXES = (
     "token", "password", "passwd", "secret", "api_key", "apikey", "pepper", "cookie",
-    "verify_code", "challenge_code", "verification_code",
+    "verify_code", "challenge_code", "verification_code", "invite_code",
 )
 _SECRET_RES = [
     (re.compile(r"\bwa_pt_[0-9a-f]{12}_[A-Za-z0-9_-]{20,}"), "[token]"),

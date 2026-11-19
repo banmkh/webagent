@@ -105,6 +105,16 @@ class Config:
     extension_rate_per_min: int = 30              # per-token requests per minute, clamped [1, 600]
     extension_rate_per_day: int = 500             # per-token requests per UTC day, clamped [1, 100000]
     page_qa_enabled: bool = False                 # COPILOT_PAGE_QA_ENABLED (personal principals with v2 only)
+    # Extension accounts + quota (accounts.py, ext_routes.py). Only active with extension_enabled.
+    ext_signup: str = "off"                       # COPILOT_EXT_SIGNUP: off | invite | open
+    ext_invite_code: str = ""                     # COPILOT_EXT_INVITE_CODE (required, >= 12 chars, for invite)
+    ext_guest_enabled: bool = False               # COPILOT_EXT_GUEST_ENABLED: anonymous device tokens
+    ext_quota_account: int = 200                  # messages / UTC day per account (admin may override per account)
+    ext_quota_guest: int = 20                     # messages / UTC day per guest device
+    ext_guest_daily_cost_usd: float = 1.0         # shared billed-spend cap across ALL guests per UTC day
+    ext_guest_mints_per_ip_day: int = 5           # guest tokens one IP may obtain per UTC day
+    ext_guest_token_ttl_days: int = 7
+    ext_history_days: int = 30                    # server-side account history retention
 
 
 ORIGIN_RE = re.compile(r"^https?://[^/?#\s]+$", re.IGNORECASE)
@@ -126,6 +136,15 @@ def _clamped(name: str, default: int, lo: int, hi: int) -> int:
     raw = os.environ.get(name, "").strip()
     try:
         value = int(raw) if raw else default
+    except ValueError:
+        value = default
+    return max(lo, min(hi, value))
+
+
+def _float(name: str, default: float, lo: float, hi: float) -> float:
+    raw = os.environ.get(name, "").strip()
+    try:
+        value = float(raw) if raw else default
     except ValueError:
         value = default
     return max(lo, min(hi, value))
@@ -213,6 +232,15 @@ def load_config() -> Config:
         extension_rate_per_min=_clamped("COPILOT_EXTENSION_RATE_PER_MIN", 30, 1, 600),
         extension_rate_per_day=_clamped("COPILOT_EXTENSION_RATE_PER_DAY", 500, 1, 100000),
         page_qa_enabled=_flag("COPILOT_PAGE_QA_ENABLED"),
+        ext_signup=os.environ.get("COPILOT_EXT_SIGNUP", "off").strip().lower() or "off",
+        ext_invite_code=os.environ.get("COPILOT_EXT_INVITE_CODE", "").strip(),
+        ext_guest_enabled=_flag("COPILOT_EXT_GUEST_ENABLED"),
+        ext_quota_account=_clamped("COPILOT_EXT_QUOTA_ACCOUNT", 200, 1, 100000),
+        ext_quota_guest=_clamped("COPILOT_EXT_QUOTA_GUEST", 20, 1, 10000),
+        ext_guest_daily_cost_usd=_float("COPILOT_EXT_GUEST_DAILY_COST_USD", 1.0, 0.0, 1000.0),
+        ext_guest_mints_per_ip_day=_clamped("COPILOT_EXT_GUEST_MINTS_PER_IP_DAY", 5, 1, 1000),
+        ext_guest_token_ttl_days=_clamped("COPILOT_EXT_GUEST_TOKEN_TTL_DAYS", 7, 1, 90),
+        ext_history_days=_clamped("COPILOT_EXT_HISTORY_DAYS", 30, 1, 3650),
     )
 
 
@@ -258,6 +286,10 @@ def validate_config(cfg: Config) -> None:
             "COPILOT_EXTENSION_ENABLED in production requires DATABASE_URL: personal tokens must "
             "survive restarts and be revocable across workers."
         )
+    if cfg.ext_signup not in ("off", "invite", "open"):
+        raise RuntimeError(f"COPILOT_EXT_SIGNUP must be off, invite or open, got {cfg.ext_signup!r}.")
+    if cfg.ext_signup == "invite" and len(cfg.ext_invite_code) < 12:
+        raise RuntimeError("COPILOT_EXT_SIGNUP=invite requires COPILOT_EXT_INVITE_CODE of at least 12 characters.")
     for origin in cfg.extension_allowed_origins:
         if not ORIGIN_RE.match(origin):
             raise RuntimeError(f"COPILOT_EXTENSION_ALLOWED_ORIGINS entry is not scheme://host[:port]: {origin!r}.")

@@ -176,3 +176,37 @@ def test_pg_extension_token_roundtrip():
         assert await store.revoke("000000000000") is False
 
     asyncio.run(go())
+
+
+def test_pg_accounts_usage_history_roundtrip():
+    import datetime as _dt
+
+    from copilot.accounts import PgAccountStore, UsernameTaken
+    from copilot.token_store import PgExtensionTokenStore
+
+    store = PgAccountStore(DATABASE_URL)
+    tokens = PgExtensionTokenStore(DATABASE_URL)
+    user = f"u{uuid.uuid4().hex[:8]}"
+
+    async def go():
+        acc = await store.create(user, "pg password 1", None)
+        with pytest.raises(UsernameTaken):
+            await store.create(user, "other pass 22", None)
+        assert (await store.get(user)).id == acc.id
+        assert (await store.update(user, daily_quota=5)).daily_quota == 5
+        assert (await store.update(user, disabled=True)).disabled_at is not None
+        await store.add_usage(acc.user_ref, "2026-11-20", 1, 0.001)
+        await store.add_usage(acc.user_ref, "2026-11-20", 2, 0.002)
+        m, c = await store.usage(acc.user_ref, "2026-11-20")
+        assert m == 3 and abs(c - 0.003) < 1e-9
+        await store.add_history(acc.user_ref, "user", "hello", {"k": 1})
+        await store.add_history(acc.user_ref, "assistant", "hi", None)
+        rows = await store.history(acc.user_ref, 10)
+        assert [r["text"] for r in rows] == ["hello", "hi"] and rows[0]["meta"] == {"k": 1}
+        future = _dt.datetime.now(tz=_dt.timezone.utc) + _dt.timedelta(days=1)
+        assert await store.prune_history(future) >= 2
+        _, plaintext = await tokens.create(acc.user_ref, "", 30)
+        assert await tokens.revoke_user(acc.user_ref) == 1
+        assert await tokens.verify(plaintext) is None
+
+    asyncio.run(go())

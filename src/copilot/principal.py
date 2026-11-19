@@ -68,9 +68,10 @@ class Identity:
 
 
 class _Window:
-    """Sliding 60 s window + UTC-day counter per key. In-process (single uvicorn worker)."""
+    """Sliding window (default 60 s) + UTC-day counter per key. In-process (single uvicorn worker)."""
 
-    def __init__(self) -> None:
+    def __init__(self, span: float = 60.0) -> None:
+        self.span = span
         self._minute: dict[str, collections.deque[float]] = collections.defaultdict(collections.deque)
         self._day: dict[str, tuple[str, int]] = {}
         self._lock = threading.Lock()
@@ -81,10 +82,10 @@ class _Window:
         today = _dt.datetime.fromtimestamp(t, tz=_dt.timezone.utc).strftime("%Y-%m-%d")
         with self._lock:
             if len(self._minute) > _MAX_KEYS:  # bound memory under many distinct IPs/tokens
-                for k in [k for k, v in self._minute.items() if not v or v[-1] <= t - 60]:
+                for k in [k for k, v in self._minute.items() if not v or v[-1] <= t - self.span]:
                     del self._minute[k]
             q = self._minute[key]
-            while q and q[0] <= t - 60:
+            while q and q[0] <= t - self.span:
                 q.popleft()
             if len(q) >= per_min:
                 return "minute"
@@ -104,7 +105,7 @@ class _Window:
             q = self._minute.get(key)
             if not q:
                 return 0
-            while q and q[0] <= t - 60:
+            while q and q[0] <= t - self.span:
                 q.popleft()
             return len(q)
 
