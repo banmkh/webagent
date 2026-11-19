@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createUiContext, resumeAfterConfirm, runUiLoop, type UiAgentDeps, type UiChatClient } from '../ui-agent'
 import type { AgentResult, HostContext } from '../types'
+import contract from '../../../tests/fixtures/tool_result_contract.json'
 
 const hostContext: HostContext = { session_ref: 's', user_ref: 'u', page_url: 'http://x/' }
 const exec = (n: number, tool = 'ui_click'): AgentResult => ({ status: 'execute', tool_name: tool, args: { target: 'e1' }, plan_id: `p${n}` })
@@ -110,5 +111,17 @@ describe('runUiLoop', () => {
     const first = await runUiLoop(createUiContext('m', []), deps(api))
     await resumeAfterConfirm(first.ctx, { status: 'done', answer: 'x' }, deps(api))
     expect(api.confirm).not.toHaveBeenCalled()
+  })
+})
+
+describe('shared tool_result contract', () => {
+  it('widget tool_result shape matches tool_result_contract.json', async () => {
+    const api = fakeApi([exec(1), { status: 'done', answer: 'ok' }])
+    await runUiLoop(createUiContext('add it', []), deps(api))
+    const tr = (api.chat.mock.calls[1][3] as unknown as { tool_results: Array<Record<string, unknown>> }).tool_results[0]
+    expect(Object.keys(tr).sort()).toEqual(contract.keys)
+    expect(Object.keys(tr.output as object).sort()).toEqual(contract.output_keys)
+    expect(tr.args).toEqual({})
+    expect(String(tr.tool_name)).toMatch(new RegExp(contract.tool_name_pattern))
   })
 })

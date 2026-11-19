@@ -216,3 +216,37 @@ def test_ext_correlation_id_pattern_accepted(ext):
         r = ext.post("/v1/chat", json={"message": "hi", "host_context": HC, "dom_snapshot": snap()},
                      headers={**bearer(tok), "X-Correlation-ID": "ext-0f3a9c2e-1b7d-4e8a-9c3f-2d1e5b6a7c8d-s3"})
     assert r.status_code == 200
+
+
+# ── PR2 B2.3: fixtures recorded by the TypeScript extension ───────────────────────
+
+_FIX = __import__("pathlib").Path(__file__).parent / "fixtures"
+
+
+def test_ts_recorded_chat_body_fixture_replays_against_app(ext):
+    """The exact body the extension loop sends on step 3 (extension/src/__tests__/api.test.ts)."""
+    rec = json.loads((_FIX.parent.parent / "extension/src/__tests__/fixtures/chat_body_step3.json").read_text())
+    tok = mint(ext)["token"]
+    with patch("copilot.nodes.classify.llm.chat_completion", new_callable=AsyncMock) as m:
+        m.return_value = llm_action("ui_click", {"target": "e1"})
+        r = ext.post("/v1/chat", json=rec["body"], headers={**bearer(tok), "X-Correlation-ID": rec["correlation_id"]})
+    assert r.status_code == 200, r.text
+    assert r.json()["status"] in {"execute", "done", "needs_confirmation", "refused"}
+    # Both earlier steps reached the planner as tool results.
+    sent = json.dumps(m.await_args.args[0])
+    assert "Add to cart" in sent and "ui_click" in sent
+
+
+def test_tool_result_contract_fixture_accepted(ext):
+    from copilot.app import ToolResultModel
+    from copilot.chain import _NAME_RE
+
+    contract = json.loads((_FIX / "tool_result_contract.json").read_text())
+    tok = mint(ext)["token"]
+    examples = list(contract["examples"].values())
+    for ex in examples:
+        assert sorted(ex) == contract["keys"] and sorted(ex["output"]) == contract["output_keys"]
+        assert ToolResultModel(**ex).tool_name == ex["tool_name"]
+        assert _NAME_RE.match(ex["tool_name"])
+    r, _ = pchat(ext, tok, llm=llm_action("ui_click", {"target": "e2"}), snapshot=snap(), tool_results=examples)
+    assert r.status_code == 200 and r.json()["status"] != "error"

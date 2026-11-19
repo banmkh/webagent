@@ -6,7 +6,7 @@ import { takeSnapshot, type Registry } from '../../widget/src/dom-snapshot'
 import { executeUiStep } from '../../widget/src/dom-actions'
 import { challengeBoxes, detectChallenge, insideAny } from './challenge'
 import type { CsRequest, CsResponse } from './protocol'
-import { observeEffect } from './settle'
+import { observeEffect, textSignature } from './settle'
 
 declare global {
   interface Window {
@@ -24,14 +24,17 @@ export function createHandler(deps: ContentDeps): (msg: CsRequest, sender: chrom
   let nonce = ''
   let registry: Registry | null = null
   let origin = ''
+  let baseline: { sig: string; url: string } | undefined
   // Per-load mark for our own highlight boxes (the page cannot know it).
   const overlayMark = Math.random().toString(36).slice(2) + Date.now().toString(36)
 
   return async (msg, sender) => {
     if (sender.id !== deps.runtimeId || sender.tab) return { ok: false, error: 'bad_sender' }
     if (msg.kind === 'init') {
+      // Same loop re-attaching (service-worker restart) keeps the registry so a confirmed card can
+      // still run against the snapshot it was planned on; a new loop starts clean.
+      if (msg.nonce !== nonce) registry = null
       nonce = msg.nonce
-      registry = null
       return { ok: true, kind: 'init' }
     }
     if (!nonce || msg.nonce !== nonce) return { ok: false, error: 'bad_nonce' }
@@ -58,6 +61,7 @@ export function createHandler(deps: ContentDeps): (msg: CsRequest, sender: chrom
           return { ok: true, kind: 'exec', result: { ok: false, outcome: 'step aborted: refused_challenge', abort: 'refused_challenge' } }
         }
       }
+      baseline = { sig: textSignature(deps.doc, overlayMark), url: deps.win.location.href }
       const result = await executeUiStep(msg.tool, msg.args, reg, {
         doc: deps.doc,
         win: deps.win,
@@ -78,7 +82,9 @@ export function createHandler(deps: ContentDeps): (msg: CsRequest, sender: chrom
         maxMs: msg.maxMs,
         nonce: overlayMark,
         hint: msg.hint,
+        since: baseline,
       })
+      baseline = undefined
       return { ok: true, kind: 'settle', effect, url }
     }
     return { ok: false, error: 'invalid' }

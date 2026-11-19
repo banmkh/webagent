@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Extension fixtures</title>
+<style>body{font:15px system-ui;margin:24px} section{border:1px solid #ccc;border-radius:8px;padding:12px;margin:12px 0}</style>
+</head>
+<body>
+<h1>Extension e2e fixtures</h1>
+
+<section id="shop">
+  <h2>Blue shirt — $20</h2>
+  <button type="button" id="add">Add to cart</button>
+  <p id="cart-msg"></p>
+  <a href="./ext-cart.html">Go to cart</a>
+</section>
+
+<section id="react">
+  <!-- A controlled input in the React style: state is the source of truth and the value is
+       re-rendered from it on every input event; a plain .value write would be overwritten. -->
+  <label for="name">Your name</label>
+  <input id="name" type="text" name="name">
+  <p id="greeting">Hello, stranger</p>
+</section>
+
+<section id="deep">
+  <div id="shadow-host"></div>
+  <iframe id="frame" title="Notes frame" srcdoc="<label for='fn'>Frame note</label><input id='fn' name='fn' type='text'>"></iframe>
+</section>
+
+<section id="dynamic">
+  <button type="button" id="more">Load more</button>
+  <ul id="items"></ul>
+</section>
+
+<script>
+  document.getElementById('add').addEventListener('click', () => {
+    document.getElementById('cart-msg').textContent = 'Added Blue shirt to the cart.'
+  })
+
+  // React-like controlled input.
+  const state = { name: '' }
+  const input = document.getElementById('name')
+  const desc = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')
+  let tracked = ''
+  Object.defineProperty(input, 'value', {
+    get() { return desc.get.call(this) },
+    set(v) { tracked = v; desc.set.call(this, v) },   // React's value tracker
+    configurable: true,
+  })
+  input.addEventListener('input', () => {
+    const now = desc.get.call(input)
+    if (now === tracked) return          // React drops an event whose value the tracker already saw
+    tracked = now
+    state.name = now
+    render()
+  })
+  function render() {
+    desc.set.call(input, state.name)
+    document.getElementById('greeting').textContent = 'Hello, ' + (state.name || 'stranger')
+  }
+
+  // Open shadow root with its own input.
+  const root = document.getElementById('shadow-host').attachShadow({ mode: 'open' })
+  root.innerHTML = '<label for="sn">Shadow note</label><input id="sn" name="sn" type="text">'
+
+  // Dynamic loading: a busy spinner for 1.5 s, then new content.
+  document.getElementById('more').addEventListener('click', () => {
+    const ul = document.getElementById('items')
+    ul.setAttribute('aria-busy', 'true')
+    setTimeout(() => {
+      ul.removeAttribute('aria-busy')
+      ul.insertAdjacentHTML('beforeend', '<li>Item 1</li><li>Item 2</li>')
+    }, 1500)
+  })
+</script>
+</body>
+</html>

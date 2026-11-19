@@ -44,6 +44,11 @@ How the co-pilot reaches the host website — decided, and what is explicitly ou
   structure, never L3) and the **widget executes** it in the user's session (`adapter="ui"`, zero server
   HTTP). Needs `COPILOT_UI_AGENT_ENABLED` + `data-ui-agent`. Optional tighten-only Host UI Guide. See
   `helpdesk-vault/wiki/concepts/dom-agent.md`, `helpdesk-vault/wiki/concepts/dom-agent/host-ui-guide.md`.
+- **Open-web extension (in progress, local stack, 2026-11-20):** a Chrome MV3 extension brings the DOM agent to
+  sites that did not embed WebAgent. Personal `wa_pt_` tokens (accounts/guests, quota) decide identity; an origin
+  policy + sensitive-site denylist decides where it may act; the service worker holds the token and runs the loop,
+  an on-demand content script reuses the widget DOM modules. Off by default (`COPILOT_EXTENSION_ENABLED`). See
+  `helpdesk-vault/wiki/concepts/open-web-extension.md` and `.../open-web-extension/extension-runtime.md`.
 - **Server-side UI automation adapter (deferred stub):** a future `ui_automation` adapter driving a
   headless browser (Playwright-style). Today `_UiAutomationStub` raises `NotImplementedError`.
 - **Per-request catalog (host_delegated, 2026-08-30):** the host may send `tools` with each planner
@@ -77,7 +82,8 @@ How the co-pilot reaches the host website — decided, and what is explicitly ou
   `actions`, `guardrails`, `store`, `nodes/*`).
 - `tests/` — pytest suite (LLM mocked, adapter patched, in-memory plan store).
 - `widget/` — TS/Vite embeddable widget (Preact).
-- `extension/` — Chrome MV3 extension (open web); reuses `widget/src/dom-{snapshot,actions}.ts`.
+- `extension/` — Chrome MV3 extension (open web); reuses `widget/src/dom-{snapshot,actions}.ts`. `npm test`, `npm run build`
+  (`dist/`), `npm run build:bench` (`dist-bench/`, e2e only); e2e smoke `scripts/ext_e2e.py` (needs Chrome for Testing).
 - `deploy/aws/` — single-host EC2 stack (compose, Caddyfile, bootstrap/deploy/push_image scripts).
 - `bench/` — benchmark inputs (`origins.json`; the per-component suite lives on `feature/benchmarks`).
 - `scripts/` — dev/bench helpers (`trace_view.py`, `ui_bench.py`, manifest builders).

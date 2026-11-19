@@ -1,0 +1,110 @@
+// Side panel controller: holds only UI-local state (which auth form, draft text) and forwards user
+// intents to the service worker over the `panel` port. The SW owns the token and the loop; the
+// panel never sees the token and re-renders the whole view from each PanelState it receives.
+import type { PanelCommand, PanelState } from './protocol'
+import { render, type LocalState, type PanelActions } from './panel-view'
+
+export function originPattern(origin: string): string {
+  return `${new URL(origin).origin}/*`
+}
+
+export function mountPanel(doc: Document, rt: typeof chrome): { update(s: PanelState): void } {
+  const app = doc.getElementById('app') as HTMLElement
+  const port = rt.runtime.connect({ name: 'panel' })
+  const post = (cmd: PanelCommand): void => port.postMessage(cmd)
+  const local: LocalState = { authView: 'login', showHistory: false, draft: '' }
+  let state: PanelState | null = null
+
+  const paint = (): void => {
+    if (!state) return
+    const hadFocus = doc.activeElement?.getAttribute('name') === 'message'
+    app.replaceChildren(render(doc, state, local, actions))
+    if (hadFocus) (app.querySelector('textarea[name="message"]') as HTMLTextAreaElement | null)?.focus()
+  }
+
+  const actions: PanelActions = {
+    login: (username, password) => post({ type: 'login', username, password }),
+    register: (username, password, inviteCode) => post({ type: 'register', username, password, inviteCode }),
+    guest: () => post({ type: 'guest' }),
+    logout: () => post({ type: 'logout' }),
+    setAuthView: (v) => {
+      local.authView = v
+      paint()
+    },
+    send: async (text) => {
+      const [tab] = await rt.tabs.query({ active: true, currentWindow: true })
+      if (tab?.id === undefined) return
+      local.draft = ''
+      post({ type: 'start', text, tabId: tab.id })
+    },
+    stop: () => post({ type: 'stop' }),
+    confirm: () => post({ type: 'confirm' }),
+    cancel: () => post({ type: 'cancel' }),
+    resume: () => post({ type: 'resume' }),
+    grantSite: async (origin) => {
+      // Must run inside the click (user gesture) — permissions.request is refused otherwise.
+      const ok = await rt.permissions.request({ origins: [originPattern(origin)] })
+      if (ok) post({ type: 'granted', origin })
+    },
+    connectBackend: async () => {
+      if (!state?.backend) return rt.runtime.openOptionsPage()
+      const ok = await rt.permissions.request({ origins: [originPattern(state.backend)] })
+      if (ok) post({ type: 'hello', tabId: -1 })
+    },
+    openHistory: () => {
+      local.showHistory = true
+      post({ type: 'history' })
+      paint()
+    },
+    closeHistory: () => {
+      local.showHistory = false
+      paint()
+    },
+    clearHistory: () => post({ type: 'clearHistory' }),
+    openOptions: () => void rt.runtime.openOptionsPage(),
+    draft: (text) => {
+      local.draft = text
+    },
+  }
+
+  // Bench build only (`npm run build:bench`): sidepanel.html?tab=<id>&autostart=<msg>&rid=<run_id>
+  // starts one loop on that tab once signed in. Vite drops this block from the production build.
+  let autostart: { tabId: number; text: string; runId: string } | null = null
+  if (import.meta.env.MODE === 'bench') {
+    const q = new URLSearchParams(doc.defaultView?.location.search ?? '')
+    const tabId = Number(q.get('tab'))
+    const text = q.get('autostart') ?? ''
+    if (Number.isInteger(tabId) && tabId >= 0 && text) autostart = { tabId, text, runId: q.get('rid') ?? '' }
+  }
+
+  port.onMessage.addListener((msg: { type: string; state?: PanelState }) => {
+    if (msg.type === 'state' && msg.state) {
+      state = msg.state
+      if (autostart && state.connected && state.auth.kind !== 'none') {
+        const a = autostart
+        autostart = null
+        post({ type: 'start', text: a.text, tabId: a.tabId, runId: a.runId })
+      }
+      paint()
+    }
+  })
+  // Bench: the panel runs as a normal tab, so `?tab=` names the page tab instead of the active one.
+  const benchTab = import.meta.env.MODE === 'bench' ? Number(new URLSearchParams(doc.defaultView?.location.search ?? '').get('tab')) : NaN
+  if (Number.isInteger(benchTab) && benchTab >= 0) post({ type: 'hello', tabId: benchTab })
+  else {
+    void rt.tabs.query({ active: true, currentWindow: true }).then(
+      ([tab]) => post({ type: 'hello', tabId: tab?.id }),
+      () => post({ type: 'hello' }),
+    )
+  }
+  return {
+    update(s) {
+      state = s
+      paint()
+    },
+  }
+}
+
+if (typeof document !== 'undefined' && typeof chrome !== 'undefined' && chrome.runtime?.id && document.getElementById('app')) {
+  mountPanel(document, chrome)
+}

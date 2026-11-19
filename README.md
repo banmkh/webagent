@@ -368,6 +368,22 @@ uvicorn copilot.app:app --port 8095                              # then open :80
 Known limits: full-document navigation ends the loop; a misleading label on a plain JS button runs at L1.
 Token/LLM-call measurements are not yet recorded (pending, user-approved live run).
 
+## Chrome extension (open web, in progress)
+
+The same DOM agent for sites that did **not** embed WebAgent: a Chrome MV3 side-panel extension that signs in
+to a WebAgent server (account, invite code or guest) and works on sites the user grants.
+
+```sh
+cd extension && npm install
+npm test                      # unit + in-process integration (jsdom)
+npm run build                 # → extension/dist  (chrome://extensions → Load unpacked)
+python3 scripts/ext_e2e.py    # 10-case CDP smoke vs a stub backend (needs Chrome for Testing)
+```
+
+Server side: `COPILOT_EXTENSION_ENABLED=true` + `COPILOT_UI_AGENT_ENABLED=true`; accounts via
+`COPILOT_EXT_SIGNUP=invite|open` or the admin routes. Banking, health, government, sign-in and private-network
+sites are refused before anything is uploaded. Details: `helpdesk-vault/wiki/concepts/open-web-extension*`.
+
 ## Tests & Docker
 
 ```sh

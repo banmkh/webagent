@@ -15,7 +15,7 @@ sources: ["helpdesk-vault/plans/page-aware-planner-aws.md", "helpdesk-vault/plan
   - the AWS deploy kit;
   - extension PR1 (personal tokens + origin policy);
   - PR1b (accounts + quota).
-- PR2, the Chrome extension itself, is **in progress**.
+- PR2, the Chrome extension itself, is **done locally** (unit, integration and e2e green).
 - The AWS server exists, but the stack is stopped after an OOM incident. The fix is committed and the redeploy is pending.
 
 ## Done and merged into `v3`
@@ -31,7 +31,7 @@ sources: ["helpdesk-vault/plans/page-aware-planner-aws.md", "helpdesk-vault/plan
 | 2 | `feature/aws-deploy` | `26dba5e` | `deploy/aws` (Caddy TLS, pgvector, compose), `KB_BACKEND=memory`, models really baked into the image: [[wiki/ops/deploy-aws]] | – |
 | 3 | `feature/owe-pr1` | `6987e72` | B1.0 pins of the embedded v1 path; personal `wa_pt_` tokens; principal; origin policy + sensitive-site denylist; challenge refusal; extension S3; `EMBED_BATCH_SIZE` OOM fix; memory caps; off-host image build: [[wiki/concepts/open-web-extension]] | Docker gate 981 ✓ |
 | 4 | `feature/owe-pr1b` | `dba2be0` | accounts (scrypt), guest tokens, daily quota + shared guest spend cap, account history: [[wiki/concepts/open-web-extension/accounts-and-quota]] | local 1038 ✓ (Docker gate not run yet) |
-| 5 | `feature/owe-pr2` | WIP | B2.1 widget opt-ins (deep / redact / allowCrossOriginTo, golden-pinned); B2.2–B2.3 extension sources (content script, settle, challenge, denylist, API client, pure loop, service worker); the 2026-11-20 docs reorganisation | typecheck ✓, widget 229 ✓ |
+| 5 | `feature/owe-pr2` | see git | B2.1 widget opt-ins; the full extension (manifest, worker, content script, loop, panel, options), shared contract fixtures, bench build, CDP e2e smoke: [[wiki/concepts/open-web-extension/extension-runtime]]; the 2026-11-20 docs reorganisation | pytest 1042 ✓, widget 230 ✓, extension 90 ✓, e2e 10/10 ✓ (Docker gate pending) |
 
 Not in the stack:
 - `feature/benchmarks` (`8bb13a8`): per-component bench B1–B7 versus baselines, off pre-merge rag-partner-kb. Still needs a rebase and a PR.
@@ -47,15 +47,7 @@ Not in the stack:
 - The live demo stack on the workstation (steam-clone, shop, IUHCoder) is local only.
 
 ## Next tasks (in order)
-1. **Finish PR2** (plan rev 2 §PR2), on top of the committed WIP:
-   - `public/manifest.json` (MV3, CSP, no static host permissions);
-   - `sidepanel.html` + a pure `render(panelState)` with `textContent` only: login / register (invite) / guest, chat, L2 card, handoff banner, grant button, quota line, account history;
-   - `options.html` (backend URL; https only unless loopback);
-   - the extension unit tests listed in §PR2 B2.2–B2.4;
-   - the Python fixture replay tests (`chat_body_step3.json`, `tool_result_contract.json`);
-   - the e2e CDP smoke (`scripts/ext_e2e.py`, `widget/test-pages/*`);
-   - wiki page `extension-runtime.md`; CLAUDE.md §4/§6; README.
-   - Then: the Docker CI gate.
+1. **PR2 done locally** (2026-11-20). Remaining: Docker CI gate for PR1b+PR2.
 2. **Redeploy AWS** with the PR1b+PR2 image:
    - enable `COPILOT_EXTENSION_ENABLED`;
    - set `COPILOT_EXT_SIGNUP=invite` with a fresh invite code, or create the user's account through the admin route;

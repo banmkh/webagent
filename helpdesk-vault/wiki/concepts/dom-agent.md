@@ -57,7 +57,7 @@ confirm: /v1/confirm re-derives level from frozen spec + CURRENT guide, claims p
 
 - A misleading label on a plain JS button (`<button type="button">Add to cart</button>` that deletes) runs at **L1**; structure rules plus a guide `selector` tighten are the partner mitigation.
 - DNS-rebinding window on the well-known guide fetch (admin-triggered, operator-configured URL, no redirects, 64 KiB, draft-only). Activation response shows **hashes only** — the admin must review the guide text *before* activating.
-- Full-document navigation ends the loop (same-document / hash navigation only).
+- Full-document navigation ends the loop (same-document / hash navigation only). Not so in the extension: its worker re-injects after a same-origin load and continues; the extension also snapshots with the `deep` (open shadow roots, same-origin frames) and `redact` opt-ins → [[wiki/concepts/open-web-extension/extension-runtime]].
 - The widget shadow root is `open`; hostile page JS could click Confirm. Pre-existing; the executor never clicks inside the widget and no UI step auto-confirms.
 - Blocking file append in the opt-in `COPILOT_USAGE_LOG` (`observability.py:238`).
 - No per-session rate limit; the step cap is request-bounded (`max_length=8`).

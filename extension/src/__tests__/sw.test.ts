@@ -1,0 +1,230 @@
+// @vitest-environment-options {"url": "https://shop.example/shop"}
+// In-process integration: the real service worker + the real content script on a jsdom page,
+// a fake chrome.* bus and a scripted fake backend. No browser needed.
+import { readFileSync, readdirSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createHandler } from '../content'
+import type { CsRequest, PanelState } from '../protocol'
+
+const PAGE = 'https://shop.example'
+const BACKEND = 'https://agent.example'
+
+interface Env {
+  states: PanelState[]
+  fetches: Array<{ path: string; body: Record<string, unknown> | null; auth: string | undefined }>
+  replies: Array<Record<string, unknown>>
+  session: Record<string, unknown>
+  local: Record<string, unknown>
+  sw: typeof import('../service-worker')
+  send(cmd: unknown): Promise<void>
+}
+
+async function boot(opts: { granted?: string[] } = {}): Promise<Env> {
+  vi.resetModules()
+  document.title = 'Shop'
+  document.body.innerHTML = '<button type="button" id="add">Add to cart</button><p id="msg"></p>'
+  document.getElementById('add')!.addEventListener('click', () => (document.getElementById('msg')!.textContent = 'Added!'))
+  const cs = createHandler({ doc: document, win: window as Window & typeof globalThis, runtimeId: 'ext-id' })
+  const states: PanelState[] = []
+  const fetches: Env['fetches'] = []
+  const replies: Env['replies'] = []
+  const local: Record<string, unknown> = { backend: BACKEND }
+  const session: Record<string, unknown> = {}
+  const granted = new Set(opts.granted ?? [`${BACKEND}/*`, `${PAGE}/*`])
+  let onConnect: ((p: unknown) => void) | null = null
+  const store = (o: Record<string, unknown>) => ({
+    get: async (k: string | string[]) => Object.fromEntries((Array.isArray(k) ? k : [k]).filter((x) => x in o).map((x) => [x, structuredClone(o[x])])),
+    set: async (v: Record<string, unknown>) => void Object.assign(o, structuredClone(v)),
+    remove: async (k: string | string[]) => void (Array.isArray(k) ? k : [k]).forEach((x) => delete o[x]),
+  })
+  ;(globalThis as Record<string, unknown>).chrome = {
+    runtime: { id: 'ext-id', getManifest: () => ({ version: '0.1.0' }), onConnect: { addListener: (fn: (p: unknown) => void) => (onConnect = fn) } },
+    storage: { local: store(local), session: store(session), onChanged: { addListener: () => undefined } },
+    permissions: { contains: async ({ origins }: { origins: string[] }) => origins.every((o) => granted.has(o)) },
+    sidePanel: { setPanelBehavior: async () => undefined },
+    scripting: { executeScript: async () => [] },
+    tabs: {
+      get: async (id: number) => ({ id, url: PAGE + '/shop', status: 'complete' }),
+      sendMessage: async (_id: number, msg: CsRequest) => cs(msg, { id: 'ext-id' }),
+      onUpdated: { addListener: () => undefined, removeListener: () => undefined },
+      query: () => {
+        throw new Error('the service worker must never call tabs.query')
+      },
+    },
+  }
+  globalThis.fetch = (async (url: string, init: RequestInit) => {
+    const path = url.replace(BACKEND, '')
+    const body = init.body ? JSON.parse(String(init.body)) : null
+    fetches.push({ path, body, auth: (init.headers as Record<string, string>).Authorization })
+    const json = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'Content-Type': 'application/json' } })
+    const quota = { limit: 200, used: 1, resets_at: '2026-11-21T00:00:00Z' }
+    if (path === '/v1/ext/login') {
+      return body.password === 'right-password'
+        ? json({ token: 'wa_pt_aaaaaaaaaaaa_tok', token_id: 't', kind: 'account', username: body.username, expires_at: null, quota })
+        : json({ error: { code: 'invalid_credentials', message: 'no' } }, 401)
+    }
+    if (path === '/v1/ext/me') return json({ kind: 'account', username: 'an', quota, history: true })
+    if (path === '/v1/events') return json({ accepted: 1 })
+    if (path === '/v1/chat' || path.startsWith('/v1/confirm/')) return json(replies.shift() ?? { status: 'done', answer: 'end' })
+    return json({ error: { code: 'not_found' } }, 404)
+  }) as typeof fetch
+  const sw = await import('../service-worker')
+  const posted: PanelState[] = states
+  onConnect!({
+    name: 'panel',
+    sender: { id: 'ext-id', url: 'chrome-extension://ext-id/sidepanel.html' },
+    postMessage: (m: { state: PanelState }) => posted.push(structuredClone(m.state)),
+    disconnect: () => undefined,
+    onDisconnect: { addListener: () => undefined },
+    onMessage: { addListener: () => undefined },
+  })
+  return { states, fetches, replies, session, local, sw, send: (cmd) => sw.handle(cmd as never) }
+}
+
+let env: Env
+beforeEach(async () => {
+  env = await boot()
+})
+afterEach(() => {
+  delete (globalThis as Record<string, unknown>).chrome
+})
+
+const last = () => env.states.at(-1)!
+
+describe('service worker (in-process)', () => {
+  it('wrong password shows a friendly error and stores no token', async () => {
+    await env.send({ type: 'login', username: 'an', password: 'nope' })
+    expect(last().error).toBe('Wrong username or password.')
+    expect(env.local.auth).toBeUndefined()
+  })
+
+  it('login → ask → click on the real page → answer; token only in Authorization', async () => {
+    await env.send({ type: 'login', username: 'an', password: 'right-password' })
+    expect(last().auth).toEqual({ kind: 'account', username: 'an' })
+    expect(JSON.stringify(env.states)).not.toContain('wa_pt_')
+
+    // The server plans a click on whatever ref the snapshot gave "Add to cart".
+    const origPush = env.replies.push.bind(env.replies)
+    origPush({ status: 'execute', tool_name: 'ui_click', args: { target: 'e1' }, plan_id: 'p0' }, { status: 'done', answer: 'Added to your cart.' })
+    await env.send({ type: 'start', text: 'add it to my cart', tabId: 5 })
+
+    expect(document.getElementById('msg')!.textContent).toBe('Added!')
+    const chats = env.fetches.filter((f) => f.path === '/v1/chat')
+    expect(chats).toHaveLength(2)
+    expect(chats.every((c) => c.auth === 'Bearer wa_pt_aaaaaaaaaaaa_tok')).toBe(true)
+    expect(JSON.stringify(chats.map((c) => c.body))).not.toContain('wa_pt_')
+    expect((chats[1].body!.tool_results as unknown[]).length).toBe(1)
+    const s = last()
+    expect(s.busy).toBe(false)
+    expect(s.turns.map((t) => t.role)).toEqual(['user', 'step', 'assistant'])
+    expect(s.turns.at(-1)!.text).toBe('Added to your cart.')
+    expect(JSON.stringify(env.session)).toContain('"phase":"END"')
+  })
+
+  it('start without sign-in asks to sign in and calls nothing', async () => {
+    await env.send({ type: 'start', text: 'hi', tabId: 5 })
+    expect(last().error).toBe('Please sign in first.')
+    expect(env.fetches.filter((f) => f.path === '/v1/chat')).toHaveLength(0)
+  })
+
+  it('ungranted site shows the grant button and uploads nothing', async () => {
+    env = await boot({ granted: [`${BACKEND}/*`] })
+    await env.send({ type: 'login', username: 'an', password: 'right-password' })
+    await env.send({ type: 'start', text: 'add it', tabId: 5 })
+    expect(last().grant).toEqual({ origin: PAGE })
+    expect(env.fetches.filter((f) => f.path === '/v1/chat')).toHaveLength(0)
+  })
+
+  it('needs_confirmation shows the card and waits; confirm runs the step', async () => {
+    await env.send({ type: 'login', username: 'an', password: 'right-password' })
+    env.replies.push({
+      status: 'needs_confirmation',
+      plan: { plan_id: 'P1', action_name: 'ui_click', ui: { tool: 'ui_click', page: '/shop', reason: 'Adds an item',
+        elements: [{ target: 'e1', tag: 'button', type: 'button', role: '', label: 'Add to cart', href: '', value: null }] } },
+    })
+    await env.send({ type: 'start', text: 'add it', tabId: 5 })
+    expect(last().card?.planId).toBe('P1')
+    expect(document.getElementById('msg')!.textContent).toBe('')
+    expect(env.fetches.some((f) => f.path.startsWith('/v1/confirm/'))).toBe(false)
+
+    env.replies.push({ status: 'execute', tool_name: 'ui_click', args: { target: 'e1' }, plan_id: 'P1' }, { status: 'done', answer: 'Done.' })
+    await env.send({ type: 'confirm' })
+    expect(env.fetches.filter((f) => f.path === '/v1/confirm/P1')).toHaveLength(1)
+    expect(document.getElementById('msg')!.textContent).toBe('Added!')
+    expect(last().card).toBeNull()
+  })
+
+  it('service worker restart restores the card from session storage', async () => {
+    await env.send({ type: 'login', username: 'an', password: 'right-password' })
+    env.replies.push({
+      status: 'needs_confirmation',
+      plan: { plan_id: 'P1', action_name: 'ui_click', ui: { tool: 'ui_click', page: '/shop', reason: 'r',
+        elements: [{ target: 'e1', tag: 'button', type: 'button', role: '', label: 'Add to cart', href: '', value: null }] } },
+    })
+    await env.send({ type: 'start', text: 'add it', tabId: 5 })
+    const saved = structuredClone(env.session)
+    // New worker instance, same storage + same page (content script keeps its registry).
+    vi.resetModules()
+    const sw2 = await import('../service-worker')
+    await (globalThis as { chrome: { storage: { session: { set(v: unknown): Promise<void> } } } }).chrome.storage.session.set(saved)
+    const restored = await sw2.restore(5)
+    expect(restored?.phase).toBe('CARD')
+  })
+})
+
+describe('source invariants', () => {
+  const SRC = resolve(__dirname, '..')
+  const strip = (src: string) => src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1')
+  const srcFiles = readdirSync(SRC).filter((f) => f.endsWith('.ts')).map((f) => [f, strip(readFileSync(join(SRC, f), 'utf8'))] as const)
+  it('no innerHTML / outerHTML / insertAdjacentHTML / eval in extension sources', () => {
+    for (const [f, src] of srcFiles) expect([f, /innerHTML|outerHTML|insertAdjacentHTML|\beval\(|new Function/.test(src)]).toEqual([f, false])
+  })
+  it('the service worker never calls tabs.query', () => {
+    const sw = srcFiles.find(([f]) => f === 'service-worker.ts')![1]
+    expect(sw).not.toMatch(/tabs\.query/)
+  })
+})
+
+describe('service worker restart via the panel', () => {
+  it('hello with the tab id restores a pending card in a fresh worker', async () => {
+    await env.send({ type: 'login', username: 'an', password: 'right-password' })
+    env.replies.push({
+      status: 'needs_confirmation',
+      plan: { plan_id: 'P7', action_name: 'ui_click', ui: { tool: 'ui_click', page: '/shop', reason: 'r',
+        elements: [{ target: 'e1', tag: 'button', type: 'button', role: '', label: 'Add to cart', href: '', value: null }] } },
+    })
+    await env.send({ type: 'start', text: 'add it', tabId: 5 })
+    vi.resetModules()
+    const sw2 = await import('../service-worker')
+    await sw2.handle({ type: 'hello', tabId: 5 })
+    env.replies.push({ status: 'execute', tool_name: 'ui_click', args: { target: 'e1' }, plan_id: 'P7' }, { status: 'done', answer: 'ok' })
+    await sw2.handle({ type: 'confirm' })
+    expect(env.fetches.filter((f) => f.path === '/v1/confirm/P7')).toHaveLength(1)
+    expect(document.getElementById('msg')!.textContent).toBe('Added!')
+  })
+})
+
+describe('panel port trust', () => {
+  it('only our own panel page may connect', async () => {
+    const { trustedPort } = await import('../service-worker')
+    const port = (url: string, id = 'ext-id', name = 'panel') => ({ name, sender: { id, url } }) as chrome.runtime.Port
+    expect(trustedPort(port('chrome-extension://ext-id/sidepanel.html'), 'ext-id')).toBe(true)
+    expect(trustedPort(port('chrome-extension://ext-id/sidepanel.html?tab=3'), 'ext-id')).toBe(true)
+    expect(trustedPort(port('https://evil.example/sidepanel.html'), 'ext-id')).toBe(false) // content script
+    expect(trustedPort(port('chrome-extension://ext-id/options.html'), 'ext-id')).toBe(false)
+    expect(trustedPort(port('chrome-extension://other/sidepanel.html', 'other'), 'ext-id')).toBe(false)
+    expect(trustedPort(port('chrome-extension://ext-id/sidepanel.html', 'ext-id', 'x'), 'ext-id')).toBe(false)
+  })
+})
+
+describe('error mapping', () => {
+  it('server errors are network, page/channel errors are page_changed', async () => {
+    const { errorReason } = await import('../service-worker')
+    const { ApiError, AuthError } = await import('../api')
+    expect(errorReason(new AuthError(401, 'x', 'x'))).toBe('auth')
+    expect(errorReason(new ApiError(500, 'x', 'x'))).toBe('network')
+    expect(errorReason(new TypeError('Failed to fetch'))).toBe('network')
+    expect(errorReason(new Error('The message port closed before a response was received.'))).toBe('page_changed')
+  })
+})

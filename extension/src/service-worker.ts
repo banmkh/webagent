@@ -2,13 +2,14 @@
 // It drives one agent loop per tab through the pure loop (loop.ts) and the content script, and
 // renders the panel over a sender-checked port. It never uses tabs.query (only tabs.get on the
 // loop's own tab) and never confirms a step on the user's behalf.
-import { AuthError, QuotaError, RateLimited, createApi, type Api, type AgentResult, type HistoryTurn } from './api'
+import { ApiError, AuthError, QuotaError, RateLimited, createApi, type Api, type AgentResult, type HistoryTurn } from './api'
 import { isDeniedOrigin } from './denylist'
 import { initialState, persistable, recover, run, type Driver, type LoopEvent, type LoopState } from './loop'
 import type { CsRequest, CsResponse, PanelCommand, PanelState, StopReason, Turn } from './protocol'
 
 const VERSION = chrome.runtime.getManifest?.().version ?? '0'
 const LOAD_TIMEOUT_MS = 15000
+const NAV_DETECT_POLLS = 15 // × 100 ms
 const HISTORY_TURNS = 6
 
 // ── storage helpers ───────────────────────────────────────────────────────────
@@ -27,6 +28,12 @@ async function getAuth(): Promise<AuthRecord | null> {
 export async function getBackend(): Promise<string> {
   const { backend } = await chrome.storage.local.get('backend')
   return (backend as string) || __WEBAGENT_DEFAULT_BACKEND__
+}
+
+// Local origins the user listed in the options page, plus (bench build only) the bench origins.
+async function allowOrigins(): Promise<string[]> {
+  const { allowOrigins: stored } = await chrome.storage.local.get('allowOrigins')
+  return [...((stored as string[]) ?? []), ...__WEBAGENT_BENCH_ORIGINS__]
 }
 
 async function api(): Promise<Api> {
@@ -58,6 +65,8 @@ let lastStart: { text: string; tabId: number; history: HistoryTurn[] } | null = 
 
 function push(): void {
   for (const p of ports) p.postMessage({ type: 'state', state: panel })
+  // The conversation survives a worker restart (session storage: cleared when the browser closes).
+  void chrome.storage.session.set({ turns: panel.turns }).catch(() => undefined)
 }
 
 function say(turn: Turn): void {
@@ -154,11 +163,13 @@ export function errorReason(err: unknown): StopReason {
   if (err instanceof AuthError) return 'auth'
   if (err instanceof QuotaError) return 'quota'
   if (err instanceof RateLimited) return 'rate_limited'
-  return 'network'
+  if (err instanceof ApiError || err instanceof TypeError) return 'network' // HTTP error / fetch failed
+  return 'page_changed' // the page or its content script went away mid-step
 }
 
 function driverFor(tabId: number, nonce: string, client: Api): Driver {
   let injected = false
+  let stepUrl: string | undefined
   const ensure = async (): Promise<void> => {
     if (!injected) {
       await inject(tabId, nonce)
@@ -167,14 +178,19 @@ function driverFor(tabId: number, nonce: string, client: Api): Driver {
   }
   // A full page load replaces the document (and our content script) — detect it so the loop
   // re-injects instead of treating the dropped message channel as a failure.
+  // The message channel can drop a moment BEFORE the tab reports the navigation, so poll briefly.
   const navigatedSince = async (before: string): Promise<string | null> => {
-    const tab = await chrome.tabs.get(tabId)
-    return tab.status === 'loading' || tab.url !== before ? tab.url ?? '' : null
+    for (let i = 0; i < NAV_DETECT_POLLS; i++) {
+      const tab = await chrome.tabs.get(tabId)
+      if (tab.status === 'loading' || tab.url !== before) return tab.url ?? ''
+      await new Promise((r) => setTimeout(r, 100))
+    }
+    return null
   }
   return {
     async precheck(origin) {
       const granted = await chrome.permissions.contains({ origins: [`${origin}/*`] })
-      return { denied: isDeniedOrigin(origin), granted }
+      return { denied: isDeniedOrigin(origin, await allowOrigins()), granted }
     },
     async snapshot() {
       await ensure()
@@ -184,6 +200,7 @@ function driverFor(tabId: number, nonce: string, client: Api): Driver {
     },
     async exec(step) {
       const before = (await chrome.tabs.get(tabId)).url ?? ''
+      stepUrl = before
       try {
         await ensure()
         const r = await send(tabId, { kind: 'exec', nonce, tool: step.tool, args: step.args, frozen: step.frozen })
@@ -199,7 +216,9 @@ function driverFor(tabId: number, nonce: string, client: Api): Driver {
       }
     },
     async settle(hint) {
-      const before = (await chrome.tabs.get(tabId)).url ?? ''
+      // Compare against the URL from BEFORE the step: a fast page may already have navigated and
+      // finished loading by the time settle starts, leaving no content script to answer.
+      const before = stepUrl ?? (await chrome.tabs.get(tabId)).url ?? ''
       try {
         const r = await send(tabId, { kind: 'settle', nonce, hint })
         if (!r.ok || r.kind !== 'settle') throw new Error('settle failed')
@@ -259,7 +278,7 @@ async function drive(event: LoopEvent): Promise<void> {
   push()
 }
 
-async function startLoop(text: string, tabId: number): Promise<void> {
+async function startLoop(text: string, tabId: number, runId?: string): Promise<void> {
   const tab = await chrome.tabs.get(tabId)
   const origin = originOf(tab.url)
   const history: HistoryTurn[] = panel.turns
@@ -271,7 +290,9 @@ async function startLoop(text: string, tabId: number): Promise<void> {
   panel = { ...panel, error: null, grant: null }
   loop = initialState(tabId)
   ;(await api()).events([{ kind: 'message_sent', ts: Date.now(), data: { chars: text.length } }])
-  await drive({ type: 'start', message: text, history, tabId, origin, loopId: newId(), nonce: newId() })
+  // A bench run id becomes the loop id (correlation ids ext-<run_id>-s<k>); production ignores it.
+  const loopId = import.meta.env.MODE === 'bench' && runId && /^[A-Za-z0-9_-]{1,40}$/.test(runId) ? runId : newId()
+  await drive({ type: 'start', message: text, history, tabId, origin, loopId, nonce: newId() })
 }
 
 // ── auth ──────────────────────────────────────────────────────────────────────
@@ -335,8 +356,18 @@ async function syncAuth(): Promise<void> {
 export async function handle(cmd: PanelCommand): Promise<void> {
   switch (cmd.type) {
     case 'hello':
+      if (!panel.turns.length) {
+        const { turns } = await chrome.storage.session.get('turns')
+        if (Array.isArray(turns)) panel = { ...panel, turns: turns as Turn[] }
+      }
       await syncAuth()
       await refreshQuota()
+      // A fresh worker (MV3 stops idle workers) picks the panel's tab loop back up from storage:
+      // a card or handoff is shown again; a step that was in flight is reported as interrupted.
+      if (loop.phase === 'IDLE' && typeof cmd.tabId === 'number' && cmd.tabId >= 0) {
+        const s = await restore(cmd.tabId)
+        if (s?.phase === 'STOPPED' && s.stop === 'interrupted') say({ role: 'system', text: STOP_TEXT.interrupted })
+      }
       break
     case 'login':
       await authenticate((a) => a.login(cmd.username, cmd.password))
@@ -373,7 +404,7 @@ export async function handle(cmd: PanelCommand): Promise<void> {
         break
       }
       push()
-      await startLoop(cmd.text, cmd.tabId)
+      await startLoop(cmd.text, cmd.tabId, cmd.runId)
       return
     case 'granted':
       if (lastStart && cmd.origin === loop.origin) {
@@ -399,15 +430,17 @@ export async function handle(cmd: PanelCommand): Promise<void> {
   push()
 }
 
-function trustedPort(port: chrome.runtime.Port): boolean {
+// Only this extension's own panel page may drive the worker. The page URL is what proves it: web
+// pages cannot connect at all (no externally_connectable) and a content script's sender URL is the
+// web page's. The panel may also be open as a tab (bench, or the user opening it full-size).
+export function trustedPort(port: Pick<chrome.runtime.Port, 'name' | 'sender'>, runtimeId: string): boolean {
   const url = port.sender?.url ?? ''
-  return port.name === 'panel' && port.sender?.id === chrome.runtime.id && !port.sender?.tab &&
-    url.startsWith(`chrome-extension://${chrome.runtime.id}/`)
+  return port.name === 'panel' && port.sender?.id === runtimeId && url.startsWith(`chrome-extension://${runtimeId}/sidepanel.html`)
 }
 
 if (typeof chrome !== 'undefined' && chrome.runtime?.onConnect) {
   chrome.runtime.onConnect.addListener((port) => {
-    if (!trustedPort(port)) {
+    if (!trustedPort(port, chrome.runtime.id)) {
       port.disconnect()
       return
     }
@@ -418,6 +451,10 @@ if (typeof chrome !== 'undefined' && chrome.runtime?.onConnect) {
     })
   })
   chrome.sidePanel?.setPanelBehavior?.({ openPanelOnActionClick: true }).catch(() => undefined)
+  // Options page changes (backend, sign-out on server change) reach open panels at once.
+  chrome.storage?.onChanged?.addListener((_changes, area) => {
+    if (area === 'local') void syncAuth().then(push)
+  })
 }
 
 // Exposed for tests: rebuild state after a service-worker restart.

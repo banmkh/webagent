@@ -1,0 +1,11 @@
+{
+  "_doc": "The tool_result shape both DOM-agent clients send back on /v1/chat (widget ui-agent.ts, extension loop.ts). Checked by extension/src/__tests__/api.test.ts, widget/src/__tests__/ui-agent.test.ts and tests/test_extension_chat.py::test_tool_result_contract_fixture_accepted. args is always {} (fill values never leave the page).",
+  "keys": ["args", "ok", "output", "plan_id", "tool_name"],
+  "output_keys": ["outcome", "url"],
+  "tool_name_pattern": "^(ui_click|ui_fill|ui_select|user_handoff)$",
+  "examples": {
+    "ui_click": {"plan_id": "p0", "tool_name": "ui_click", "args": {}, "ok": true, "output": {"outcome": "clicked \"Add to cart\"", "url": "/shop.html"}},
+    "ui_fill": {"plan_id": "p1", "tool_name": "ui_fill", "args": {}, "ok": true, "output": {"outcome": "filled \"Search\" (no visible change)", "url": "/shop.html"}},
+    "user_handoff": {"plan_id": "", "tool_name": "user_handoff", "args": {}, "ok": true, "output": {"outcome": "the user completed a step themselves (sensitive_field)", "url": "/shop.html#/cart"}}
+  }
+}

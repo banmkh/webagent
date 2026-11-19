@@ -1,0 +1,19 @@
+{
+  "_doc": "Shared server/client parity cases for the extension origin policy (no allowlist). Server: tests/test_ui_origin.py::test_origin_policy_parity_fixture. Client: extension/src/__tests__/denylist.test.ts.",
+  "denied": [
+    "https://www.paypal.com", "https://vietcombank.com.vn", "https://online.mybank.co.uk", "https://hospital-a.vn",
+    "https://mychart.example.com", "https://data.gov", "https://abc.gov.vn", "https://dichvucong.gov.vn",
+    "https://admin.example.com", "https://console.aws.amazon.com", "https://accounts.google.com",
+    "https://login.example.com", "https://mail.google.com",
+    "https://WWW.PAYPAL.COM", "https://www.paypal.com.", "https://www.paypal.com:443", "https://user@www.paypal.com",
+    "https://xn--bcher-kva.bank.example", "https://bücher.bank.example", "https://ADMIN.Example.com",
+    "http://localhost:8080", "http://127.0.0.1", "http://10.0.0.5", "http://192.168.1.10", "http://172.16.3.3",
+    "http://169.254.169.254", "http://[::1]:8095", "http://[fc00::1]", "http://printer.local", "http://db.internal",
+    "http://router.lan", "http://intranet",
+    "ftp://example.com", "file:///etc/passwd", "chrome://settings"
+  ],
+  "allowed": [
+    "https://books.toscrape.com", "https://quotes.toscrape.com", "https://the-internet.herokuapp.com",
+    "https://en.wikipedia.org", "https://oj.iuhcoder.com", "https://shop.example", "http://example.com:8080"
+  ]
+}

@@ -33,8 +33,8 @@ export type CsResponse =
 // ── panel ⇄ service worker ────────────────────────────────────────────────────
 
 export type PanelCommand =
-  | { type: 'hello' }
-  | { type: 'start'; text: string; tabId: number }
+  | { type: 'hello'; tabId?: number }
+  | { type: 'start'; text: string; tabId: number; runId?: string }
   | { type: 'confirm' }
   | { type: 'cancel' }
   | { type: 'resume' }

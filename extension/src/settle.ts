@@ -12,22 +12,31 @@ export interface SettleOptions {
   maxMs?: number
   nonce?: string
   hint?: Effect
+  // Page state captured BEFORE the step ran (the content script records it at exec time), so a
+  // change the step made synchronously still counts. Without it the baseline is "now".
+  since?: { sig: string; url: string }
 }
 
 const BUSY = '[aria-busy="true"], [role="progressbar"], .spinner, .loading'
 
+const OV_ATTR = 'data-webagent-ov'
+
+// True iff the node sits inside an element carrying OUR per-load nonce (compared as a string,
+// never interpolated into a selector).
 function ours(node: Node | null, nonce?: string): boolean {
   if (!nonce || !node) return false
-  const el = node.nodeType === 1 ? (node as Element) : node.parentElement
-  return !!el?.closest(`[data-webagent-ov="${CSS.escape(nonce)}"]`)
+  for (let el = node.nodeType === 1 ? (node as Element) : node.parentElement; el; el = el.parentElement) {
+    if (el.getAttribute(OV_ATTR) === nonce) return true
+  }
+  return false
 }
 
-export function textSignature(doc: Document): string {
+export function textSignature(doc: Document, nonce?: string): string {
   const parts: string[] = []
   const walker = doc.createTreeWalker(doc.body ?? doc.documentElement, NodeFilter.SHOW_TEXT)
   for (let n = walker.nextNode(); n; n = walker.nextNode()) {
     const parent = (n as Text).parentElement
-    if (!parent || parent.closest('script,style,[data-webagent-ov]')) continue
+    if (!parent || parent.closest('script,style') || ours(parent, nonce)) continue
     const t = (n.textContent ?? '').trim()
     if (t) parts.push(t)
   }
@@ -64,9 +73,9 @@ export function waitForQuiet(doc: Document, opts: SettleOptions = {}): Promise<v
 
 export async function observeEffect(doc: Document, run: () => Promise<void> | void, opts: SettleOptions = {}): Promise<{ effect: Effect; url: string }> {
   const win = doc.defaultView as Window
-  const startUrl = win.location.href
-  const startSig = textSignature(doc)
-  let urlChanged = false
+  const startUrl = opts.since?.url ?? win.location.href
+  const startSig = opts.since?.sig ?? textSignature(doc, opts.nonce)
+  let urlChanged = win.location.href !== startUrl
   const onNav = (): void => {
     if (win.location.href !== startUrl) urlChanged = true
   }
@@ -84,6 +93,6 @@ export async function observeEffect(doc: Document, run: () => Promise<void> | vo
   onNav()
   const url = win.location.href
   if (urlChanged) return { effect: 'url', url }
-  if (textSignature(doc) !== startSig) return { effect: 'dom', url }
+  if (textSignature(doc, opts.nonce) !== startSig) return { effect: 'dom', url }
   return { effect: opts.hint === 'value' ? 'value' : 'none', url }
 }

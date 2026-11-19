@@ -13,7 +13,7 @@ sources: ["src/copilot/principal.py", "src/copilot/token_store.py", "src/copilot
 - **where** the agent may act: an origin policy with a built-in sensitive-site denylist and no private networks;
 - a guarantee that embedded hosts see **no change** while all of this is off.
 
-PR1 (this page) ships that server core, dead behind `COPILOT_EXTENSION_ENABLED`. Plan: [[plans/open-web-extension-plan]] rev 2, plus [[plans/page-aware-planner-aws]].
+PR1 (this page) ships that server core, dead behind `COPILOT_EXTENSION_ENABLED`. The extension client itself (MV3 worker, content script, panel, loop, e2e) is [[wiki/concepts/open-web-extension/extension-runtime]] (PR2). Plan: [[plans/open-web-extension-plan]] rev 2, plus [[plans/page-aware-planner-aws]].
 
 ```
 extension ──Bearer wa_pt_<id>_<secret>──► resolve_principal ──► Principal(personal, ext-user:…, ext:<id>)

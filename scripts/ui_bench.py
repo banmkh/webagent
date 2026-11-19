@@ -27,7 +27,7 @@ import urllib.request
 import uuid
 from typing import Any, Callable
 
-CORRELATION_RE = re.compile(r"^(ui|api)-([0-9a-f-]+)-s(\d+)$")
+CORRELATION_RE = re.compile(r"^(ui|api|ext)-([0-9A-Za-z_-]+?)-s(\d+)$")
 MAX_STEPS_PER_RUN = 5  # also the server's tool_results cap without a snapshot
 
 TASKS = {

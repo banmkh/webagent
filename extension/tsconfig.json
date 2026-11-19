@@ -2,7 +2,11 @@
   "compilerOptions": {
     "target": "ES2022",
     "useDefineForClassFields": true,
-    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "lib": [
+      "ES2022",
+      "DOM",
+      "DOM.Iterable"
+    ],
     "module": "ESNext",
     "skipLibCheck": true,
     "moduleResolution": "Bundler",
@@ -14,7 +18,16 @@
     "noUnusedLocals": true,
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true,
-    "types": ["vitest/globals", "vite/client", "chrome"]
+    "types": [
+      "vitest/globals",
+      "vite/client",
+      "chrome",
+      "node"
+    ]
   },
-  "include": ["src", "../widget/src/dom-snapshot.ts", "../widget/src/dom-actions.ts"]
+  "include": [
+    "src",
+    "../widget/src/dom-snapshot.ts",
+    "../widget/src/dom-actions.ts"
+  ]
 }

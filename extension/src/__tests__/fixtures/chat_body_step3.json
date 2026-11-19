@@ -1,0 +1,105 @@
+{
+  "correlation_id": "ext-L1-s2",
+  "body": {
+    "message": "add the shirt to my cart and open the cart",
+    "history": [],
+    "dom_snapshot": {
+      "origin": "https://shop.example",
+      "url": "https://shop.example/shop.html",
+      "title": "Shop",
+      "truncated": false,
+      "elements": [
+        {
+          "ref": "e1",
+          "tag": "button",
+          "type": "button",
+          "role": "",
+          "label": "Add to cart",
+          "name": "",
+          "dom_key": "",
+          "placeholder": "",
+          "autocomplete": "",
+          "href": "",
+          "target_blank": false,
+          "in_form": false,
+          "form_method": "",
+          "form_action": "",
+          "data_hint": "",
+          "sensitive": false,
+          "disabled": false,
+          "has_value": false,
+          "options": []
+        },
+        {
+          "ref": "e2",
+          "tag": "input",
+          "type": "search",
+          "role": "",
+          "label": "Search",
+          "name": "q",
+          "dom_key": "",
+          "placeholder": "",
+          "autocomplete": "",
+          "href": "",
+          "target_blank": false,
+          "in_form": true,
+          "form_method": "",
+          "form_action": "",
+          "data_hint": "",
+          "sensitive": false,
+          "disabled": false,
+          "has_value": false,
+          "options": []
+        },
+        {
+          "ref": "e3",
+          "tag": "a",
+          "type": "button",
+          "role": "link",
+          "label": "Cart (1)",
+          "name": "",
+          "dom_key": "",
+          "placeholder": "",
+          "autocomplete": "",
+          "href": "/shop.html#/cart",
+          "target_blank": false,
+          "in_form": false,
+          "form_method": "",
+          "form_action": "",
+          "data_hint": "",
+          "sensitive": false,
+          "disabled": false,
+          "has_value": false,
+          "options": []
+        }
+      ]
+    },
+    "tool_results": [
+      {
+        "plan_id": "p0",
+        "tool_name": "ui_click",
+        "args": {},
+        "ok": true,
+        "output": {
+          "outcome": "ui_click done",
+          "url": "/shop.html"
+        }
+      },
+      {
+        "plan_id": "p1",
+        "tool_name": "ui_click",
+        "args": {},
+        "ok": true,
+        "output": {
+          "outcome": "ui_click done",
+          "url": "/shop.html#/cart"
+        }
+      }
+    ],
+    "host_context": {
+      "session_ref": "ext",
+      "user_ref": "",
+      "page_url": ""
+    }
+  }
+}

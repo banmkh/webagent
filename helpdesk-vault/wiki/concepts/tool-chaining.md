@@ -108,3 +108,5 @@ The DOM agent ([[wiki/concepts/dom-agent]]) reuses this loop, but the `tool_resu
 Host loop in `copilot_chat.chat()`: execute → append `{plan_id, tool_name, args, ok, output}`
 → if `chain` and steps < 3, call the planner again; map `done` → `executed`; one
 `copilot_audit` row per executed step. See [[wiki/concepts/host-actions/steamclone-manifest]].
+
+**DOM-agent clients (2026-11-20):** the widget and the extension both send `{plan_id, tool_name, args:{}, ok, output:{outcome,url}}` (pinned by `tests/fixtures/tool_result_contract.json`). The extension adds `tool_name:"user_handoff"` (`plan_id:""`) after the user finishes a challenge or sensitive field themselves; its correlation ids are `ext-<loopId>-s<k>` → [[wiki/concepts/open-web-extension/extension-runtime]].

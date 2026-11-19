@@ -1,0 +1,17 @@
+{
+  "manifest_version": 3,
+  "name": "WebAgent",
+  "short_name": "WebAgent",
+  "version": "0.1.0",
+  "description": "An AI co-pilot for the page you are on: answers questions and performs simple, confirmed steps.",
+  "minimum_chrome_version": "116",
+  "action": { "default_title": "Open WebAgent" },
+  "side_panel": { "default_path": "sidepanel.html" },
+  "options_page": "options.html",
+  "background": { "service_worker": "service-worker.js", "type": "module" },
+  "permissions": ["sidePanel", "storage", "scripting", "tabs"],
+  "optional_host_permissions": ["http://*/*", "https://*/*"],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'self'; img-src 'self' data:; frame-src 'none'; base-uri 'none'"
+  }
+}

@@ -167,3 +167,14 @@ def test_guide_for_scoping():
     assert guide_for("https://a.com", OriginPolicy(mode="extension", site_origin="https://a.com"), guide) is guide
     assert guide_for("https://b.com", OriginPolicy(mode="extension", site_origin="https://a.com"), guide) is None
     assert guide_for("https://a.com", OriginPolicy(mode="extension"), guide) is None
+
+
+def test_origin_policy_parity_fixture(cfg):
+    """Same cases the extension's client denylist is tested against (denylist.test.ts)."""
+    import json
+    from pathlib import Path
+    cases = json.loads((Path(__file__).parent / "fixtures" / "origin_policy_cases.json").read_text())
+    for origin in cases["denied"]:
+        assert origin_allowed(origin, cfg, EXT) is False, origin
+    for origin in cases["allowed"]:
+        assert origin_allowed(origin, cfg, EXT) is True, origin

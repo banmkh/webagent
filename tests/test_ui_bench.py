@@ -116,3 +116,16 @@ def test_api_run_confirms_and_labels_requests():
     assert first[2]["Authorization"] == "Bearer tok"
     assert bench.CORRELATION_RE.match(first[2]["X-Correlation-ID"])
     assert summary == {"runs_completed": 1, "calls": 3, "budget_hit": False}
+
+
+def test_table_groups_ext_loops(tmp_path):
+    """Extension loops (`ext-<loopId>-s<k>`, incl. bench run ids) group like widget loops."""
+    log = tmp_path / "usage.jsonl"
+    log.write_text("\n".join([
+        line("ext-0f3a9c2e-1b7d-4e8a-9c3f-2d1e5b6a7c8d-s0", 1, 1000, 50, mode="ext"),
+        line("ext-0f3a9c2e-1b7d-4e8a-9c3f-2d1e5b6a7c8d-s1", 1, 1100, 40, mode="ext"),
+        line("ext-run_C_1-s0", 1, 900, 30, mode="ext"),
+        line("ui-aaaa-s0", 1, 800, 20),
+    ]) + "\n")
+    loops = bench.group_loops(bench.load_usage(str(log)))
+    assert [(l["mode"], l["llm_calls"], l["steps"]) for l in loops] == [("ext", 2, 2), ("ext", 1, 1), ("ui", 1, 1)]
