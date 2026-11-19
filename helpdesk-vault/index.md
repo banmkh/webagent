@@ -49,6 +49,7 @@ Start: [[overview]] — end-to-end synthesis · [[log]] — append-only change r
 - [[wiki/ops/latency-baseline|Latency Baseline]] — 100-flow load test 2026-08-26/27: simple actions ~29 s, prose paths 90–160 s, timeout findings
 - [[wiki/ops/configuration|Configuration]] — every env key, grouped by domain
 - [[wiki/ops/testing|Testing]] — offline-first suite layout
+- [[wiki/ops/deploy-aws|Deploy on AWS]] — one EC2, Docker Compose, Caddy auto-HTTPS, `KB_BACKEND=memory`
 - [[wiki/ops/trace-log|Trace Log]] — experiment trace: every request, node, LLM call and client event as JSONL (`COPILOT_TRACE`)
 
 ## History & Rules

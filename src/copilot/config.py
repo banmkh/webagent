@@ -60,6 +60,7 @@ class Config:
     kb_top_k: int = 4                            # Retriever top-K
     kb_min_score: float = 0.3                    # Retriever min cosine-score threshold (below → abstain)
     kb_site_domain: str = ""                     # Pin Pg retrieval to one site's corpus; "" = unscoped (incident 2026-07-16)
+    kb_backend: str = "auto"                     # KB_BACKEND: auto (pg iff DATABASE_URL) | memory | pg
     embed_model: str = "BAAI/bge-small-en-v1.5"  # FastEmbedEmbedder model name
     source_base_url: str = ""                    # If set, citations get url = base + chunk.source; empty → no url
     eval_enabled: bool = True                    # Runtime gate for the groundedness/relevance critic loop
@@ -147,6 +148,7 @@ def load_config() -> Config:
         kb_top_k=int(os.environ.get("KB_TOP_K", "4")),
         kb_min_score=float(os.environ.get("KB_MIN_SCORE", "0.3")),
         kb_site_domain=os.environ.get("KB_SITE_DOMAIN", "").strip(),
+        kb_backend=os.environ.get("KB_BACKEND", "auto").strip().lower() or "auto",
         embed_model=os.environ.get("EMBED_MODEL", "BAAI/bge-small-en-v1.5"),
         source_base_url=os.environ.get("KB_SOURCE_BASE_URL", ""),
         eval_enabled=eval_enabled,
@@ -196,6 +198,10 @@ def validate_config(cfg: Config) -> None:
             "COPILOT_SERVICE_TOKEN to be set — only the authenticated host backend "
             "may supply identity."
         )
+    if cfg.kb_backend not in ("auto", "memory", "pg"):
+        raise RuntimeError(f"KB_BACKEND must be 'auto', 'memory' or 'pg', got {cfg.kb_backend!r}.")
+    if cfg.kb_backend == "pg" and not cfg.database_url:
+        raise RuntimeError("KB_BACKEND=pg requires DATABASE_URL.")
     if cfg.site_origin and not ORIGIN_RE.match(cfg.site_origin):
         raise RuntimeError(
             f"COPILOT_SITE_ORIGIN must be scheme://host[:port] (http or https, no path, query "

@@ -32,6 +32,8 @@ services:
     volumes:
       - copilot_logs:/var/log/copilot
       - ../../manifests:/run/copilot/manifests:ro
+      # Knowledge base markdown (one folder per site), read at startup when KB_BACKEND=memory.
+      - ${KB_HOST_DIR:-./kb}:/kb:ro
     depends_on:
       db:
         condition: service_healthy

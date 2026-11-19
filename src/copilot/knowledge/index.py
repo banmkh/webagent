@@ -31,15 +31,17 @@ _INDEX: KnowledgeIndex | None = None
 def init_knowledge_index(cfg: Config, embedder: Embedder | None = None) -> None:
     """Build the knowledge index. Called by app lifespan.
 
-    When cfg.database_url is set, back retrieval with pgvector (corpus lives in the
-    crawled DB, not a local directory). Otherwise build the in-memory index from
-    cfg.knowledge_dir. Raises whatever the embedder constructor raises (e.g. missing
+    KB_BACKEND picks the corpus: `pg` = pgvector over the crawled DB (dense only), `memory` =
+    the in-memory index built from cfg.knowledge_dir (page headers + routed BM25 — the
+    measured Vietnamese setup), `auto` (default) = pg iff DATABASE_URL is set. `memory` lets a
+    deployment keep plans/tokens in Postgres while retrieval stays hybrid. Raises whatever the embedder constructor raises (e.g. missing
     fastembed); the caller wraps this in try/except so a missing optional dependency
     degrades gracefully instead of crashing the app.
     """
     global _INDEX
     active_embedder = embedder if embedder is not None else FastEmbedEmbedder(cfg.embed_model)
-    if cfg.database_url:
+    use_pg = cfg.kb_backend == "pg" or (cfg.kb_backend == "auto" and bool(cfg.database_url))
+    if use_pg:
         from copilot.knowledge.pg_index import PgKnowledgeIndex
 
         _INDEX = PgKnowledgeIndex(
