@@ -1,0 +1,25 @@
+# TLS is automatic (Let's Encrypt) for SITE_HOST, e.g. 52-64-113-23.sslip.io or api.example.com.
+{
+	email {$ACME_EMAIL}
+}
+
+{$SITE_HOST} {
+	encode zstd gzip
+	# SSE (/v1/chat/stream) must not be buffered.
+	reverse_proxy copilot:8095 {
+		flush_interval -1
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		-Server
+	}
+	request_body {
+		max_size 2MB
+	}
+	log {
+		output stdout
+		format json
+	}
+}

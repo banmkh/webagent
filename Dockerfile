@@ -12,6 +12,9 @@ ENV HF_HOME=/opt/hf-cache
 # model name in sync with the config.py EMBED_MODEL default.
 RUN pip install --no-cache-dir fastembed==0.7.3
 RUN python -c "from fastembed import TextEmbedding; TextEmbedding('BAAI/bge-small-en-v1.5')"
+# Multilingual model used by Vietnamese deployments (EMBED_MODEL=intfloat/multilingual-e5-small,
+# see wiki/knowledge/rag-pipeline/vietnamese-retrieval) — baked too so the server needs no download.
+RUN python -c "from fastembed import TextEmbedding; TextEmbedding('intfloat/multilingual-e5-small')"
 
 COPY pyproject.toml ./
 COPY src/ ./src/

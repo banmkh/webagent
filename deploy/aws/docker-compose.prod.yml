@@ -1,0 +1,68 @@
+# Production-ish single-host stack for AWS EC2 (see docs/deploy-aws.md).
+# Only Caddy publishes ports (80/443); copilot and Postgres stay on the private compose network.
+# Secrets come from deploy/aws/.env.prod on the server (never committed; chmod 600).
+services:
+  caddy:
+    image: caddy:2.8
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      SITE_HOST: "${SITE_HOST:?set SITE_HOST in .env.prod}"
+      ACME_EMAIL: "${ACME_EMAIL:-}"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      copilot:
+        condition: service_healthy
+
+  copilot:
+    build:
+      context: ../..
+      target: runtime
+    restart: unless-stopped
+    env_file: .env.prod
+    environment:
+      DATABASE_URL: "postgresql://copilot:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@db:5432/copilot"
+      COPILOT_TRACE_LOG: /var/log/copilot/trace.jsonl
+      COPILOT_USAGE_LOG: /var/log/copilot/usage.jsonl
+    volumes:
+      - copilot_logs:/var/log/copilot
+      - ../../manifests:/run/copilot/manifests:ro
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8095/healthz')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+    logging:
+      driver: json-file
+      options: {max-size: "20m", max-file: "5"}
+
+  db:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: copilot
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}"
+      POSTGRES_DB: copilot
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ../../db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U copilot -d copilot"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:
+  copilot_logs:
