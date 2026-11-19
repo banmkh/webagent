@@ -61,7 +61,7 @@ See the full derivation mapping and skip list: [[wiki/concepts/host-actions/deri
   in this mode. Guard machinery (classify→plan→guard→confirm claim→L3) is
   unchanged and covered by `tests/test_host_delegated.py`.
 - Decision records live in the steam-clone repo: `docs/adr/0005-…` and
-  `docs/plans/m2/m2.3-gateway-caller-contract.md` (commit 70a0387).
+  `helpdesk-vault/plans/m2/m2.3-gateway-caller-contract.md` (commit 70a0387).
 - **2026-08-25 — `generate_game_content` (catalog now 32 tools, 15 L1 / 11 L2 /
   6 L3)**: first *generative* gateway tool (steam-clone 832ab4c) — dev-role L1,
   writes nothing; returns a polished store-page description plus spelling/grammar

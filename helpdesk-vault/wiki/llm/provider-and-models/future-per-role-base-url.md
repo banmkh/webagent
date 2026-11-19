@@ -8,7 +8,7 @@ sources: ["src/copilot/llm.py"]
 
 # Future: Per-Role base_url
 
-Today all roles share one `base_url`. `FUTURE.md` notes a planned evolution to a
+Today all roles share one `base_url`. `helpdesk-vault/plans/roadmap-future.md` notes a planned evolution to a
 **per-role `base_url`** so, e.g., the critic could run against a different
 provider entirely (not just a different OpenRouter model) — further decorrelating
 failure and letting cost/latency be tuned per role.

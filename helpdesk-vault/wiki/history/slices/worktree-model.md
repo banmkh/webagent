@@ -3,7 +3,7 @@ type: history
 tags: [history, worktrees, delivery]
 updated: 2026-07-16
 status: current
-sources: ["helpdesk-vault/PROGRESS_REPORT.md", "FUTURE.md"]
+sources: ["helpdesk-vault/PROGRESS_REPORT.md", "helpdesk-vault/plans/roadmap-future.md"]
 ---
 
 # Worktree Model & Audience Artifact
@@ -16,7 +16,7 @@ Development runs in three parallel git worktrees:
 
 Each slice's plan lives in `helpdesk-vault/plans/<slice>.md` with a sibling
 `<slice>-reviews/` directory of reviewer reports — the append-only raw history
-layer. `FUTURE.md` is the living roadmap. Standing ops-debt: rotate the OpenRouter
+layer. `helpdesk-vault/plans/roadmap-future.md` is the living roadmap. Standing ops-debt: rotate the OpenRouter
 key, make docker-compose a clean clone→run story, keep `helpdesk-vault/contracts/`
 as the A↔B source of truth.
 

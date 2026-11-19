@@ -3,12 +3,12 @@ type: history
 tags: [history, decision-log]
 updated: 2026-07-16
 status: current
-sources: ["FUTURE.md"]
+sources: ["helpdesk-vault/plans/roadmap-future.md"]
 ---
 
 # Decision Log Highlights
 
-From `FUTURE.md`:
+From `helpdesk-vault/plans/roadmap-future.md`:
 
 - **2026-07-01 — SSE contract pinned before implementation.**
   `helpdesk-vault/contracts/streaming-v1.md` was written and merged (`5912d35`)

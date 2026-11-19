@@ -8,7 +8,7 @@ status: current
 # The Three Layers & Vault Layout
 
 1. **Raw sources (immutable):** code (`src/`, `widget/`, `tests/`), `plans/` (append-only
-   history), `contracts/` (pinned A↔B interfaces), `FUTURE.md`. The wiki cites these; it never
+   history), `contracts/` (pinned A↔B interfaces), `helpdesk-vault/plans/roadmap-future.md`. The wiki cites these; it never
    replaces them.
 2. **The wiki (LLM-owned synthesis):** `index.md`, `overview.md`, `log.md`,
    `wiki/<section>/<page>.md` hubs + `wiki/<section>/<page>/<topic>.md` children.

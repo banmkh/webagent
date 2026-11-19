@@ -352,7 +352,7 @@ structure (L1 auto, L2 confirm card, or refused — never L3; payment, card/pass
 are refused). The widget performs the step in the user's own session; the loop stops at 8 steps. Off by
 default: needs `COPILOT_UI_AGENT_ENABLED=true`, `COPILOT_SITE_ORIGIN`, and `data-ui-agent="true"` on the
 script tag. Partners can publish an optional tighten-only guide
-(`/.well-known/copilot-guide.json`) — see [`docs/host-ui-guide.md`](docs/host-ui-guide.md); design in
+(`/.well-known/copilot-guide.json`) — see [`helpdesk-vault/wiki/concepts/dom-agent/host-ui-guide.md`](helpdesk-vault/wiki/concepts/dom-agent/host-ui-guide.md); design in
 `helpdesk-vault/wiki/concepts/dom-agent.md`.
 
 Demo run (hash-routed shop in `widget/demo-shop.html`):

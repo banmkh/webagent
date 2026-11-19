@@ -3,12 +3,12 @@ type: history
 tags: [history, roadmap, delivery]
 updated: 2026-07-16
 status: current
-sources: ["FUTURE.md"]
+sources: ["helpdesk-vault/plans/roadmap-future.md"]
 ---
 
 # Round 5 — Queued
 
-From `FUTURE.md`, the next round:
+From `helpdesk-vault/plans/roadmap-future.md`, the next round:
 
 - **LLM call resilience** — retry + reasoning-exclude + safe-shape logging (in
   progress; the uncommitted `src/copilot/llm.py` retry policy and

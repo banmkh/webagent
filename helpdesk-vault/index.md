@@ -4,7 +4,7 @@ LLM-maintained synthesis wiki (Karpathy llm-wiki pattern). **Every project chang
 wiki in the same session/PR** ([[wiki/rules/wiki-maintenance]]). Pages are token-budgeted hubs
 (≤ ~200 tokens); detail lives one link down — pay only for the branch you follow.
 
-Start: [[overview]] — end-to-end synthesis · [[log]] — append-only change record
+Start: [[overview]] — end-to-end synthesis · [[wiki/ops/project-status]] — **current state, branch stack, next tasks** · [[log]] — append-only change record
 
 ## Architecture
 - [[wiki/architecture/agent-graph|Agent Graph]] — nine-node LangGraph; action/question/outlier lanes
@@ -39,6 +39,7 @@ Start: [[overview]] — end-to-end synthesis · [[log]] — append-only change r
 - [[wiki/concepts/dom-agent|DOM Agent]] — server plans one `ui_click/fill/select` per snapshot, widget executes; structural L1/L2/refuse levels, tighten-only guide, residual risks, measurements pending
 - [[wiki/concepts/open-web-extension|Open-web Extension]] — personal `wa_pt_` tokens, origin policy + sensitive-site denylist, challenge refusal, extension S3; off by default, embedded path pinned
 - [[wiki/concepts/open-web-extension/accounts-and-quota|Extension Accounts & Quota]] — scrypt accounts, guest tokens, daily quota + shared guest spend cap, account history
+- [[wiki/concepts/dom-agent/host-ui-guide|Host UI Guide (partner how-to)]] — the JSON a partner publishes; tighten-only (moved from docs/)
 - [[wiki/concepts/dom-agent/level-rules|DOM Agent Level Rules]] — R1–R7 refusals, S1–S4 level rows, `ui_*` refusal codes
 
 ## Widget
@@ -51,6 +52,7 @@ Start: [[overview]] — end-to-end synthesis · [[log]] — append-only change r
 - [[wiki/ops/latency-baseline|Latency Baseline]] — 100-flow load test 2026-08-26/27: simple actions ~29 s, prose paths 90–160 s, timeout findings
 - [[wiki/ops/configuration|Configuration]] — every env key, grouped by domain
 - [[wiki/ops/testing|Testing]] — offline-first suite layout
+- [[wiki/ops/project-status|Project Status]] — where the project is, the local branch stack, AWS state, ordered next tasks
 - [[wiki/ops/deploy-aws|Deploy on AWS]] — one EC2, Docker Compose, Caddy auto-HTTPS, `KB_BACKEND=memory`
 - [[wiki/ops/trace-log|Trace Log]] — experiment trace: every request, node, LLM call and client event as JSONL (`COPILOT_TRACE`)
 
@@ -61,7 +63,7 @@ Start: [[overview]] — end-to-end synthesis · [[log]] — append-only change r
 ## Raw layer (not wiki, exempt from the budget)
 - `plans/` — per-slice architect plans + reviewer reports (append-only)
 - `contracts/streaming-v1.md` — pinned A↔B handshake (+ additive DOM-agent `dom_snapshot` / `plan.ui`), authoritative over any wiki summary
-- `docs/host-ui-guide.md` (repo root) — partner how-to for the Host UI Guide
+- `helpdesk-vault/wiki/concepts/dom-agent/host-ui-guide.md` (repo root) — partner how-to for the Host UI Guide
 - `knowledge/` — seed KB corpus (doubles as the runtime KNOWLEDGE_DIR)
 - `PROGRESS_REPORT.md` — stakeholder status narrative
-- `FUTURE.md` / `README.md` (repo root) — roadmap / quickstart
+- `helpdesk-vault/plans/roadmap-future.md` / `README.md` (repo root) — roadmap / quickstart

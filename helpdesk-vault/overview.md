@@ -1,7 +1,7 @@
 ---
 type: overview
 tags: [overview, synthesis, architecture, security, rag, widget, ops]
-updated: 2026-07-16
+updated: 2026-11-20
 status: current
 ---
 
@@ -23,6 +23,10 @@ outlier → clarification. Results narrate optionally; failures surface the back
 - [[wiki/knowledge/rag-pipeline]] · [[wiki/knowledge/crawler]] — how knowledge gets in
 - [[wiki/concepts/host-actions]] — the host-declared action manifest + token forwarding
 - [[wiki/concepts/dom-agent]] — page-operating UI steps: server plans, widget executes (opt-in)
+- [[wiki/knowledge/rag-pipeline/vietnamese-retrieval]] — Vietnamese partner KB: page-aware chunks, e5-small, routed BM25
+- [[wiki/concepts/open-web-extension]] — the same agent on any site through a Chrome extension: personal tokens, origin policy, accounts and quota ([[wiki/concepts/open-web-extension/accounts-and-quota]])
+- [[wiki/ops/trace-log]] · [[wiki/ops/deploy-aws]] — experiment tracing and the single-host AWS deployment
+- **Where things stand right now:** [[wiki/ops/project-status]]
 - [[wiki/widget/embedding]] · [[wiki/widget/streaming-client]] — the browser side
 - [[wiki/llm/provider-and-models]] — one LLM seam, per-role model routing
 - [[wiki/ops/docker-and-ci]] — a built image is a passed test gate

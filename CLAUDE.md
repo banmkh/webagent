@@ -7,13 +7,17 @@ Once embedded in a host website it discovers the site's docs/layout/features and
 answering questions and executing on-screen actions (API-first, with a UI-automation fallback), gated
 by a 3-tier sensitivity model.
 
-**Current status:** slice 1 shipped — the Python FastAPI + LangGraph agent core (classification,
-orchestration graph, 3-tier sensitivity guardrail engine, API-first action registry). Since then: host-declared actions, tool chaining, L3 challenge codes, and
-(2026-10-29) the **DOM-agent UI-step path** — see `helpdesk-vault/wiki/concepts/dom-agent.md`.
+**Current status:** see `helpdesk-vault/wiki/ops/project-status.md` (branch stack, AWS state, ordered next
+tasks). On `v3`: agent core, host actions, tool chaining, L3 challenge codes, the DOM-agent UI-step path
+(PR #30) and Vietnamese partner-KB RAG + procedure drafter (PR #31). In progress (local branch stack): the
+experiment trace log, the AWS deploy kit and the **open-web Chrome extension** (personal tokens, origin
+policy, accounts + quota done; the extension itself is PR2). **Sprint mode since 2026-11-20:** every slice
+ships complete — tests, wiki, Docker CI gate — never demo-only.
 
 ## 2. Tech Stack
 - **Agent backend:** Python 3.12, FastAPI + LangGraph (`StateGraph`), `openai` SDK against OpenRouter.
-- **Widget:** TypeScript + Vite + React (embeddable floating chat widget). Currently a stub.
+- **Widget:** TypeScript + Vite + Preact (embeddable floating chat widget, Shadow DOM, SSE).
+- **Extension:** Chrome MV3 (`extension/`, side panel + service worker + on-demand content script) reusing the widget DOM modules.
 - **Runtime:** Docker (multi-stage; builder stage runs `pytest` — docker-first CI). Single uvicorn worker
   until the persistent plan store lands.
 - **Source control:** Git, default `main`, integration branch `v3`; work flows through `feature/*` → PR → `v3`.
@@ -39,7 +43,7 @@ How the co-pilot reaches the host website — decided, and what is explicitly ou
   `dom_snapshot`; the **server plans** one `ui_click`/`ui_fill`/`ui_select` (level L1/L2/refuse from element
   structure, never L3) and the **widget executes** it in the user's session (`adapter="ui"`, zero server
   HTTP). Needs `COPILOT_UI_AGENT_ENABLED` + `data-ui-agent`. Optional tighten-only Host UI Guide. See
-  `helpdesk-vault/wiki/concepts/dom-agent.md`, `docs/host-ui-guide.md`.
+  `helpdesk-vault/wiki/concepts/dom-agent.md`, `helpdesk-vault/wiki/concepts/dom-agent/host-ui-guide.md`.
 - **Server-side UI automation adapter (deferred stub):** a future `ui_automation` adapter driving a
   headless browser (Playwright-style). Today `_UiAutomationStub` raises `NotImplementedError`.
 - **Per-request catalog (host_delegated, 2026-08-30):** the host may send `tools` with each planner
@@ -55,7 +59,7 @@ How the co-pilot reaches the host website — decided, and what is explicitly ou
   alongside `api`/`ui_automation`. Do not assume MCP is in scope for current slices.
 
 ## 5. Non-Negotiable Rules
-- **Security invariants** (see `docs/plans/slice-1-reviews/security_review.md`): level non-downgrade;
+- **Security invariants** (see `helpdesk-vault/plans/slice-1-reviews/security_review.md`): level non-downgrade;
   IDOR/scope-widening arg rejection (identifiers only from `ActionBuildCtx`, never LLM args); fresh-context
   re-derive on confirm; single-use plan claim; L3 second-factor lock. Do not weaken these.
 - **Never trust caller-supplied identity without the auth gate.** `session_ref`/`user_ref` are only trusted
@@ -72,8 +76,14 @@ How the co-pilot reaches the host website — decided, and what is explicitly ou
 - `src/copilot/` — the agent package (`app`, `graph`, `config`, `state`, `result`, `llm`, `sensitivity`,
   `actions`, `guardrails`, `store`, `nodes/*`).
 - `tests/` — pytest suite (LLM mocked, adapter patched, in-memory plan store).
-- `widget/` — TS/Vite embeddable widget (stub).
-- `docs/plans/` — architect plans + `<slug>-reviews/` reviewer reports.
+- `widget/` — TS/Vite embeddable widget (Preact).
+- `extension/` — Chrome MV3 extension (open web); reuses `widget/src/dom-{snapshot,actions}.ts`.
+- `deploy/aws/` — single-host EC2 stack (compose, Caddyfile, bootstrap/deploy/push_image scripts).
+- `bench/` — benchmark inputs (`origins.json`; the per-component suite lives on `feature/benchmarks`).
+- `scripts/` — dev/bench helpers (`trace_view.py`, `ui_bench.py`, manifest builders).
+- `helpdesk-vault/` — the project wiki (Karpathy llm-wiki: `plans/` raw sources incl. the old FUTURE/PARALLEL_BUILD
+  docs, `wiki/` synthesis, `index.md`, `log.md`, `overview.md`). Partner-facing docs live in the wiki too
+  (e.g. `wiki/concepts/dom-agent/host-ui-guide.md`); there is no `docs/` folder.
 - `.claude/` — agents, skills, hooks, and the adapted `/orchestrate` pipeline (ported from mavera).
 
 ## 7. Pipeline

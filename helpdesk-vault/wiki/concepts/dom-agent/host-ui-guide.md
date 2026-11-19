@@ -1,3 +1,13 @@
+---
+type: guide
+tags: [dom-agent, host-ui-guide, partner, how-to]
+updated: 2026-11-20
+status: current
+sources: ["src/copilot/site_profile.py", "src/copilot/ui_agent.py", "src/copilot/ui_origin.py", "src/copilot/app.py"]
+---
+
+> Moved from `docs/host-ui-guide.md` on 2026-11-20, when `docs/` was folded into the wiki. This is the partner-facing how-to. Design and rules: [[wiki/concepts/dom-agent]], [[wiki/concepts/dom-agent/level-rules]]. Under the open-web extension the guide applies only on its own origin ([[wiki/concepts/open-web-extension]]).
+
 # Host UI Guide — partner how-to
 
 The Host UI Guide is an optional JSON file a partner site publishes so WebAgent's DOM agent can

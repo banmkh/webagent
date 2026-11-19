@@ -3,7 +3,7 @@ type: history
 tags: [history, delivery, roadmap, decision-log, worktrees]
 updated: 2026-07-16
 status: current
-sources: ["FUTURE.md", "helpdesk-vault/plans/slice-1-agent-core.md", "helpdesk-vault/plans/sess-b-kb-rag.md", "helpdesk-vault/plans/sess-a2-preact-markdown.md", "helpdesk-vault/plans/sess-b2-eval-critic.md", "helpdesk-vault/plans/sess-a3-streaming-theming.md", "helpdesk-vault/plans/sess-b3-crawler-pgvector.md", "helpdesk-vault/plans/sess-b4-sse-crawl-intelligence.md", "helpdesk-vault/PROGRESS_REPORT.md"]
+sources: ["helpdesk-vault/plans/roadmap-future.md", "helpdesk-vault/plans/slice-1-agent-core.md", "helpdesk-vault/plans/sess-b-kb-rag.md", "helpdesk-vault/plans/sess-a2-preact-markdown.md", "helpdesk-vault/plans/sess-b2-eval-critic.md", "helpdesk-vault/plans/sess-a3-streaming-theming.md", "helpdesk-vault/plans/sess-b3-crawler-pgvector.md", "helpdesk-vault/plans/sess-b4-sse-crawl-intelligence.md", "helpdesk-vault/PROGRESS_REPORT.md"]
 ---
 
 # Delivery Slices
@@ -11,7 +11,7 @@ sources: ["FUTURE.md", "helpdesk-vault/plans/slice-1-agent-core.md", "helpdesk-v
 **TL;DR:** The co-pilot was built as a foundational slice followed by four
 review-gated rounds, developed in parallel across three git worktrees (A = widget,
 B = backend, manager = glue/merges). Round 5 is queued. The
-`helpdesk-vault/plans/*.md` files are the raw per-slice layer; `FUTURE.md` is the
+`helpdesk-vault/plans/*.md` files are the raw per-slice layer; `helpdesk-vault/plans/roadmap-future.md` is the
 living roadmap this page synthesizes.
 
 ## The delivery arc

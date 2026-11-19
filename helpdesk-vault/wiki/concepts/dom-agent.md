@@ -18,7 +18,7 @@ confirm: /v1/confirm re-derives level from frozen spec + CURRENT guide, claims p
 ```
 
 - [[wiki/concepts/dom-agent/level-rules]] — R1–R7 refusals, S1–S4 level rows, refusal codes
-- [[wiki/concepts/site-profile]] — the optional operator `ui_guide` (tighten-only); partner how-to `docs/host-ui-guide.md`
+- [[wiki/concepts/site-profile]] — the optional operator `ui_guide` (tighten-only); partner how-to `helpdesk-vault/wiki/concepts/dom-agent/host-ui-guide.md`
 - Code: `ui_agent.py:373` `evaluate_element`, `:586` `bind_step`, `:663` `action_from_ui_snapshot`, `:66` `origin_allowed` (single origin seam); `dom-snapshot.ts:225`, `dom-actions.ts:114`
 - [[wiki/security/guardrails]] — invariants; [[wiki/concepts/tool-chaining]] — the reused `tool_results` loop (cap 8)
 

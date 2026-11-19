@@ -3,7 +3,7 @@
 Replaces the widget's heuristic ResultData guessing as the primary presentation of executed
 actions ("You own 3 games: ..."), which is what makes rendering truly host-agnostic.
 
-Guardrails (design agreed 2026-07-15, FUTURE.md v2 line):
+Guardrails (design agreed 2026-07-15, helpdesk-vault/plans/roadmap-future.md v2 line):
 1. Injection isolation — API bodies contain user-generated content (titles, bios, posts).
    The narrator gets NO action catalog and no tools, carries an explicit untrusted-data rule,
    and its output is presentation-only: it is emitted as `answer` alongside the structured
