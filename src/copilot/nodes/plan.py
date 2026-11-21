@@ -60,7 +60,7 @@ def plan_node(state: CopilotState) -> CopilotState:
         except ui_agent.UiRefusal as refusal:
             return {**state, "status": STATUS_REFUSED, "refusal_code": refusal.code}
         last = state.get("ui_last_step")
-        if last and last == {
+        if last and {k: last.get(k) for k in ("tool", "fingerprints", "args")} == {
             "tool": action_name,
             "fingerprints": [e["fingerprint"] for e in bound.action.spec["elements"]],
             "args": bound.args,
@@ -72,6 +72,14 @@ def plan_node(state: CopilotState) -> CopilotState:
                 "category": "done",
                 "status": STATUS_DONE,
                 "answer": f'That step was just completed ({verb} "{label}"); stopping so it isn\'t repeated.',
+            }
+        if ui_agent.is_navigation_repeat(last, action_name, bound.action.spec, state.get("message", "")):
+            label = bound.action.spec["elements"][0]["label"]
+            return {
+                **state,
+                "category": "done",
+                "status": STATUS_DONE,
+                "answer": f'Done: clicked "{label}" and the page changed; stopping instead of clicking it again.',
             }
         plan: dict = {
             "action_name": action_name,

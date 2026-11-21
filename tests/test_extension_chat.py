@@ -250,3 +250,59 @@ def test_tool_result_contract_fixture_accepted(ext):
         assert _NAME_RE.match(ex["tool_name"])
     r, _ = pchat(ext, tok, llm=llm_action("ui_click", {"target": "e2"}), snapshot=snap(), tool_results=examples)
     assert r.status_code == 200 and r.json()["status"] != "error"
+
+
+# ── after-navigation repeat (live bench 2026-11-21: "next page" clicked Next 8 times) ─────────────
+
+
+def _paged(k: int) -> dict:
+    return snap(url=f"{SITE}/catalogue/page-{k}.html",
+                elements=[el("e1", "a", label="next", href=f"{SITE}/catalogue/page-{k + 1}.html"),
+                          el("e2", "a", label="Travel", href=f"{SITE}/catalogue/category/travel_2/index.html")])
+
+
+def _click_through(ext, tok, message: str, pages: int = 4) -> tuple[str, int, dict]:
+    results: list[dict] = []
+    body: dict = {}
+    for k in range(1, pages + 1):
+        body = pchat(ext, tok, message=message, llm=llm_action("ui_click", {"target": "e1"}),
+                     snapshot=_paged(k), tool_results=results)[0].json()
+        if body["status"] != "execute":
+            return body["status"], len(results), body
+        results = results + [{"plan_id": body["plan_id"], "tool_name": "ui_click", "args": {}, "ok": True,
+                              "output": {"outcome": 'clicked "next"', "url": f"/catalogue/page-{k + 1}.html"}}]
+    return body["status"], len(results), body
+
+
+def test_next_page_stops_after_one_navigation(ext):
+    tok = mint(ext)["token"]
+    status, clicks, body = _click_through(ext, tok, "Go to the next page of books")
+    assert (status, clicks) == ("done", 1)
+    assert "page changed" in body["answer"]
+
+
+def test_counted_request_may_repeat_the_same_control(ext):
+    tok = mint(ext)["token"]
+    status, clicks, _ = _click_through(ext, tok, "Go forward 3 pages", pages=3)
+    assert status == "execute" and clicks == 3  # every step executed: the user asked for a count
+
+
+def test_same_page_repeat_of_a_label_is_not_the_navigation_guard(ext):
+    """Two 'Add' clicks on the SAME page are the identical-step guard's business, not this one."""
+    tok = mint(ext)["token"]
+    s = snap(elements=[el("e1", "button", type="button", label="Add element")])
+    first = pchat(ext, tok, message="Add an element", llm=llm_action("ui_click", {"target": "e1"}), snapshot=s)[0].json()
+    res = [{"plan_id": first["plan_id"], "tool_name": "ui_click", "args": {}, "ok": True,
+            "output": {"outcome": 'clicked "Add element"', "url": "/shop.html#/cart"}}]
+    second = pchat(ext, tok, message="Add an element", llm=llm_action("ui_click", {"target": "e1"}),
+                   snapshot=s, tool_results=res)[0].json()
+    assert second["status"] == "done" and "just completed" in second["answer"]
+
+
+@pytest.mark.parametrize("msg,expected", [
+    ("Go to the next page", False), ("open the next book", False), ("Sang trang tiếp theo", False),
+    ("go to page 3", True), ("click next until the end", True), ("show all pages", True),
+    ("đi tới trang 3", True), ("bấm next 2 lần", True), ("xem tất cả", True), ("next again", True),
+])
+def test_asks_repetition(msg, expected):
+    assert ui_agent.asks_repetition(msg) is expected

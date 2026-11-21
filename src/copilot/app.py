@@ -25,7 +25,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from copilot import llm, observability, trace
 from copilot.trace_http import TraceMiddleware
-from copilot import ext_routes, extension_admin
+from copilot import ext_routes, extension_admin, ui_agent
 from copilot.principal import (
     Principal,
     PrincipalError,
@@ -553,6 +553,9 @@ async def _last_ui_step(request: Request, tool_results: list[dict[str, Any]], se
         "tool": plan.get("action_name", ""),
         "fingerprints": [e.get("fingerprint", "") for e in spec.get("elements", [])],
         "args": plan.get("action_args") or {},
+        # For the after-navigation repeat check: what was clicked (href-free) and on which page.
+        "route": spec.get("page_route", ""),
+        "controls": [ui_agent.control_key(e) for e in spec.get("elements", [])],
     }
 
 

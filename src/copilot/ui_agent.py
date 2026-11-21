@@ -483,6 +483,40 @@ class BoundStep:
     consequences: list[str]
 
 
+# ── After-navigation repeat ───────────────────────────────────────────────────
+# A relative request ("next page", "open the next one") is fulfilled by ONE click. After that click
+# navigates, the new page has the same "Next" control with a new href, so the identical-step guard
+# (fingerprints include href) cannot see the repeat and the planner keeps clicking until the step
+# cap (live bench 2026-11-21: books/quotes "next page" 1/10). Stopping is always the safe direction.
+
+_REPEAT_ASK = re.compile(
+    r"\d|\b(all|every|each|until|till|again|more|times|twice|thrice|keep|repeat)\b"
+    r"|tất cả|mọi|hết|cho đến|đến khi|tới khi|lần|nữa|liên tục",
+    re.IGNORECASE,
+)
+
+
+def control_key(el: dict[str, Any]) -> str:
+    """Identity of a control WITHOUT its destination: tag, role and normalized label."""
+    return f"{el.get('tag', '')}|{el.get('role', '')}|{_norm(str(el.get('label', '')))}"
+
+
+def asks_repetition(message: str) -> bool:
+    """The user asked for more than one of something (a count, 'all', 'until', 'again', ...)."""
+    return bool(_REPEAT_ASK.search(message or ""))
+
+
+def is_navigation_repeat(last: dict[str, Any] | None, tool: str, spec: dict[str, Any], message: str) -> bool:
+    """True when the planned click repeats the previous click's control on a NEW page."""
+    if not last or tool != "ui_click" or last.get("tool") != "ui_click":
+        return False
+    route, controls = last.get("route"), last.get("controls") or []
+    if not route or not controls or spec.get("page_route") == route:
+        return False
+    here = [control_key(e) for e in spec.get("elements", [])]
+    return here == controls and not asks_repetition(message)
+
+
 _SPEC_EL_KEYS = (
     "ref", "tag", "type", "role", "label", "name", "dom_key", "placeholder", "autocomplete", "href",
     "href_origin", "href_route", "target_blank", "in_form", "form_method", "form_action",
