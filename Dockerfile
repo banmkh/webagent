@@ -38,7 +38,10 @@ RUN python -m pytest -q
 
 FROM python:3.12-slim AS runtime
 
-RUN useradd --no-create-home --shell /bin/false copilot
+RUN useradd --no-create-home --shell /bin/false copilot \
+    # Log dir owned by the runtime user: a fresh named volume copies this ownership, so the
+    # trace/usage JSONL files are writable (a root-owned volume silently dropped every line).
+    && mkdir -p /var/log/copilot && chown copilot:copilot /var/log/copilot
 
 WORKDIR /app
 

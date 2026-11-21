@@ -228,3 +228,57 @@ describe('error mapping', () => {
     expect(errorReason(new Error('The message port closed before a response was received.'))).toBe('page_changed')
   })
 })
+
+describe('waitForReady (fake timers)', () => {
+  function api(states: Array<{ status: string; ready: string; url?: string }>) {
+    let i = 0
+    const cur = () => states[Math.min(i, states.length - 1)]
+    return {
+      tick: () => i++,
+      api: {
+        tabs: {
+          get: async () => ({ id: 1, status: cur().status, url: cur().url ?? 'https://shop.example/p' }),
+          onUpdated: { addListener: () => undefined, removeListener: () => undefined },
+        },
+        scripting: { executeScript: async () => [{ result: [cur().ready, cur().url ?? 'https://shop.example/p'] }] },
+      } as unknown as Pick<typeof chrome, 'tabs' | 'scripting'>,
+    }
+  }
+
+  it('a parsed DOM counts as loaded before the load event (images still loading)', async () => {
+    vi.useFakeTimers()
+    const { waitForReady } = await import('../service-worker')
+    const a = api([{ status: 'loading', ready: 'loading' }, { status: 'loading', ready: 'interactive' }])
+    let got: unknown = undefined
+    void waitForReady(1, 15000, a.api, 400).then((t) => (got = t))
+    await vi.advanceTimersByTimeAsync(500)
+    expect(got).toBeUndefined()
+    a.tick()
+    await vi.advanceTimersByTimeAsync(450)
+    expect(got).toMatchObject({ id: 1 })
+    vi.useRealTimers()
+  })
+
+  it('a page that never parses times out with null', async () => {
+    vi.useFakeTimers()
+    const { waitForReady } = await import('../service-worker')
+    const a = api([{ status: 'loading', ready: 'loading' }])
+    let got: unknown = undefined
+    void waitForReady(1, 3000, a.api, 400).then((t) => (got = t))
+    await vi.advanceTimersByTimeAsync(3100)
+    expect(got).toBeNull()
+    vi.useRealTimers()
+  })
+
+  it('the OLD document reporting interactive does not count (url must match the tab)', async () => {
+    vi.useFakeTimers()
+    const { waitForReady } = await import('../service-worker')
+    const a = api([{ status: 'loading', ready: 'complete', url: undefined }])
+    ;(a.api.scripting.executeScript as unknown) = async () => [{ result: ['complete', 'https://shop.example/old'] }]
+    let got: unknown = undefined
+    void waitForReady(1, 2000, a.api, 400).then((t) => (got = t))
+    await vi.advanceTimersByTimeAsync(2100)
+    expect(got).toBeNull()
+    vi.useRealTimers()
+  })
+})

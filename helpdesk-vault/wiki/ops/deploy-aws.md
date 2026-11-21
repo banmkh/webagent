@@ -56,3 +56,10 @@ Fixes:
 - The nightly `pg_dump` cron.
 
 Related: [[wiki/ops/docker-and-ci]], [[wiki/ops/configuration]].
+
+**Log volume ownership (2026-11-21).** The `copilot_logs` named volume was created root-owned while the container runs as `copilot`. Every trace and usage line was dropped (`trace event dropped (PermissionError)`) from the first deploy until the extension benchmark noticed zero usage rows. The fix has two parts:
+- The image now creates `/var/log/copilot` owned by `copilot`, which a new volume inherits.
+- The existing volume was fixed with `docker exec -u 0 aws-copilot-1 chown copilot:copilot /var/log/copilot`.
+
+To verify after a deploy: `docker exec aws-copilot-1 sh -c 'touch /var/log/copilot/.w && rm /var/log/copilot/.w'`.
+

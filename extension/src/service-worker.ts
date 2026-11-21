@@ -141,21 +141,48 @@ function originOf(url: string | undefined): string {
   }
 }
 
-function waitForComplete(tabId: number, timeoutMs: number): Promise<chrome.tabs.Tab | null> {
+// A navigated page is "loaded" for the agent once its DOM is parsed (readyState interactive), not
+// at the window load event: real sites keep loading images for many seconds after the content is
+// usable (books.toscrape took > 15 s to fire load). Resolves with the tab, or null on timeout.
+export function waitForReady(
+  tabId: number,
+  timeoutMs: number,
+  api: Pick<typeof chrome, 'tabs' | 'scripting'> = chrome,
+  pollMs = 400,
+): Promise<chrome.tabs.Tab | null> {
   return new Promise((resolve) => {
+    let finished = false
     const done = (tab: chrome.tabs.Tab | null): void => {
-      chrome.tabs.onUpdated.removeListener(listener)
+      if (finished) return
+      finished = true
+      api.tabs.onUpdated.removeListener(listener)
       clearTimeout(timer)
+      clearInterval(poll)
       resolve(tab)
     }
     const listener = (id: number, info: chrome.tabs.TabChangeInfo, tab: chrome.tabs.Tab): void => {
       if (id === tabId && info.status === 'complete') done(tab)
     }
+    const probe = async (): Promise<void> => {
+      try {
+        const tab = await api.tabs.get(tabId)
+        if (tab.status === 'complete') return done(tab)
+        if (!tab.url || !/^https?:/.test(tab.url)) return
+        const [r] = await api.scripting.executeScript({
+          target: { tabId, frameIds: [0] },
+          injectImmediately: true,
+          func: () => [document.readyState, location.href],
+        })
+        const [state, href] = (r?.result ?? []) as [string, string]
+        if ((state === 'interactive' || state === 'complete') && href === tab.url) done(tab)
+      } catch {
+        /* mid-navigation: the old document is gone, the new one not committed yet — retry */
+      }
+    }
     const timer = setTimeout(() => done(null), timeoutMs)
-    chrome.tabs.onUpdated.addListener(listener)
-    chrome.tabs.get(tabId).then((tab) => {
-      if (tab.status === 'complete') done(tab)
-    }, () => done(null))
+    const poll = setInterval(() => void probe(), pollMs)
+    api.tabs.onUpdated.addListener(listener)
+    void probe()
   })
 }
 
@@ -233,7 +260,7 @@ function driverFor(tabId: number, nonce: string, client: Api): Driver {
       }
     },
     async awaitLoad() {
-      const tab = await waitForComplete(tabId, LOAD_TIMEOUT_MS)
+      const tab = await waitForReady(tabId, LOAD_TIMEOUT_MS)
       if (!tab) return null
       injected = false
       return { origin: originOf(tab.url), url: tab.url ?? '' }

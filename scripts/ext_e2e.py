@@ -171,9 +171,10 @@ class Browser:
                     tg.cmd("Runtime.enable")
                     tg.wait("typeof chrome.storage === 'object'", 10)  # bindings land just after start
                     return tg
-            p = self.open(f"chrome-extension://{self.ext_id}/options.html")
-            time.sleep(1)
-            p.close()
+            # The panel page connects a port, which wakes a stopped worker (the options page would not).
+            p = self.open(f"chrome-extension://{self.ext_id}/sidepanel.html")
+            time.sleep(1.5)
+            self.close_target(p)
         raise RuntimeError("service worker target not found")
 
     def open(self, url: str) -> Target:
