@@ -49,7 +49,7 @@ sources: ["extension/public/manifest.json", "extension/src/service-worker.ts", "
 
 ## Contracts shared with Python
 - `tests/fixtures/tool_result_contract.json`: the tool_result shape, checked by the widget, the extension and pytest.
-- `extension/src/__tests__/fixtures/chat_body_step3.json`: the extension's real step-3 body, replayed against the app.
+- `tests/fixtures/ext_chat_body_step3.json` (written by the extension test): the extension's real step-3 body, replayed against the app.
 - `tests/fixtures/origin_policy_cases.json`: client denylist parity with `ui_origin.py`. The challenge regex is checked equal to `ui_challenge.py`.
 
 ## Builds and the e2e smoke

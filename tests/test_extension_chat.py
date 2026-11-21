@@ -225,7 +225,7 @@ _FIX = __import__("pathlib").Path(__file__).parent / "fixtures"
 
 def test_ts_recorded_chat_body_fixture_replays_against_app(ext):
     """The exact body the extension loop sends on step 3 (extension/src/__tests__/api.test.ts)."""
-    rec = json.loads((_FIX.parent.parent / "extension/src/__tests__/fixtures/chat_body_step3.json").read_text())
+    rec = json.loads((_FIX / "ext_chat_body_step3.json").read_text())
     tok = mint(ext)["token"]
     with patch("copilot.nodes.classify.llm.chat_completion", new_callable=AsyncMock) as m:
         m.return_value = llm_action("ui_click", {"target": "e1"})

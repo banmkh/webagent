@@ -5,7 +5,7 @@ import { AuthError, createApi, QuotaError, RateLimited } from '../api'
 import { initialState, run } from '../loop'
 import { done, el, execute, FakeDriver, snap, START } from './loop-harness'
 
-const CHAT_FIXTURE = resolve(__dirname, 'fixtures/chat_body_step3.json')
+const CHAT_FIXTURE = resolve(__dirname, '../../../tests/fixtures/ext_chat_body_step3.json')
 const CONTRACT = resolve(__dirname, '../../../tests/fixtures/tool_result_contract.json')
 
 function recorder(status = 200, body: unknown = { status: 'done', answer: 'ok' }) {
