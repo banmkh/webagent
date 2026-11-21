@@ -2,7 +2,8 @@
 # Build and (re)start the stack on the server. Run from the repo checkout on the EC2 host:
 #   bash deploy/aws/deploy.sh          # build + up + health check
 #   bash deploy/aws/deploy.sh --init   # first run: create .env.prod with random secrets
-#   NO_BUILD=1 bash deploy/aws/deploy.sh  # image already loaded by push_image.sh (recommended)
+#   sudo NO_BUILD=1 bash deploy/aws/deploy.sh  # image already loaded by push_image.sh (recommended)
+#   (pass NO_BUILD as a sudo argument: `NO_BUILD=1 sudo -E` drops it on Ubuntu and the 4 GB host builds)
 set -euo pipefail
 cd "$(dirname "$0")"
 ENV=.env.prod

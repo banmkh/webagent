@@ -31,6 +31,9 @@ sources: ["deploy/aws/docker-compose.prod.yml", "deploy/aws/Caddyfile", "deploy/
    - unattended-upgrades.
 2. Ship the code (`git archive HEAD | ssh … tar -x`) and the KB folders (`deploy/aws/kb/<site>/…md`).
 3. **Recommended:** from the workstation, run `SSH_KEY=… HOST=webagent bash deploy/aws/push_image.sh`. It builds the runtime image locally, which runs the pytest builder stage (the CI gate). It then ships the code, `docker save | ssh docker load`s the image, and restarts with `NO_BUILD=1`. Building on the 4 GB host itself is possible (`deploy.sh` without `NO_BUILD`) but slow.
+   - It passes the flag as `sudo NO_BUILD=1 bash deploy.sh`. The earlier form, `NO_BUILD=1 sudo -E`, silently dropped the flag on Ubuntu, so the host built the image itself. On 2026-11-21 that filled the disk and the deploy failed with "no space left on device".
+   - After restarting, it prunes the host: it keeps the newest two `webagent-copilot` images (the running one plus one rollback) and clears the build cache.
+   - The root EBS volume was raised from 28 GB to 40 GB on 2026-11-21 (`vol-098cf270c2fa9585a`, then `growpart` + `resize2fs`). Only the console can resize it, because the `webagent-cli` IAM user has no `ec2:ModifyVolume`.
 4. `bash deploy/aws/deploy.sh --init`, the first time only: generates `POSTGRES_PASSWORD`, `COPILOT_SERVICE_TOKEN`, `DEV_VERIFY_CODE` and `COPILOT_VERIFY_PEPPER`. `OPENROUTER_API_KEY` is piped in over SSH and never echoed.
 5. `bash deploy/aws/deploy.sh` builds and starts the stack, then polls `https://$SITE_HOST/healthz`.
 
