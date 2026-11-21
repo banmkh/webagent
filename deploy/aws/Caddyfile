@@ -1,7 +1,6 @@
 # TLS is automatic (Let's Encrypt) for SITE_HOST, e.g. 15-135-180-252.sslip.io or api.example.com.
-{
-	email {$ACME_EMAIL}
-}
+# No ACME account email: it is optional for Let's Encrypt, and an empty `email` directive is a
+# Caddyfile parse error that stops HTTPS entirely (2026-11-21).
 
 {$SITE_HOST} {
 	encode zstd gzip
