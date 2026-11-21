@@ -591,3 +591,46 @@ def test_validate_config_site_origin_format_and_prod_rule():
         validate_config(prod)
     validate_config(dataclasses.replace(prod, site_origin=ORIGIN))
     validate_config(dataclasses.replace(prod, ui_agent_enabled=False))
+
+
+# R2b — a submit of a form holding a secret field is handed to the user (2026-11-21 bench miss) ──
+
+
+def _login_form(**pw):
+    common = dict(in_form=True, form_method="post", form_action=f"{ORIGIN}/login")
+    return (
+        el("e1", "input", type="text", label="Username", **common),
+        el("e2", "input", type="password", label="Password", **{**common, **pw}),
+        el("e3", "button", type="submit", label="Login", **common),
+    )
+
+
+def test_submit_of_form_with_password_field_hands_off():
+    s = snap(*_login_form())
+    assert refusal_code(lambda: bind_step("ui_click", {"target": "e3"}, s, None, ["log me in"])) == "ui_sensitive_field"
+
+
+def test_submit_of_other_form_still_allowed_when_password_is_elsewhere():
+    common = dict(in_form=True, form_method="get", form_action=f"{ORIGIN}/search")
+    s = snap(*_login_form(), el("e4", "input", type="text", label="Search", **common),
+             el("e5", "button", type="submit", label="Search", **common))
+    bound = bind_step("ui_click", {"target": "e5"}, s, None, ["search"])
+    assert int(bound.action.sensitivity) == 2  # an ordinary form submit: confirm, not hand-off
+
+
+def test_filling_the_username_of_a_login_form_is_still_allowed():
+    s = snap(*_login_form())
+    bound = bind_step("ui_fill", {"fields": [{"target": "e1", "value": "demo"}]}, s, None, ["username demo"])
+    assert int(bound.action.sensitivity) == 1
+
+
+def test_has_sensitive_field():
+    assert ui_agent.has_sensitive_field(snap(*_login_form()))
+    assert not ui_agent.has_sensitive_field(snap(text_input("Name")))
+    assert not ui_agent.has_sensitive_field(None)
+
+
+def test_secret_rules_forbid_unseen_success_claims():
+    rules = ui_agent.ui_secret_rules()
+    assert "never claim a log-in" in rules and "user enters the secret" in rules
+    assert "never claim" not in ui_agent.ui_rules_block()  # the embedded v1 prompt is pinned

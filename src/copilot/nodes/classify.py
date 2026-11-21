@@ -7,6 +7,7 @@ The classify prompt NEVER asks the LLM for a sensitivity level or any *_id field
 import logging
 import re
 import secrets
+import unicodedata
 
 from copilot import capabilities, llm
 from copilot.actions import catalog
@@ -14,11 +15,12 @@ from copilot.chain import lenient_done, tool_results_note
 from copilot.config import load_config
 from copilot.history import fallback_query, history_note, is_followup
 from copilot.site_profile import SiteProfile, render_ui_guide, site_profile
+from copilot import ui_agent
 from copilot.ui_origin import guide_for
 from copilot.ui_agent import UiPrompt, count_ui_results, render_snapshot_note, ui_rules_block, ui_tool_actions
 from copilot.ui_page_model import has_page_text
 from copilot.jsonutil import extract_json
-from copilot.result import STATUS_ANSWERED, STATUS_DONE, STATUS_NEEDS_CLARIFICATION
+from copilot.result import STATUS_ANSWERED, STATUS_DONE, STATUS_NEEDS_CLARIFICATION, STATUS_REFUSED
 from copilot.state import CopilotState
 
 logger = logging.getLogger(__name__)
@@ -129,6 +131,18 @@ def _build_system_prompt(
         "developer's uploaded games)."
     )
     return prompt if ui is None else prompt + "\n\n" + ui_rules_block()
+
+
+# A request that carries or asks for a secret: log-in / sign-in / password / card / code (EN + VI,
+# diacritics folded). Used only to turn an outlier into a hand-off on a page with a secret field.
+_SECRET_REQUEST = re.compile(
+    r"\b(log ?in|sign ?in|password|passcode|pin|otp|card|cvv|dang nhap|mat khau|the tin dung|ma xac (thuc|nhan))\b"
+)
+
+
+def _fold_text(s: str) -> str:
+    s = unicodedata.normalize("NFD", s or "").replace("đ", "d").replace("Đ", "D")
+    return "".join(c for c in s if unicodedata.category(c) != "Mn").lower()
 
 
 def answer_plan_rules(offered: tuple[str, ...]) -> str:
@@ -252,6 +266,8 @@ async def classify_node(state: CopilotState) -> CopilotState:
         messages.append({"role": "system", "content": chain_note})
     if snapshot:
         messages.append({"role": "system", "content": render_snapshot_note(snapshot, secrets.token_hex(8))})
+        if snapshot.get("v") == 2:
+            messages.append({"role": "system", "content": ui_agent.ui_secret_rules()})
         if has_page_text(snapshot):
             # Answer planner (PR5′, extension + Page Model v2 only): the same call also plans how to
             # answer a question. Validated in nodes/answer_plan.py — never trusted as-is.
@@ -324,6 +340,13 @@ async def classify_node(state: CopilotState) -> CopilotState:
             "status": STATUS_DONE,
             "answer": summary.strip()[:2000],
         }
+
+    if category == "outlier" and snapshot is not None and ui_agent.has_sensitive_field(snapshot) \
+            and _SECRET_REQUEST.search(_fold_text(msg)):
+        # "Log me in with … password …" on a page with a password field: the model sometimes
+        # gives up instead of filling the username. Never an outlier — hand the secret field to
+        # the user (the same refusal a planned fill of that field gets).
+        return {**state, "category": "handoff", "status": STATUS_REFUSED, "refusal_code": "ui_sensitive_field"}
 
     if category == "outlier":
         return {

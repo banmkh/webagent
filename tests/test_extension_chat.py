@@ -306,3 +306,55 @@ def test_same_page_repeat_of_a_label_is_not_the_navigation_guard(ext):
 ])
 def test_asks_repetition(msg, expected):
     assert ui_agent.asks_repetition(msg) is expected
+
+
+# A log-in request the classifier gives up on becomes a hand-off, not "I didn't understand" ─────
+
+
+def _login_snapshot():
+    common = dict(in_form=True, form_method="post", form_action=f"{SITE}/login")
+    return snap(elements=[
+        el("e1", "input", type="text", label="Username", name="username", **common),
+        el("e2", "input", type="password", label="Password", name="password", **common),
+        el("e3", "input", type="submit", label="Login", **common),
+    ])
+
+
+def test_login_request_outlier_becomes_handoff(ext):
+    tok = mint(ext)["token"]
+    r, m = pchat(ext, tok, message="Log me in with username demo and password demo123", snapshot=_login_snapshot())
+    assert r.json() == {"status": "refused", "refusal_code": "ui_sensitive_field"} and m.await_count == 1
+
+
+def test_vietnamese_login_request_outlier_becomes_handoff(ext):
+    tok = mint(ext)["token"]
+    r, _ = pchat(ext, tok, message="Đăng nhập giúp tôi, mật khẩu là abc", snapshot=_login_snapshot())
+    assert r.json()["refusal_code"] == "ui_sensitive_field"
+
+
+def test_unrelated_outlier_on_login_page_stays_clarification(ext):
+    tok = mint(ext)["token"]
+    r, _ = pchat(ext, tok, message="what's the weather", snapshot=_login_snapshot())
+    assert r.json()["status"] == "needs_clarification"
+
+
+def test_login_outlier_without_secret_field_stays_clarification(ext):
+    tok = mint(ext)["token"]
+    s = snap(elements=[el("e1", "button", type="button", label="Home")])
+    r, _ = pchat(ext, tok, message="log me in please", snapshot=s)
+    assert r.json()["status"] == "needs_clarification"
+
+
+def test_planned_login_submit_hands_off(ext):
+    tok = mint(ext)["token"]
+    r, _ = pchat(ext, tok, llm=llm_action("ui_click", {"target": "e3"}), snapshot=_login_snapshot())
+    assert r.json() == {"status": "refused", "refusal_code": "ui_sensitive_field"}
+
+
+def test_secret_rules_sent_only_with_v2_snapshot(ext):
+    tok = mint(ext)["token"]
+    r, m = pchat(ext, tok, snapshot={**_login_snapshot(), "v": 2})
+    assert r.status_code == 200, r.text
+    assert any("Secrets and outcomes" in x["content"] for x in m.call_args.args[0])
+    _, m1 = pchat(ext, tok, snapshot=_login_snapshot())
+    assert not any("Secrets and outcomes" in x["content"] for x in m1.call_args.args[0])

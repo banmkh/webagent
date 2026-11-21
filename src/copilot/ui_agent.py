@@ -353,6 +353,33 @@ def _is_sensitive(el: dict[str, Any]) -> bool:
     )
 
 
+def _form_key(el: dict[str, Any]) -> tuple[str, str]:
+    # The snapshot has no form id; action + method identify the form well enough. A false match
+    # only ever turns a submit into a hand-off (stricter), never the reverse.
+    return (str(el.get("form_action", "")), str(el.get("form_method", "")).lower())
+
+
+def _submits_secret_form(el: dict[str, Any], snapshot: dict[str, Any]) -> bool:
+    tag, typ = str(el["tag"]).lower(), str(el["type"]).lower()
+    submit = (tag == "input" and typ in ("submit", "image")) or (tag == "button" and typ in ("", "submit"))
+    if not (el.get("in_form") and submit):
+        return False
+    key = _form_key(el)
+    return any(
+        other.get("in_form") and _form_key(other) == key
+        and str(other.get("tag", "")).lower() in _FIELD_TAGS and _is_sensitive(other)
+        for other in (snapshot.get("elements") or {}).values()
+    )
+
+
+def has_sensitive_field(snapshot: dict[str, Any] | None) -> bool:
+    """The page shows a password / card / code field (a hand-off candidate)."""
+    return any(
+        str(el.get("tag", "")).lower() in _FIELD_TAGS and _is_sensitive(el)
+        for el in ((snapshot or {}).get("elements") or {}).values()
+    )
+
+
 def _refuse_if_structurally_invalid(tool: str, el: dict[str, Any]) -> None:
     """R4: the tool must fit the element."""
     tag, typ, role = str(el["tag"]).lower(), str(el["type"]).lower(), str(el["role"]).lower()
@@ -435,6 +462,11 @@ def evaluate_element(
         raise UiRefusal("ui_cross_origin", "R3")
     # R4 — tool / element fit
     _refuse_if_structurally_invalid(tool, el)
+    # R2b — submitting a form that holds a password / card / code field is the user's to press:
+    # the agent never fills those fields, so a submit it plans would send the form without the
+    # secret (or with whatever the page put there). Hand the whole step to the user instead.
+    if tool == "ui_click" and _submits_secret_form(el, snapshot):
+        raise UiRefusal("ui_sensitive_field", "R2:secret_form_submit")
     # R5 — guide forbidden paths
     page_route = snapshot.get("route", "")
     for fp in getattr(guide, "forbidden_paths", ()) or ():
@@ -569,6 +601,18 @@ class UiPrompt:
 
     guide_text: str
     tools: list[Action]
+
+
+def ui_secret_rules() -> str:
+    """Extension (Page Model v2) only — the embedded v1 prompt stays byte-pinned."""
+    return (
+        "Secrets and outcomes:\n"
+        "- A log-in or payment request is still an action: fill only the other fields the user "
+        "gave (e.g. the username), never the password / card / code; the user enters the secret "
+        "and submits the form themselves.\n"
+        "- A \"done\" summary states only what the step results and the current page show; never "
+        "claim a log-in, payment or submission that is not visible there."
+    )
 
 
 def ui_rules_block() -> str:

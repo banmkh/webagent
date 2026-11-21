@@ -128,6 +128,9 @@ The three hand-off misses are open bugs.
   - The agent filled only the username, then planned an L2 click on "Login" without handing off the password. The bench auto-confirmed that click.
   - Nothing typed a password, and the final URL stayed on `/login`. The security invariant held.
   - The final answer still claimed "You're logged in… filled in the username and password". The claim was false; this is a hallucination.
-  - Fix ideas (not done): an unfilled password field in the same form should force a hand-off before its submit is planned, and the done-summary should be built from the executed step texts, not free model text.
+  - **Fixed (2026-11-21), three fixes:**
+    - **R2b** (see [[wiki/concepts/dom-agent/level-rules]]): a submit of a form with a secret field is now a hand-off.
+    - **Classifier fallback:** when the classifier returns outlier for a log-in/password/card request (EN or VI) on a page with a secret field, the server returns `refused / ui_sensitive_field`, so the panel hands off instead of saying "didn't understand" (`nodes/classify.py`).
+    - **`ui_secret_rules()` prompt rule:** "fill only the non-secret fields" and "never claim an unseen log-in / payment". It is sent only with v2 snapshots, so the embedded v1 prompt stays byte-pinned.
 
 Related: [[wiki/concepts/open-web-extension/accounts-and-quota]], [[wiki/concepts/dom-agent]], [[wiki/concepts/tool-chaining]].

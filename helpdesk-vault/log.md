@@ -196,3 +196,4 @@ Branch feature/dom-agent-ui-steps (plan helpdesk-vault/plans/dom-agent-ui-steps.
 - 2026-11-21 · status: project-status rewritten (extension complete on AWS incl. PR3/PR5′ + UI; SSM access; accounts; next = post-PR5′ bench, PR6 B8, PR4 discussion) → [[wiki/ops/project-status]]
 - 2026-11-21 ops: fix push_image NO_BUILD (sudo dropped it, host built and filled disk); prune old images after deploy; EBS 28→40 GB — [[deploy-aws]]
 - 2026-11-21 bench: ext bench after PR3+PR5′ on AWS f31e59d — 92/95 (page Q 25/25, abstain 5/5, next-page 10/10, handoff 7/10), $0.047 — [[extension-runtime]]
+- 2026-11-21 fix(ui-agent): log-in hand-off bugs from the PR5′ bench — R2b secret-form submit hand-off, outlier→hand-off on secret pages, ext-only secret/summary rules — [[level-rules]] [[extension-runtime]]

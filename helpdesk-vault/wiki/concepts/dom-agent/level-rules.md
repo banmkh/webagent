@@ -15,6 +15,7 @@ sources: ["src/copilot/ui_agent.py"]
 | R1 | target not in this request's snapshot | `ui_unknown_element` |
 | R2 | sensitive flag, password, `cc-*`/one-time autocomplete, card/otp/cvv name tokens | `ui_sensitive_field` |
 | R3 | cross-origin href/form action, `target=_blank`, `javascript:` etc. | `ui_cross_origin` |
+| R2b | a `ui_click` on the submit control of a form that holds an R2 field (same form action + method). Added 2026-11-21 after a bench run planned "Login" with the password still empty. The user types the secret and presses submit (`ui_agent.py` `_submits_secret_form`). | `ui_sensitive_field` |
 | R4 | tool/element mismatch, disabled, value too long, option missing | `ui_invalid_step` |
 | R5–R7 | guide `forbidden_paths`, pay/delete-account/change-password phrases, guide `L3`/`forbidden` | `ui_level_refused` |
 | S1 | structural base: same-origin link / plain button / toggle L1; submit or POST form L2; unknown role L2 | L1/L2 |
