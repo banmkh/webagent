@@ -46,6 +46,8 @@ export type PanelCommand =
   | { type: 'history' }
   | { type: 'clearHistory' }
   | { type: 'granted'; origin: string }
+  | { type: 'site'; tabId?: number }
+  | { type: 'pageText'; origin: string; on: boolean }
 
 export type StopReason =
   | 'done'
@@ -97,4 +99,13 @@ export interface PanelState {
   error: string | null
   history: Turn[] | null
   backend: string
+  // The panel's active tab, as THIS account sees it (computed by the service worker).
+  site: SiteStatus | null
+}
+
+export interface SiteStatus {
+  origin: string
+  granted: boolean // Chrome permission AND in this account's own allow list
+  denied: boolean // a site category WebAgent never works on
+  readText: boolean // page text may be sent for this site (per-site switch, default on)
 }

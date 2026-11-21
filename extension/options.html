@@ -8,17 +8,24 @@
 </head>
 <body>
 <main class="options">
-  <h1>WebAgent settings</h1>
-  <form id="backend-form">
+  <header class="options-hero">
+    <span class="logo" aria-hidden="true"></span>
+    <div><h1>WebAgent settings</h1><p class="brand-sub">Server, local sites and colours</p></div>
+  </header>
+  <form id="backend-form" class="options-card">
     <label for="backend">WebAgent server</label>
     <input id="backend" name="backend" type="url" required autocomplete="off" spellcheck="false">
     <p class="hint">Must be https (http is accepted only for this computer: localhost / 127.0.0.1).</p>
     <label for="allow">Local sites WebAgent may work on (one origin per line, optional)</label>
     <textarea id="allow" name="allow" rows="3" spellcheck="false" placeholder="http://localhost:5173"></textarea>
     <p class="hint">Only private or loopback origins belong here; the server must allow them too.</p>
-    <button type="submit">Save</button>
-    <p id="status" role="status"></p>
+    <div class="row"><button type="submit" class="primary">Save</button><p id="status" role="status"></p></div>
   </form>
+  <section class="options-card">
+    <h3>Colours</h3>
+    <div id="theme"></div>
+    <p class="hint">Coming later: use your own picture as the panel background.</p>
+  </section>
 </main>
 <script type="module" src="./src/options.ts"></script>
 </body>

@@ -130,6 +130,11 @@ class Browser:
     def __init__(self, chrome: str, ext_dir: Path, headed: bool, port: int = 9333):
         self.port = port
         self.udd = tempfile.mkdtemp(prefix="ext-e2e-")
+        # Load a private COPY of the build: a later `npm run build:bench` (another run, another
+        # backend) must never swap the extension under a browser that is still running.
+        self.ext_copy = tempfile.mkdtemp(prefix="ext-build-")
+        shutil.copytree(ext_dir, self.ext_copy, dirs_exist_ok=True)
+        ext_dir = Path(self.ext_copy)
         args = [chrome, "--no-first-run", "--no-default-browser-check", "--disable-gpu", "--no-sandbox",
                 f"--remote-debugging-port={port}", "--remote-allow-origins=*", f"--user-data-dir={self.udd}",
                 f"--disable-extensions-except={ext_dir}", f"--load-extension={ext_dir}",
@@ -199,6 +204,7 @@ class Browser:
         except subprocess.TimeoutExpired:
             self.proc.kill()
         shutil.rmtree(self.udd, ignore_errors=True)
+        shutil.rmtree(self.ext_copy, ignore_errors=True)
 
 
 # ── harness ───────────────────────────────────────────────────────────────────
@@ -369,7 +375,14 @@ def _zero_usage(h: Harness, url: str, name: str, expect: str) -> dict:
     h.reset()
     pg, tab = h.page(url)
     p = h.panel(tab, f"e2e:{name} sign me up", name)
-    p.wait(f"document.body.textContent.includes({json.dumps(expect)})", 20)
+    try:
+        p.wait(f"document.body.textContent.includes({json.dumps(expect)})", 20)
+    except TimeoutError:
+        h.shot(p, f"{name}-FAILED")
+        sw = h.br.sw()
+        dump = sw.ev("chrome.storage.session.get(null).then(x => JSON.stringify(Object.fromEntries(Object.entries(x).map(([k, v]) => [k, k.startsWith('loop:') ? {phase: v.phase, stop: v.stop, origin: v.origin, message: v.message} : v]))).slice(0, 1500))")
+        sw.close()
+        raise AssertionError("worker state: " + str(dump))
     chats = h.chats()
     assert_(len(chats) == 0, f"{len(chats)} /v1/chat calls; expected none")
     shot = h.shot(p, name)

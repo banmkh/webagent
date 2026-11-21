@@ -29,7 +29,8 @@ async function boot(opts: { granted?: string[] } = {}): Promise<Env> {
   const states: PanelState[] = []
   const fetches: Env['fetches'] = []
   const replies: Env['replies'] = []
-  const local: Record<string, unknown> = { backend: BACKEND }
+  // Account 'an' already allowed the page site (Chrome permission + its own allow list).
+  const local: Record<string, unknown> = { backend: BACKEND, siteGrants: { 'account:an': [PAGE] } }
   const session: Record<string, unknown> = {}
   const granted = new Set(opts.granted ?? [`${BACKEND}/*`, `${PAGE}/*`])
   let onConnect: ((p: unknown) => void) | null = null
@@ -280,5 +281,58 @@ describe('waitForReady (fake timers)', () => {
     await vi.advanceTimersByTimeAsync(2100)
     expect(got).toBeNull()
     vi.useRealTimers()
+  })
+})
+
+describe('per-account site allow list', () => {
+  it('another account on the same Chrome profile is asked again', async () => {
+    await env.send({ type: 'login', username: 'an', password: 'right-password' })
+    await env.send({ type: 'site', tabId: 5 })
+    expect(last().site).toMatchObject({ origin: PAGE, granted: true, denied: false })
+
+    await env.send({ type: 'logout' })
+    await env.send({ type: 'login', username: 'binh', password: 'right-password' })
+    await env.send({ type: 'site', tabId: 5 })
+    expect(last().site).toMatchObject({ origin: PAGE, granted: false })   // Chrome allows it, binh has not
+    await env.send({ type: 'start', text: 'add it', tabId: 5 })
+    expect(last().grant).toEqual({ origin: PAGE })
+    expect(env.fetches.filter((f) => f.path === '/v1/chat')).toHaveLength(0)
+
+    await env.send({ type: 'granted', origin: PAGE })                       // binh allows it for himself
+    expect((env.local.siteGrants as Record<string, string[]>)['account:binh']).toEqual([PAGE])
+    expect((env.local.siteGrants as Record<string, string[]>)['account:an']).toEqual([PAGE])
+    expect(last().site).toMatchObject({ granted: true })
+  })
+
+  it('a grant without the Chrome permission is ignored', async () => {
+    await env.send({ type: 'login', username: 'binh', password: 'right-password' })
+    await env.send({ type: 'granted', origin: 'https://not-permitted.example' })
+    expect((env.local.siteGrants as Record<string, string[]>)['account:binh']).toBeUndefined()
+  })
+
+  it('per-site page-text switch is reflected in the site status', async () => {
+    await env.send({ type: 'login', username: 'an', password: 'right-password' })
+    await env.send({ type: 'site', tabId: 5 })
+    await env.send({ type: 'pageText', origin: PAGE, on: false })
+    expect(last().site).toMatchObject({ readText: false })
+    expect(env.local.pageTextOff).toEqual([PAGE])
+  })
+
+  it('account keys separate accounts and guest devices', async () => {
+    const { accountKey } = await import('../service-worker')
+    expect(accountKey({ token: 't', kind: 'account', username: 'An' })).toBe('account:an')
+    expect(accountKey({ token: 'wa_pt_x', kind: 'guest', username: null, token_id: 'g1' })).toBe('guest:g1')
+    expect(accountKey(null)).toBeNull()
+  })
+})
+
+
+describe('concurrent commands', () => {
+  it('a hello racing a start never erases the reply', async () => {
+    await env.send({ type: 'login', username: 'an', password: 'right-password' })
+    env.replies.push({ status: 'answered', answer: 'Here you go.' })
+    await Promise.all([env.send({ type: 'hello', tabId: 5 }), env.send({ type: 'start', text: 'what is this?', tabId: 5 }),
+      env.send({ type: 'site', tabId: 5 })])
+    expect(last().turns.map((t) => t.role)).toEqual(['user', 'assistant'])
   })
 })

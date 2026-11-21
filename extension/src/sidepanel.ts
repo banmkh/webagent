@@ -3,6 +3,7 @@
 // panel never sees the token and re-renders the whole view from each PanelState it receives.
 import type { PanelCommand, PanelState } from './protocol'
 import { render, type LocalState, type PanelActions } from './panel-view'
+import { applyTheme, DEFAULT_THEME, loadTheme, normalizeTheme, saveTheme } from './theme'
 
 export function originPattern(origin: string): string {
   return `${new URL(origin).origin}/*`
@@ -40,12 +41,14 @@ export function mountPanel(doc: Document, rt: typeof chrome): { update(s: PanelS
       again.postMessage(cmd)
     }
   }
-  const local: LocalState = { authView: 'login', showHistory: false, draft: '' }
+  const local: LocalState = { authView: 'login', showHistory: false, draft: '', theme: DEFAULT_THEME, showTheme: false }
   let state: PanelState | null = null
 
   const paint = (): void => {
     if (!state) return
     const hadFocus = doc.activeElement?.getAttribute('name') === 'message'
+    const site = state.site ?? null
+    local.pageSite = site ? { origin: site.origin, on: site.readText, granted: site.granted, denied: site.denied } : null
     app.replaceChildren(render(doc, state, local, actions))
     if (hadFocus) (app.querySelector('textarea[name="message"]') as HTMLTextAreaElement | null)?.focus()
   }
@@ -93,37 +96,46 @@ export function mountPanel(doc: Document, rt: typeof chrome): { update(s: PanelS
     draft: (text) => {
       local.draft = text
     },
-    setPageText: async (origin, on) => {
-      const { pageTextOff } = await rt.storage.local.get('pageTextOff')
-      const off = new Set(Array.isArray(pageTextOff) ? (pageTextOff as string[]) : [])
-      if (on) off.delete(origin)
-      else off.add(origin)
-      await rt.storage.local.set({ pageTextOff: [...off] })
-      local.pageSite = { origin, on }
+    setPageText: (origin, on) => post({ type: 'pageText', origin, on }),
+    toggleTheme: () => {
+      local.showTheme = !local.showTheme
+      paint()
+    },
+    setTheme: (t) => {
+      local.theme = normalizeTheme(t)
+      applyTheme(doc, local.theme)
+      void saveTheme(rt, local.theme)
       paint()
     },
   }
 
-  // Which site the per-site "read page text" toggle refers to: the active tab's http(s) origin.
-  const refreshSite = async (): Promise<void> => {
+  // The site status (allowed for THIS account / not yet / never) comes from the worker, which alone
+  // knows the signed-in account; the panel only says which tab is active.
+  const activeTab = async (): Promise<number | undefined> => {
     try {
       const [tab] = await rt.tabs.query({ active: true, currentWindow: true })
-      const origin = tab?.url && /^https?:/.test(tab.url) ? new URL(tab.url).origin : ''
-      if (!origin) {
-        local.pageSite = null
-      } else {
-        const { pageTextOff } = await rt.storage.local.get('pageTextOff')
-        local.pageSite = { origin, on: !(Array.isArray(pageTextOff) && (pageTextOff as string[]).includes(origin)) }
-      }
+      return tab?.id
     } catch {
-      local.pageSite = null
+      return undefined
     }
-    paint()
   }
-  void refreshSite()
-  rt.tabs.onActivated?.addListener(() => void refreshSite())
-  rt.tabs.onUpdated?.addListener((_id, info) => {
-    if (info.url) void refreshSite()
+  rt.tabs.onActivated?.addListener((info) => post({ type: 'site', tabId: info.tabId }))
+  rt.tabs.onUpdated?.addListener((id, info) => {
+    if (info.url || info.status === 'complete') void activeTab().then((t) => t === id && post({ type: 'site', tabId: id }))
+  })
+  rt.permissions.onRemoved?.addListener(() => void activeTab().then((t) => post({ type: 'site', tabId: t })))
+
+  void loadTheme(rt).then((t) => {
+    local.theme = t
+    applyTheme(doc, t)
+    paint()
+  })
+  rt.storage.onChanged?.addListener((changes, area) => {
+    if (area === 'local' && changes.theme) {
+      local.theme = normalizeTheme(changes.theme.newValue)
+      applyTheme(doc, local.theme)
+      paint()
+    }
   })
 
   // Bench build only (`npm run build:bench`): sidepanel.html?tab=<id>&autostart=<msg>&rid=<run_id>

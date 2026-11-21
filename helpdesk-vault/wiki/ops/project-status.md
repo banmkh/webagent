@@ -63,6 +63,9 @@ Not in the stack:
    - Run the security-review agent on PR1/PR1b if the user wants it.
    - Restore the steam-clone passwords (backup in `bench-results/demo-2026-11-18/`) when the user says so.
 
+## Future (not scheduled)
+- Panel background from a user-uploaded picture (colour themes shipped 2026-11-21).
+
 ## Open decisions and known issues
 - PR4 (cross-origin navigation) is kept but must be discussed first.
 - A domain is optional. AWS credits do not cover Route 53 registration; sslip.io gives free TLS.

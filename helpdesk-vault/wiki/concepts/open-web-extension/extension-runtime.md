@@ -1,7 +1,7 @@
 ---
 type: concept
 tags: [extension, open-web, mv3, service-worker, content-script, loop, security, e2e]
-updated: 2026-11-20
+updated: 2026-11-21
 status: current
 sources: ["extension/public/manifest.json", "extension/src/service-worker.ts", "extension/src/loop.ts", "extension/src/content.ts", "extension/src/settle.ts", "extension/src/challenge.ts", "extension/src/denylist.ts", "extension/src/api.ts", "extension/src/panel-view.ts", "extension/src/sidepanel.ts", "extension/src/options.ts", "scripts/ext_e2e.py", "scripts/ext_e2e_stub.py"]
 ---
@@ -26,6 +26,32 @@ sources: ["extension/public/manifest.json", "extension/src/service-worker.ts", "
   - `optional_host_permissions` only, with a per-site grant button;
   - no `content_scripts` and no `externally_connectable`;
   - CSP `script-src 'self'; img-src 'self' data:; frame-src 'none'`.
+
+## Site permission: per account (2026-11-21)
+- **The rule.** WebAgent works on a site only if (a) Chrome granted the host permission **and** (b) the site is in the signed-in account's own allow list. Chrome permissions are per browser profile; the account list lives in `chrome.storage.local.siteGrants`, keyed `account:<username>` or `guest:<token_id>`.
+- **Effect.** Account A allowing a site never allows it for account B on the same Chrome. B sees "Allow on this site" again; Chrome does not prompt a second time, and the click records B's own consent.
+- **Grant handling.** `granted` is accepted only if Chrome really holds the permission. Bench origins are pre-granted for every account (bench build only).
+- **Site status.** The worker computes `PanelState.site {origin, granted, denied, readText}`, because only it knows the account. It does so on `hello`, on tab activation or navigation, and after sign-in, sign-out or a grant.
+- **Panel banner.** The panel shows the status **as soon as a site is opened**: an "Allow on this site" banner, a "does not work on …" notice for denied categories, or nothing when allowed. It no longer waits for a first message.
+
+## Panel look (2026-11-21)
+- **Components.**
+  - a gradient header (site host, avatar, quota meter);
+  - a welcome card with suggestion chips;
+  - bubbles with a bot avatar and a step timeline;
+  - a typing indicator (not a `.turn`) and citation chips;
+  - icon cards for confirm and hand-off, plus a rounded composer with a send/stop button.
+- **Icons.** They come from fixed SVG path data built with `createElementNS`; there is still no `innerHTML` anywhere.
+- **Colours** (`theme.ts`): six preset gradients or any custom accent (its partner is rotated 40° in hue), plus Auto / Light / Dark.
+  - Header ink is chosen for the best worst-case contrast across both gradient ends; every preset keeps at least 3:1 (tested).
+  - The theme is saved in `storage.local.theme` and shared by the panel and the options page. It is applied through CSS custom properties only.
+- **Future.** A user-uploaded picture as the panel background (roadmap).
+
+## Reliability lessons (2026-11-21)
+- **Idle worker.** MV3 stops an idle worker (~30 s), which disconnects the panel port. The panel now reconnects on demand and sends `hello` before the queued command. Before this, Send silently did nothing.
+- **Stale state over `await`.** Never write `panel = { ...panel, x: await f() }`: the spread captures the panel *before* the await and erased turns added by a concurrent command (a `hello` racing a `start` dropped the reply). Always await first, then merge; this is `refreshSite()`, covered by a concurrency test.
+- **Unexpected errors.** Any command error is logged and shown as a notice; the panel unblocks.
+- **E2E isolation.** Each e2e or bench browser loads a private copy of the build, so another `build:bench` cannot swap the extension mid-run.
 
 ## Loop (`loop.ts`)
 - Pure `nextAction(state, event) → {state, cmd}` plus a `Driver`.

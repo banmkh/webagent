@@ -8,11 +8,12 @@ const base: PanelState = {
   auth: { kind: 'account', username: 'an' }, connected: true, busy: false, turns: [], card: null, handoff: null,
   grant: null, quota: { limit: 200, used: 3, resets_at: '2026-11-21T00:00:00Z' }, error: null, history: null,
   backend: 'https://agent.example',
+  site: null,
 }
 const local = (): LocalState => ({ authView: 'login', showHistory: false, draft: '' })
 function actions(): PanelActions & Record<string, ReturnType<typeof vi.fn>> {
   const names = ['login', 'register', 'guest', 'logout', 'setAuthView', 'send', 'stop', 'confirm', 'cancel', 'resume',
-    'grantSite', 'connectBackend', 'openHistory', 'closeHistory', 'clearHistory', 'openOptions', 'draft', 'setPageText']
+    'grantSite', 'connectBackend', 'openHistory', 'closeHistory', 'clearHistory', 'openOptions', 'draft', 'setPageText', 'toggleTheme', 'setTheme']
   return Object.fromEntries(names.map((n) => [n, vi.fn()])) as never
 }
 const view = (s: Partial<PanelState>, a = actions(), l = local()) => render(document, { ...base, ...s }, l, a)
@@ -176,5 +177,55 @@ describe('panel connection', () => {
 
     expect(ports).toHaveLength(2)
     expect(ports[1].sent).toEqual([{ type: 'hello', tabId: 7 }, { type: 'start', text: 'add it', tabId: 7 }])
+  })
+})
+
+describe('panel: site status, colours, welcome', () => {
+  const site = (o: Partial<{ granted: boolean; denied: boolean; on: boolean }>) =>
+    ({ ...local(), pageSite: { origin: 'https://books.toscrape.com', on: true, granted: true, denied: false, ...o } })
+
+  it('an ungranted site shows Allow as soon as the panel opens (no message needed)', () => {
+    const a = actions()
+    const root = view({ turns: [] }, a, site({ granted: false }))
+    expect(root.querySelector('.site-banner')!.textContent).toContain('not enabled on books.toscrape.com')
+    click(root, 'grant')
+    expect(a.grantSite).toHaveBeenCalledWith('https://books.toscrape.com')
+  })
+
+  it('a granted site shows no banner; a denied site says so and offers no Allow', () => {
+    expect(view({}, actions(), site({ granted: true })).querySelector('.site-banner')).toBeNull()
+    const denied = view({}, actions(), site({ denied: true, granted: false }))
+    expect(denied.querySelector('.site-banner')!.textContent).toContain('does not work on')
+    expect(denied.querySelector('[data-action="grant"]')).toBeNull()
+    expect(denied.querySelector('[data-action="page-text"]')).toBeNull()
+  })
+
+  it('colour picker: presets, custom colour and mode call setTheme', () => {
+    const a = actions()
+    const root = view({}, a, { ...local(), showTheme: true, theme: { preset: 'ocean', accent: '#2563eb', mode: 'auto' } })
+    ;(root.querySelector('[data-preset="violet"]') as HTMLButtonElement).click()
+    expect(a.setTheme).toHaveBeenLastCalledWith({ preset: 'violet', accent: '#7c3aed', mode: 'auto' })
+    ;(root.querySelector('[data-mode="dark"]') as HTMLButtonElement).click()
+    expect(a.setTheme).toHaveBeenLastCalledWith({ preset: 'ocean', accent: '#2563eb', mode: 'dark' })
+    const pick = root.querySelector('[data-action="custom-colour"]') as HTMLInputElement
+    pick.value = '#ff8800'
+    pick.dispatchEvent(new Event('change'))
+    expect(a.setTheme).toHaveBeenLastCalledWith({ preset: 'custom', accent: '#ff8800', mode: 'auto' })
+  })
+
+  it('welcome chips send a suggestion; the typing indicator is not a turn', () => {
+    const a = actions()
+    const root = view({ turns: [] }, a)
+    ;(root.querySelector('.chip') as HTMLButtonElement).click()
+    expect(a.send).toHaveBeenCalledWith('Summarize this page')
+    const busy = view({ busy: true, turns: [{ role: 'user', text: 'hi' }] })
+    expect(busy.querySelector('.typing')).not.toBeNull()
+    expect([...busy.querySelectorAll('.turn')].map((t) => t.getAttribute('data-role'))).toEqual(['user'])
+  })
+
+  it('icons are SVG built without markup strings', () => {
+    const root = view({ turns: [{ role: 'assistant', text: 'x' }] })
+    expect(root.querySelectorAll('svg path').length).toBeGreaterThan(3)
+    expect(root.querySelector('[data-action="send"]')!.getAttribute('aria-label')).toBe('Send')
   })
 })

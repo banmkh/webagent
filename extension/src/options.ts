@@ -1,6 +1,8 @@
 // Options page: the backend URL (https only unless loopback) and optional local origins. Saving a
 // new backend requests that origin's host permission (a user gesture: the Save click).
 import { parseAllowOrigins, validateBackend } from './options-logic'
+import { icon, themePicker } from './panel-view'
+import { applyTheme, loadTheme, normalizeTheme, saveTheme, type Theme } from './theme'
 
 export async function saveOptions(
   rt: typeof chrome,
@@ -30,6 +32,20 @@ if (typeof document !== 'undefined' && typeof chrome !== 'undefined' && chrome.s
     backend.value = (v.backend as string) || __WEBAGENT_DEFAULT_BACKEND__
     allow.value = ((v.allowOrigins as string[]) ?? []).join('\n')
   })
+  // Colours: the same picker as the panel; saving reaches open panels through storage.onChanged.
+  document.querySelector('.options-hero .logo')?.append(icon(document, 'spark'))
+  const themeBox = document.getElementById('theme') as HTMLElement
+  const paintTheme = (t: Theme): void => {
+    applyTheme(document, t)
+    themeBox.replaceChildren(themePicker(document, { theme: t }, {
+      setTheme: (next) => {
+        const n = normalizeTheme(next)
+        void saveTheme(chrome, n)
+        paintTheme(n)
+      },
+    }))
+  }
+  void loadTheme(chrome).then(paintTheme)
   form.addEventListener('submit', (ev) => {
     ev.preventDefault()
     void saveOptions(chrome, backend.value, allow.value).then((r) => {

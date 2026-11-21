@@ -18,6 +18,65 @@ interface AuthRecord {
   token: string
   kind: 'account' | 'guest'
   username: string | null
+  token_id?: string
+}
+
+// Whose allow list applies: each WebAgent account (and each guest device token) has its own, so one
+// account allowing a site never allows it for another account on the same Chrome profile.
+export function accountKey(a: AuthRecord | null): string | null {
+  if (!a) return null
+  if (a.kind === 'account' && a.username) return `account:${a.username.toLowerCase()}`
+  return `guest:${a.token_id || a.token.slice(0, 18)}`
+}
+
+async function siteGrants(): Promise<Record<string, string[]>> {
+  const { siteGrants: g } = await chrome.storage.local.get('siteGrants')
+  return g && typeof g === 'object' ? (g as Record<string, string[]>) : {}
+}
+
+export async function accountAllows(origin: string): Promise<boolean> {
+  if (__WEBAGENT_BENCH_ORIGINS__.includes(origin)) return true // bench build: pre-granted test sites
+  const key = accountKey(await getAuth())
+  return !!key && ((await siteGrants())[key] ?? []).includes(origin)
+}
+
+async function allowForAccount(origin: string): Promise<void> {
+  const key = accountKey(await getAuth())
+  if (!key) return
+  const all = await siteGrants()
+  const list = new Set(all[key] ?? [])
+  list.add(origin)
+  await chrome.storage.local.set({ siteGrants: { ...all, [key]: [...list].slice(-500) } })
+}
+
+async function siteStatus(tabId: number | undefined): Promise<PanelState['site']> {
+  if (typeof tabId !== 'number' || tabId < 0) return null
+  let url = ''
+  try {
+    url = (await chrome.tabs.get(tabId)).url ?? ''
+  } catch {
+    return null
+  }
+  if (!/^https?:/.test(url)) return null
+  const origin = originOf(url)
+  const denied = isDeniedOrigin(origin, await allowOrigins())
+  const chromeOk = await chrome.permissions.contains({ origins: [`${origin}/*`] })
+  return {
+    origin,
+    denied,
+    granted: !denied && chromeOk && (await accountAllows(origin)),
+    readText: !(await pageTextOff()).includes(origin),
+  }
+}
+
+let siteTab: number | undefined
+
+// Await FIRST, then merge into the CURRENT panel. `panel = { ...panel, x: await f() }` spreads the
+// panel as it was before the await and silently erased turns a concurrent command had added
+// (a 'hello' racing a 'start' dropped the reply — found by the e2e smoke).
+async function refreshSite(): Promise<void> {
+  const site = await siteStatus(siteTab)
+  panel = { ...panel, site }
 }
 
 async function getAuth(): Promise<AuthRecord | null> {
@@ -65,6 +124,7 @@ let panel: PanelState = {
   error: null,
   history: null,
   backend: '',
+  site: null,
 }
 let loop: LoopState = initialState()
 let lastStart: { text: string; tabId: number; history: HistoryTurn[] } | null = null
@@ -222,7 +282,8 @@ function driverFor(tabId: number, nonce: string, client: Api): Driver {
   }
   return {
     async precheck(origin) {
-      const granted = await chrome.permissions.contains({ origins: [`${origin}/*`] })
+      // Allowed = Chrome's per-profile permission AND this account's own allow list.
+      const granted = (await chrome.permissions.contains({ origins: [`${origin}/*`] })) && (await accountAllows(origin))
       return { denied: isDeniedOrigin(origin, await allowOrigins()), granted }
     },
     async snapshot(query) {
@@ -344,19 +405,21 @@ async function refreshQuota(client?: Api): Promise<void> {
 
 async function signOutLocal(): Promise<void> {
   await chrome.storage.local.remove('auth')
-  panel = { ...panel, auth: { kind: 'none' }, quota: null, history: null }
+  panel = { ...panel, auth: { kind: 'none' }, quota: null, history: null, grant: null }
+  await refreshSite()
 }
 
-async function authenticate(fn: (a: Api) => Promise<{ token: string; kind: 'account' | 'guest'; username: string | null; quota: PanelState['quota'] }>): Promise<void> {
+async function authenticate(fn: (a: Api) => Promise<{ token: string; token_id?: string; kind: 'account' | 'guest'; username: string | null; quota: PanelState['quota'] }>): Promise<void> {
   try {
     const r = await fn(await api())
-    await chrome.storage.local.set({ auth: { token: r.token, kind: r.kind, username: r.username } satisfies AuthRecord })
+    await chrome.storage.local.set({ auth: { token: r.token, kind: r.kind, username: r.username, token_id: r.token_id } satisfies AuthRecord })
     panel = {
       ...panel,
       auth: r.kind === 'account' ? { kind: 'account', username: r.username ?? '' } : { kind: 'guest' },
       quota: r.quota,
       error: null,
     }
+    await refreshSite() // another account → its own allow list
   } catch (err) {
     const code = err instanceof Error && 'code' in err ? String((err as { code: string }).code) : 'network'
     panel = { ...panel, error: AUTH_ERRORS[code] ?? 'Could not reach the WebAgent server.' }
@@ -397,6 +460,8 @@ export async function handle(cmd: PanelCommand): Promise<void> {
       }
       await syncAuth()
       await refreshQuota()
+      siteTab = cmd.tabId ?? siteTab
+      await refreshSite()
       // A fresh worker (MV3 stops idle workers) picks the panel's tab loop back up from storage:
       // a card or handoff is shown again; a step that was in flight is reported as interrupted.
       if (loop.phase === 'IDLE' && typeof cmd.tabId === 'number' && cmd.tabId >= 0) {
@@ -441,7 +506,24 @@ export async function handle(cmd: PanelCommand): Promise<void> {
       push()
       await startLoop(cmd.text, cmd.tabId, cmd.runId)
       return
+    case 'site':
+      siteTab = cmd.tabId
+      await refreshSite()
+      break
+    case 'pageText': {
+      const off = new Set(await pageTextOff())
+      if (cmd.on) off.delete(cmd.origin)
+      else off.add(cmd.origin)
+      await chrome.storage.local.set({ pageTextOff: [...off] })
+      await refreshSite()
+      break
+    }
     case 'granted':
+      // The panel obtained Chrome's permission (user gesture); record THIS account's consent too.
+      if (!(await getAuth()) || !(await chrome.permissions.contains({ origins: [`${cmd.origin}/*`] }))) break
+      await allowForAccount(cmd.origin)
+      panel = { ...panel, grant: null }
+      await refreshSite()
       if (lastStart && cmd.origin === loop.origin) {
         panel = { ...panel, turns: panel.turns.slice(0, -2) } // drop the user turn + "needs permission" notice
         await startLoop(lastStart.text, lastStart.tabId)
@@ -482,7 +564,12 @@ if (typeof chrome !== 'undefined' && chrome.runtime?.onConnect) {
     ports.add(port)
     port.onDisconnect.addListener(() => ports.delete(port))
     port.onMessage.addListener((cmd: PanelCommand) => {
-      void handle(cmd)
+      // Never fail silently: an unexpected error becomes a visible notice and the panel unblocks.
+      handle(cmd).catch((err: unknown) => {
+        console.error('[webagent] command failed:', cmd.type, err instanceof Error ? err.message : String(err))
+        panel = { ...panel, busy: false, error: 'Something went wrong. Please try again.' }
+        push()
+      })
     })
   })
   chrome.sidePanel?.setPanelBehavior?.({ openPanelOnActionClick: true }).catch(() => undefined)
