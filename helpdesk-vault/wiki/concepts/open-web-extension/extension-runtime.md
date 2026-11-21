@@ -68,4 +68,17 @@ sources: ["extension/public/manifest.json", "extension/src/service-worker.ts", "
 - It needs **Chrome for Testing / Chromium**: branded Chrome 137+ ignores `--load-extension`. Without one, every case reports SKIPPED.
 - First green run: 2026-11-20, 10/10 three times.
 
+## First live benchmark (2026-11-21)
+
+`scripts/ext_bench.py` ran 14 tasks × 5 reps against the AWS server, with `glm-4.7-flash` planning and free Gemma for classification. The tasks are in `bench/ext/tasks.json`; the raw results are in local `bench-results/ext-bench-2026-11-21/`.
+
+**Totals:** 55/70 runs succeeded (79%, 95% CI 68–87%). The whole run cost **$0.057**: a median of $0.0004 and 4.5 s per run, with 194 LLM calls.
+
+| task group | success |
+|---|---|
+| single actions (open, filter, tick, select, add, type, navigate + act) | 45/45 |
+| password hand-off | 9/10 (the 1 miss: the classifier did not understand the request; nothing was filled) |
+| "go to the next page" | 1/10, a real loop bug: every snapshot is a new page, so the planner clicks Next again until the 8-step limit; the repeat guard cannot see it |
+| page question ("price of X?") | 0/5, expected: the server is page-blind until PR3/PR5′, so it answers from the KB and abstains |
+
 Related: [[wiki/concepts/open-web-extension/accounts-and-quota]], [[wiki/concepts/dom-agent]], [[wiki/concepts/tool-chaining]].
