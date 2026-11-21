@@ -131,3 +131,50 @@ describe('panel view', () => {
     expect(a.setPageText).toHaveBeenCalledWith('https://books.toscrape.com', false)
   })
 })
+
+describe('panel connection', () => {
+  it('reconnects after the service worker stops and still delivers the message', async () => {
+    const ports: Array<{ sent: unknown[]; dead: boolean; disconnect: () => void }> = []
+    const rt = {
+      runtime: {
+        connect: () => {
+          const listeners: Array<() => void> = []
+          const port = {
+            sent: [] as unknown[],
+            dead: false,
+            postMessage(m: unknown) {
+              if (port.dead) throw new Error('Attempting to use a disconnected port object')
+              port.sent.push(m)
+            },
+            onMessage: { addListener: () => undefined },
+            onDisconnect: { addListener: (fn: () => void) => listeners.push(fn) },
+            disconnect: () => {
+              port.dead = true
+              listeners.forEach((f) => f())
+            },
+          }
+          ports.push(port)
+          return port
+        },
+        openOptionsPage: async () => undefined,
+      },
+      tabs: { query: async () => [{ id: 7, url: 'https://shop.example/' }], onActivated: { addListener: () => undefined }, onUpdated: { addListener: () => undefined } },
+      storage: { local: { get: async () => ({}), set: async () => undefined } },
+      permissions: { request: async () => true },
+    } as unknown as typeof chrome
+    document.body.innerHTML = '<main id="app"></main>'
+    const panel = mountPanel(document, rt)
+    await new Promise((r) => setTimeout(r, 0))
+    panel.update({ ...base })
+    expect(ports).toHaveLength(1)
+
+    ports[0].disconnect() // Chrome stopped the idle worker
+    const ta = document.querySelector('textarea[name="message"]') as HTMLTextAreaElement
+    ta.value = 'add it'
+    ta.closest('form')!.dispatchEvent(new Event('submit', { cancelable: true }))
+    await new Promise((r) => setTimeout(r, 0))
+
+    expect(ports).toHaveLength(2)
+    expect(ports[1].sent).toEqual([{ type: 'hello', tabId: 7 }, { type: 'start', text: 'add it', tabId: 7 }])
+  })
+})

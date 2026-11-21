@@ -10,8 +10,36 @@ export function originPattern(origin: string): string {
 
 export function mountPanel(doc: Document, rt: typeof chrome): { update(s: PanelState): void } {
   const app = doc.getElementById('app') as HTMLElement
-  const port = rt.runtime.connect({ name: 'panel' })
-  const post = (cmd: PanelCommand): void => port.postMessage(cmd)
+  // MV3 stops an idle service worker (~30 s), which disconnects this port. Every send goes through
+  // `post`, which reconnects transparently (the fresh worker restores the tab's loop on hello) and
+  // retries once — without this, Send/Enter silently did nothing after the panel sat idle.
+  let port: chrome.runtime.Port | null = null
+  let lastHelloTab: number | undefined
+  const onMessage = (msg: { type: string; state?: PanelState }): void => handleMessage(msg)
+  const connect = (): chrome.runtime.Port => {
+    const p = rt.runtime.connect({ name: 'panel' })
+    p.onMessage.addListener(onMessage)
+    p.onDisconnect.addListener(() => {
+      if (port === p) port = null
+    })
+    port = p
+    return p
+  }
+  const post = (cmd: PanelCommand): void => {
+    if (cmd.type === 'hello') lastHelloTab = cmd.tabId
+    const fresh = port === null
+    const p = port ?? connect()
+    // A new worker knows nothing yet: say hello first so it restores auth and the tab's loop.
+    if (fresh && cmd.type !== 'hello') p.postMessage({ type: 'hello', tabId: lastHelloTab } satisfies PanelCommand)
+    try {
+      p.postMessage(cmd)
+    } catch {
+      port = null
+      const again = connect()
+      if (cmd.type !== 'hello') again.postMessage({ type: 'hello', tabId: lastHelloTab } satisfies PanelCommand)
+      again.postMessage(cmd)
+    }
+  }
   const local: LocalState = { authView: 'login', showHistory: false, draft: '' }
   let state: PanelState | null = null
 
@@ -108,7 +136,7 @@ export function mountPanel(doc: Document, rt: typeof chrome): { update(s: PanelS
     if (Number.isInteger(tabId) && tabId >= 0 && text) autostart = { tabId, text, runId: q.get('rid') ?? '' }
   }
 
-  port.onMessage.addListener((msg: { type: string; state?: PanelState }) => {
+  function handleMessage(msg: { type: string; state?: PanelState }): void {
     if (msg.type === 'state' && msg.state) {
       state = msg.state
       if (autostart && state.connected && state.auth.kind !== 'none') {
@@ -118,7 +146,8 @@ export function mountPanel(doc: Document, rt: typeof chrome): { update(s: PanelS
       }
       paint()
     }
-  })
+  }
+  connect()
   // Bench: the panel runs as a normal tab, so `?tab=` names the page tab instead of the active one.
   const benchTab = import.meta.env.MODE === 'bench' ? Number(new URLSearchParams(doc.defaultView?.location.search ?? '').get('tab')) : NaN
   if (Number.isInteger(benchTab) && benchTab >= 0) post({ type: 'hello', tabId: benchTab })

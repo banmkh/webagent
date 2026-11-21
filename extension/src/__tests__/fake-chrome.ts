@@ -49,6 +49,7 @@ export function fakeChrome(): FakeChrome {
       connect: vi.fn(() => ({
         postMessage: (m: unknown) => posted.push(m),
         onMessage: { addListener: (fn: (m: unknown) => void) => portListeners.push(fn) },
+        onDisconnect: { addListener: () => undefined },
       })),
     },
     storage: { local: area(local), session: area(session, failSessionSet) },
