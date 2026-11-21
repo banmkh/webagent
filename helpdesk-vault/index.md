@@ -35,7 +35,7 @@ Start: [[overview]] — end-to-end synthesis · [[wiki/ops/project-status]] — 
 - [[wiki/concepts/procedure-drafter|Procedure Drafter]] — partner document → reviewable procedures (KB page + UI-guide playbooks); ungrounded + risky step flags
 - [[wiki/concepts/conversation-memory|Conversation Memory]] — client-sends-history follow-up resolution
 - [[wiki/concepts/tool-chaining|Tool Chaining]] — host loop feeds `tool_results` back; `chain`/`done`, verbatim `$result:` refs
-- [[wiki/concepts/answer-planner|Answer Planner]] — extension questions: classify also plans (referents, standalone query, page/kb/ui_read steps); validated; evidence-id citations; 2 LLM calls
+- [[wiki/concepts/answer-planner|Answer Planner]] — extension questions: classify also plans (referents, standalone query, page/kb/ui_read steps); validated; evidence-id citations; 2 LLM calls; B8 eval 2026-11-21: 100% vs 0% page-blind, ties page-dump on short pages
 - [[wiki/concepts/capabilities-intent|Capabilities Intent]] — "what can you do?" answered deterministically from the request's catalog, pre-LLM short-circuit
 - [[wiki/concepts/dom-agent|DOM Agent]] — server plans one `ui_click/fill/select` per snapshot, widget executes; structural L1/L2/refuse levels, tighten-only guide, residual risks, measurements pending
 - [[wiki/concepts/open-web-extension|Open-web Extension]] — personal `wa_pt_` tokens, origin policy + sensitive-site denylist, challenge refusal, extension S3; off by default, embedded path pinned

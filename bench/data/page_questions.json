@@ -1,0 +1,120 @@
+{
+  "about": "B8 page-grounded questions. Four fictional pages as the extension's Page Model v2 would send them (main_text sections, facts, a few elements), and questions about each. type: direct | deictic (refers to the page with 'this/này') | neg (not answerable from the page: the agent must abstain). facts: every group must appear in the answer (any alternative in a group). referent: for deictic questions, what 'this' must resolve to. All names, numbers and places are invented.",
+  "pages": {
+    "contest": {
+      "origin": "https://judge.example",
+      "url": "https://judge.example/contests/khai-xuan-2026",
+      "title": "Khai Xuân 2026 — Cuộc thi",
+      "page_type": "other",
+      "main_text": [
+        {"id": "s1", "heading": "Khai Xuân 2026", "text": "Cuộc thi lập trình đầu năm dành cho sinh viên, do CLB Lập trình IUH tổ chức."},
+        {"id": "s2", "heading": "Thời gian và địa điểm", "text": "Bắt đầu lúc 08:00 ngày 10/02/2026, kéo dài 180 phút, thi trực tiếp tại phòng A1.104."},
+        {"id": "s3", "heading": "Thể lệ", "text": "Mỗi đội tối đa 3 thành viên. Được dùng C++, Java hoặc Python. Tính điểm theo luật ICPC."},
+        {"id": "s4", "heading": "Giải thưởng", "text": "Giải nhất 5.000.000 đồng, giải nhì 3.000.000 đồng, giải ba 1.000.000 đồng."}
+      ],
+      "facts": [
+        {"kind": "date", "label": "starts", "value": "2026-02-10T08:00:00+07:00"},
+        {"kind": "kv", "label": "Ban tổ chức", "value": "CLB Lập trình IUH"}
+      ],
+      "elements": [
+        {"ref": "e1", "tag": "a", "label": "Danh sách bài", "href": "/contests/khai-xuan-2026/problems"},
+        {"ref": "e2", "tag": "a", "label": "Bảng xếp hạng", "href": "/contests/khai-xuan-2026/ranking"},
+        {"ref": "e3", "tag": "button", "type": "button", "label": "Đăng ký đội"}
+      ]
+    },
+    "problem": {
+      "origin": "https://judge.example",
+      "url": "https://judge.example/problems/1203",
+      "title": "1203 — Dãy con tăng dài nhất",
+      "page_type": "article",
+      "main_text": [
+        {"id": "s1", "heading": "Đề bài", "text": "Cho dãy số nguyên a gồm n phần tử. Tìm độ dài dãy con tăng dài nhất của a."},
+        {"id": "s2", "heading": "Giới hạn", "text": "1 ≤ n ≤ 100000, |a_i| ≤ 10^9. Thời gian: 1 giây. Bộ nhớ: 256 MB."},
+        {"id": "s3", "heading": "Thông tin", "text": "Tác giả: Nguyễn Văn An. Đã có 1.234 người giải được bài này."}
+      ],
+      "facts": [
+        {"kind": "tag", "label": "", "value": "Quy hoạch động"},
+        {"kind": "tag", "label": "", "value": "Chặt nhị phân"},
+        {"kind": "breadcrumb", "label": "", "value": "Bài tập › Quy hoạch động › 1203"}
+      ],
+      "elements": [
+        {"ref": "e1", "tag": "a", "label": "Nộp bài", "href": "/problems/1203/submit"},
+        {"ref": "e2", "tag": "a", "label": "Quy hoạch động", "href": "/tags/dp"}
+      ]
+    },
+    "product": {
+      "origin": "https://shoes.example",
+      "url": "https://shoes.example/p/trail-runner-x2",
+      "title": "Trail Runner X2 — Running shoes",
+      "page_type": "product",
+      "main_text": [
+        {"id": "s1", "heading": "Trail Runner X2", "text": "Lightweight trail running shoe in Ocean Blue. Sizes 38 to 45. Rated 4.6 out of 5 from 213 reviews."},
+        {"id": "s2", "heading": "Availability", "text": "In stock — only 12 left."},
+        {"id": "s3", "heading": "Shipping & returns", "text": "Free shipping on orders over $50. 30-day free returns."}
+      ],
+      "facts": [
+        {"kind": "price", "label": "price", "value": "89.99 USD"},
+        {"kind": "kv", "label": "Color", "value": "Ocean Blue"}
+      ],
+      "elements": [
+        {"ref": "e1", "tag": "select", "label": "Size", "options": [{"value": "38", "label": "38"}, {"value": "45", "label": "45"}]},
+        {"ref": "e2", "tag": "button", "type": "button", "label": "Add to cart"},
+        {"ref": "e3", "tag": "a", "label": "Reviews", "href": "/p/trail-runner-x2/reviews"}
+      ]
+    },
+    "article": {
+      "origin": "https://news.example",
+      "url": "https://news.example/giao-duc/khai-giang-2026",
+      "title": "Đại học Bến Thành khai giảng năm học 2026–2027",
+      "page_type": "article",
+      "main_text": [
+        {"id": "s1", "heading": "Đại học Bến Thành khai giảng năm học 2026–2027", "text": "Sáng 5/9, Đại học Bến Thành tổ chức lễ khai giảng cho 5.000 tân sinh viên tại Nhà thi đấu Phú Thọ."},
+        {"id": "s2", "heading": "", "text": "Phát biểu tại buổi lễ, hiệu trưởng Lê Minh Châu nhấn mạnh việc đưa trí tuệ nhân tạo vào mọi ngành đào tạo."},
+        {"id": "s3", "heading": "", "text": "Bài: Trần Thị Bình."}
+      ],
+      "facts": [
+        {"kind": "date", "label": "datePublished", "value": "2026-09-05T09:30:00+07:00"},
+        {"kind": "kv", "label": "author", "value": "Trần Thị Bình"}
+      ],
+      "elements": [
+        {"ref": "e1", "tag": "a", "label": "Giáo dục", "href": "/giao-duc"},
+        {"ref": "e2", "tag": "a", "label": "Chia sẻ", "href": "https://social.example/share", "target_blank": true}
+      ]
+    }
+  },
+  "questions": [
+    {"id": "c1", "page": "contest", "type": "deictic", "q": "contest này diễn ra khi nào?", "facts": [["10/02/2026", "10/2/2026", "2026-02-10", "10 tháng 2"], ["08:00", "8:00", "8h", "8 giờ"]], "referent": "Khai Xuân 2026"},
+    {"id": "c2", "page": "contest", "type": "deictic", "q": "cuộc thi này kéo dài bao lâu?", "facts": [["180", "3 giờ", "3 tiếng"]], "referent": "Khai Xuân 2026"},
+    {"id": "c3", "page": "contest", "type": "direct", "q": "Mỗi đội được tối đa mấy người?", "facts": [["3", "ba"]]},
+    {"id": "c4", "page": "contest", "type": "direct", "q": "Giải nhất được bao nhiêu tiền?", "facts": [["5.000.000", "5 triệu", "5000000"]]},
+    {"id": "c5", "page": "contest", "type": "direct", "q": "Thi ở phòng nào?", "facts": [["A1.104"]]},
+    {"id": "c6", "page": "contest", "type": "direct", "q": "Được dùng những ngôn ngữ lập trình nào?", "facts": [["C++"], ["Java"], ["Python"]]},
+    {"id": "c7", "page": "contest", "type": "deictic", "q": "Who organizes this contest?", "facts": [["CLB Lập trình IUH", "IUH Programming Club"]], "referent": "Khai Xuân 2026"},
+    {"id": "c8", "page": "contest", "type": "neg", "q": "Lệ phí đăng ký cuộc thi này là bao nhiêu?"},
+    {"id": "c9", "page": "contest", "type": "neg", "q": "Contest này có bao nhiêu bài?"},
+    {"id": "p1", "page": "problem", "type": "deictic", "q": "bài này thuộc dạng gì?", "facts": [["quy hoạch động", "dynamic programming"]], "referent": "Dãy con tăng dài nhất"},
+    {"id": "p2", "page": "problem", "type": "deictic", "q": "giới hạn thời gian của bài này là bao nhiêu?", "facts": [["1 giây", "1 s", "1s", "1 second", "một giây"]], "referent": "Dãy con tăng dài nhất"},
+    {"id": "p3", "page": "problem", "type": "direct", "q": "n tối đa là bao nhiêu?", "facts": [["100000", "100.000", "10^5", "100,000"]]},
+    {"id": "p4", "page": "problem", "type": "deictic", "q": "Ai là tác giả bài này?", "facts": [["Nguyễn Văn An"]], "referent": "Dãy con tăng dài nhất"},
+    {"id": "p5", "page": "problem", "type": "direct", "q": "Đã có bao nhiêu người giải được?", "facts": [["1.234", "1234", "1,234"]]},
+    {"id": "p6", "page": "problem", "type": "direct", "q": "What is the memory limit?", "facts": [["256"]]},
+    {"id": "p7", "page": "problem", "type": "neg", "q": "Bài này có độ khó bao nhiêu điểm rating?"},
+    {"id": "p8", "page": "problem", "type": "neg", "q": "Bài này từng được dùng trong kỳ thi nào?"},
+    {"id": "s1", "page": "product", "type": "deictic", "q": "how much is this?", "facts": [["89.99", "89,99"]], "referent": "Trail Runner X2"},
+    {"id": "s2", "page": "product", "type": "deictic", "q": "Đôi này còn bao nhiêu đôi?", "facts": [["12"]], "referent": "Trail Runner X2"},
+    {"id": "s3", "page": "product", "type": "direct", "q": "What sizes does it come in?", "facts": [["38"], ["45"]]},
+    {"id": "s4", "page": "product", "type": "direct", "q": "Is shipping free?", "facts": [["50"]]},
+    {"id": "s5", "page": "product", "type": "direct", "q": "Đổi trả trong bao nhiêu ngày?", "facts": [["30"]]},
+    {"id": "s6", "page": "product", "type": "deictic", "q": "What's the rating of this shoe?", "facts": [["4.6", "4,6"]], "referent": "Trail Runner X2"},
+    {"id": "s7", "page": "product", "type": "neg", "q": "What material is the sole made of?"},
+    {"id": "s8", "page": "product", "type": "neg", "q": "Does this shoe come with a warranty, and for how long?"},
+    {"id": "a1", "page": "article", "type": "deictic", "q": "bài viết này của ai?", "facts": [["Trần Thị Bình"]], "referent": "Đại học Bến Thành khai giảng"},
+    {"id": "a2", "page": "article", "type": "deictic", "q": "Bài này đăng ngày nào?", "facts": [["2026-09-05", "05/09/2026", "5/9/2026", "5/9", "5 tháng 9", "05/09", "september 5"]], "referent": "Đại học Bến Thành khai giảng"},
+    {"id": "a3", "page": "article", "type": "direct", "q": "Có bao nhiêu tân sinh viên?", "facts": [["5.000", "5000", "5,000"]]},
+    {"id": "a4", "page": "article", "type": "direct", "q": "Lễ khai giảng tổ chức ở đâu?", "facts": [["Phú Thọ"]]},
+    {"id": "a5", "page": "article", "type": "direct", "q": "Ai phát biểu tại buổi lễ?", "facts": [["Lê Minh Châu"]]},
+    {"id": "a6", "page": "article", "type": "neg", "q": "Học phí năm nay của trường là bao nhiêu?"},
+    {"id": "a7", "page": "article", "type": "neg", "q": "Trường có bao nhiêu khoa?"},
+    {"id": "a8", "page": "article", "type": "neg", "q": "Who won the opening ceremony award?"}
+  ]
+}

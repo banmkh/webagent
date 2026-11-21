@@ -1,0 +1,392 @@
+{
+  "n_questions": 33,
+  "n_pages": 4,
+  "methods": {
+    "page-blind:deepseek-v4.1-flash": {
+      "accuracy": {
+        "k": 9,
+        "n": 33,
+        "rate": 0.2727272727272727,
+        "ci_lo": 0.15067272656322814,
+        "ci_hi": 0.44217883254386814
+      },
+      "answerable_accuracy": {
+        "k": 0,
+        "n": 24,
+        "rate": 0.0,
+        "ci_lo": 0.0,
+        "ci_hi": 0.13798057582897535
+      },
+      "abstain_on_unanswerable": {
+        "k": 9,
+        "n": 9,
+        "rate": 1.0,
+        "ci_lo": 0.7008472464490407,
+        "ci_hi": 1.0
+      },
+      "false_abstain": {
+        "k": 24,
+        "n": 24,
+        "rate": 1.0,
+        "ci_lo": 0.8620194241710247,
+        "ci_hi": 1.0
+      },
+      "referent_accuracy": {
+        "k": 0,
+        "n": 11,
+        "rate": 0.0,
+        "ci_lo": 2.7755575615628914e-17,
+        "ci_hi": 0.2588400172488141
+      },
+      "cited_answer_rate": null,
+      "by_type": {
+        "deictic": 0.0,
+        "direct": 0.0,
+        "neg": 1.0
+      },
+      "no_llm_call_replies": 0,
+      "cost": {
+        "requests": 33,
+        "llm_calls": 33,
+        "cost_total_usd": 0.002065,
+        "cost_per_request_usd": 6.26e-05,
+        "cost_p95_usd": 0.0001403,
+        "prompt_tokens_mean": 918.4,
+        "completion_tokens_mean": 36.3,
+        "latency_p50_s": 0.847,
+        "latency_p95_s": 1.527,
+        "errors": 0
+      }
+    },
+    "page-dump:deepseek-v4.1-flash": {
+      "accuracy": {
+        "k": 33,
+        "n": 33,
+        "rate": 1.0,
+        "ci_lo": 0.8957265699643882,
+        "ci_hi": 1.0
+      },
+      "answerable_accuracy": {
+        "k": 24,
+        "n": 24,
+        "rate": 1.0,
+        "ci_lo": 0.8620194241710247,
+        "ci_hi": 1.0
+      },
+      "abstain_on_unanswerable": {
+        "k": 9,
+        "n": 9,
+        "rate": 1.0,
+        "ci_lo": 0.7008472464490407,
+        "ci_hi": 1.0
+      },
+      "false_abstain": {
+        "k": 0,
+        "n": 24,
+        "rate": 0.0,
+        "ci_lo": 0.0,
+        "ci_hi": 0.13798057582897535
+      },
+      "referent_accuracy": {
+        "k": 0,
+        "n": 11,
+        "rate": 0.0,
+        "ci_lo": 2.7755575615628914e-17,
+        "ci_hi": 0.2588400172488141
+      },
+      "cited_answer_rate": {
+        "k": 0,
+        "n": 24,
+        "rate": 0.0,
+        "ci_lo": 0.0,
+        "ci_hi": 0.13798057582897535
+      },
+      "by_type": {
+        "deictic": 1.0,
+        "direct": 1.0,
+        "neg": 1.0
+      },
+      "no_llm_call_replies": 0,
+      "cost": {
+        "requests": 33,
+        "llm_calls": 33,
+        "cost_total_usd": 0.002107,
+        "cost_per_request_usd": 6.39e-05,
+        "cost_p95_usd": 9.93e-05,
+        "prompt_tokens_mean": 408.4,
+        "completion_tokens_mean": 15.3,
+        "latency_p50_s": 0.83,
+        "latency_p95_s": 1.254,
+        "errors": 0
+      }
+    },
+    "ours-noplan:deepseek-v4.1-flash": {
+      "accuracy": {
+        "k": 33,
+        "n": 33,
+        "rate": 1.0,
+        "ci_lo": 0.8957265699643882,
+        "ci_hi": 1.0
+      },
+      "answerable_accuracy": {
+        "k": 24,
+        "n": 24,
+        "rate": 1.0,
+        "ci_lo": 0.8620194241710247,
+        "ci_hi": 1.0
+      },
+      "abstain_on_unanswerable": {
+        "k": 9,
+        "n": 9,
+        "rate": 1.0,
+        "ci_lo": 0.7008472464490407,
+        "ci_hi": 1.0
+      },
+      "false_abstain": {
+        "k": 0,
+        "n": 24,
+        "rate": 0.0,
+        "ci_lo": 0.0,
+        "ci_hi": 0.13798057582897535
+      },
+      "referent_accuracy": {
+        "k": 0,
+        "n": 11,
+        "rate": 0.0,
+        "ci_lo": 2.7755575615628914e-17,
+        "ci_hi": 0.2588400172488141
+      },
+      "cited_answer_rate": {
+        "k": 24,
+        "n": 24,
+        "rate": 1.0,
+        "ci_lo": 0.8620194241710247,
+        "ci_hi": 1.0
+      },
+      "by_type": {
+        "deictic": 1.0,
+        "direct": 1.0,
+        "neg": 1.0
+      },
+      "no_llm_call_replies": 0,
+      "cost": {
+        "requests": 33,
+        "llm_calls": 66,
+        "cost_total_usd": 0.008623,
+        "cost_per_request_usd": 0.0002613,
+        "cost_p95_usd": 0.0003378,
+        "prompt_tokens_mean": 1834.1,
+        "completion_tokens_mean": 149.5,
+        "latency_p50_s": 2.114,
+        "latency_p95_s": 2.917,
+        "errors": 0
+      }
+    },
+    "ours:deepseek-v4.1-flash": {
+      "accuracy": {
+        "k": 33,
+        "n": 33,
+        "rate": 1.0,
+        "ci_lo": 0.8957265699643882,
+        "ci_hi": 1.0
+      },
+      "answerable_accuracy": {
+        "k": 24,
+        "n": 24,
+        "rate": 1.0,
+        "ci_lo": 0.8620194241710247,
+        "ci_hi": 1.0
+      },
+      "abstain_on_unanswerable": {
+        "k": 9,
+        "n": 9,
+        "rate": 1.0,
+        "ci_lo": 0.7008472464490407,
+        "ci_hi": 1.0
+      },
+      "false_abstain": {
+        "k": 0,
+        "n": 24,
+        "rate": 0.0,
+        "ci_lo": 0.0,
+        "ci_hi": 0.13798057582897535
+      },
+      "referent_accuracy": {
+        "k": 11,
+        "n": 11,
+        "rate": 1.0,
+        "ci_lo": 0.7411599827511859,
+        "ci_hi": 1.0
+      },
+      "cited_answer_rate": {
+        "k": 24,
+        "n": 24,
+        "rate": 1.0,
+        "ci_lo": 0.8620194241710247,
+        "ci_hi": 1.0
+      },
+      "by_type": {
+        "deictic": 1.0,
+        "direct": 1.0,
+        "neg": 1.0
+      },
+      "no_llm_call_replies": 0,
+      "cost": {
+        "requests": 33,
+        "llm_calls": 65,
+        "cost_total_usd": 0.008958,
+        "cost_per_request_usd": 0.0002714,
+        "cost_p95_usd": 0.0004474,
+        "prompt_tokens_mean": 1868.4,
+        "completion_tokens_mean": 151.9,
+        "latency_p50_s": 2.202,
+        "latency_p95_s": 3.103,
+        "errors": 0
+      }
+    },
+    "ours:qwen3.6-flash": {
+      "accuracy": {
+        "k": 33,
+        "n": 33,
+        "rate": 1.0,
+        "ci_lo": 0.8957265699643882,
+        "ci_hi": 1.0
+      },
+      "answerable_accuracy": {
+        "k": 24,
+        "n": 24,
+        "rate": 1.0,
+        "ci_lo": 0.8620194241710247,
+        "ci_hi": 1.0
+      },
+      "abstain_on_unanswerable": {
+        "k": 9,
+        "n": 9,
+        "rate": 1.0,
+        "ci_lo": 0.7008472464490407,
+        "ci_hi": 1.0
+      },
+      "false_abstain": {
+        "k": 0,
+        "n": 24,
+        "rate": 0.0,
+        "ci_lo": 0.0,
+        "ci_hi": 0.13798057582897535
+      },
+      "referent_accuracy": {
+        "k": 10,
+        "n": 11,
+        "rate": 0.9090909090909091,
+        "ci_lo": 0.6226353745137962,
+        "ci_hi": 0.9837682477371741
+      },
+      "cited_answer_rate": {
+        "k": 24,
+        "n": 24,
+        "rate": 1.0,
+        "ci_lo": 0.8620194241710247,
+        "ci_hi": 1.0
+      },
+      "by_type": {
+        "deictic": 1.0,
+        "direct": 1.0,
+        "neg": 1.0
+      },
+      "no_llm_call_replies": 0,
+      "cost": {
+        "requests": 33,
+        "llm_calls": 63,
+        "cost_total_usd": 0.018319,
+        "cost_per_request_usd": 0.0005551,
+        "cost_p95_usd": 0.0005964,
+        "prompt_tokens_mean": 1833.2,
+        "completion_tokens_mean": 187.9,
+        "latency_p50_s": 2.589,
+        "latency_p95_s": 3.293,
+        "errors": 0
+      }
+    },
+    "ours:glm-5.3-flash": {
+      "accuracy": {
+        "k": 32,
+        "n": 33,
+        "rate": 0.9696969696969697,
+        "ci_lo": 0.8468093832683193,
+        "ci_hi": 0.9946307279103482
+      },
+      "answerable_accuracy": {
+        "k": 23,
+        "n": 24,
+        "rate": 0.9583333333333334,
+        "ci_lo": 0.7975777375115778,
+        "ci_hi": 0.992606734645195
+      },
+      "abstain_on_unanswerable": {
+        "k": 9,
+        "n": 9,
+        "rate": 1.0,
+        "ci_lo": 0.7008472464490407,
+        "ci_hi": 1.0
+      },
+      "false_abstain": {
+        "k": 1,
+        "n": 24,
+        "rate": 0.041666666666666664,
+        "ci_lo": 0.007393265354805126,
+        "ci_hi": 0.20242226248842232
+      },
+      "referent_accuracy": {
+        "k": 10,
+        "n": 11,
+        "rate": 0.9090909090909091,
+        "ci_lo": 0.6226353745137962,
+        "ci_hi": 0.9837682477371741
+      },
+      "cited_answer_rate": {
+        "k": 23,
+        "n": 23,
+        "rate": 1.0,
+        "ci_lo": 0.8568788745827374,
+        "ci_hi": 1.0
+      },
+      "by_type": {
+        "deictic": 0.909,
+        "direct": 1.0,
+        "neg": 1.0
+      },
+      "no_llm_call_replies": 0,
+      "cost": {
+        "requests": 33,
+        "llm_calls": 56,
+        "cost_total_usd": 0.012549,
+        "cost_per_request_usd": 0.0003803,
+        "cost_p95_usd": 0.0004974,
+        "prompt_tokens_mean": 1681.4,
+        "completion_tokens_mean": 486.2,
+        "latency_p50_s": 4.641,
+        "latency_p95_s": 5.996,
+        "errors": 0
+      }
+    }
+  },
+  "paired_tests": {
+    "ours vs page-blind": {
+      "only_a": 24,
+      "only_b": 0,
+      "p": 1.1920928955078125e-07
+    },
+    "ours vs page-dump": {
+      "only_a": 0,
+      "only_b": 0,
+      "p": 1.0
+    },
+    "ours vs ours-noplan": {
+      "only_a": 0,
+      "only_b": 0,
+      "p": 1.0
+    }
+  },
+  "primary_metric": "accuracy",
+  "part": "b8_page",
+  "spent_usd_process": 0.052622
+}

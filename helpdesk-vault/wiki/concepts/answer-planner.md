@@ -45,3 +45,27 @@ A host **tool** source is not offered yet: the extension has no host tools. It i
 Tests: `tests/test_answer_plan.py` (21): end-to-end page answer with referent, a 2-call budget, offered-source prompt, fallbacks, abstain, citation filtering, selection, the embedded path unchanged, `ui_read` allow/deny matrix, no repeat after a UI step, injection, KB evidence.
 
 Related: [[wiki/concepts/open-web-extension/page-model]], [[wiki/knowledge/rag-pipeline]], [[wiki/concepts/abstain-and-critic]], [[wiki/concepts/conversation-memory]].
+
+## Evaluation: B8, page-grounded questions (2026-11-21)
+
+`bench/b8_page.py` ran over `bench/data/page_questions.json`: 4 fictional v2 pages and 33 questions (13 direct, 11 deictic, 9 unanswerable). The report is `bench/results/2026-11-21-b8/REPORT.md`; the run cost $0.053.
+
+| method (deepseek-v4.1-flash) | accuracy | referent | cited | $/q |
+|---|---|---|---|---|
+| page-blind (v1 snapshot, no KB) | 27%, all from abstaining (0% answerable) | — | — | 0.00006 |
+| page-dump (page in one prompt) | 100% | — | 0% | 0.00006 |
+| ours-noplan | 100% | — | 100% | 0.00026 |
+| **ours** | **100%** | **11/11** | 100% | 0.00027 |
+
+Ours on the other models:
+- qwen3.6-flash: 100%.
+- glm-5.3-flash: 97%. Its one miss was an empty classify completion that fell back to outlier.
+
+**Reading.** Page text is what makes page questions answerable: 0% → 100%. On short, clean pages the planner adds no accuracy over pasting the page into one prompt, at about 4× the cost and latency. That is a deliberate null result. The planner's value is:
+- verifiable citations;
+- explicit referents, which feed KB and `ui_read`;
+- the injection fence;
+- abstaining in code.
+
+The next B8 revision should add long pages beyond the section cap, injected page text, multi-turn referents, and KB / linked-page answers.
+
