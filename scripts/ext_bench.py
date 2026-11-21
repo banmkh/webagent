@@ -21,6 +21,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import re
 import os
 import secrets
 import shlex
@@ -51,6 +52,13 @@ STATE_JS = """(() => {
     answer: last ? last.querySelector('.turn-text').textContent : '',
   };
 })()"""
+
+
+ABSTAIN_RE = re.compile(
+    r"couldn.t find|could not find|don.t have (enough )?information|not (mentioned|listed|stated|available) on|"
+    r"no information|does not (say|mention|list)|doesn.t (say|mention|list)|không tìm thấy|không có thông tin",
+    re.IGNORECASE,
+)
 
 
 def wilson(k: int, n: int, z: float = 1.96) -> tuple[float, float]:
@@ -163,6 +171,8 @@ class Bench:
             success = outcome == "done" and check is True
         elif task["expect"] == "handoff":
             success = outcome == "handoff" and check is not False
+        elif task["expect"] == "abstain":  # the answer is not on the page: it must say so, not invent
+            success = outcome == "done" and bool(ABSTAIN_RE.search(answer))
         else:  # answer
             success = outcome == "done" and task["answer_contains"].lower() in answer.lower()
         url = ""

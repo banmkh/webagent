@@ -41,6 +41,7 @@ from copilot.guardrails import (
     enforce_verification,
 )
 from copilot.narrate import narrate_result
+from copilot.nodes.answer_plan import answer_plan_node
 from copilot.nodes.classify import classify_node
 from copilot.nodes.evaluate import evaluate_node
 from copilot.nodes.execute import execute_node
@@ -70,6 +71,7 @@ from copilot.site_profile import site_profile
 from copilot.state import CopilotState
 from copilot.store import PlanConflict, PlanNotFound
 from copilot.ui_agent import UiRefusal, action_from_ui_snapshot, validate_ui_args
+from copilot.ui_page_model import has_page_text
 from copilot.ui_origin import guide_for, origin_allowed
 
 
@@ -78,8 +80,17 @@ def _after_classify(state: CopilotState) -> str:
     if state.get("category") == "action":
         return "build_plan"
     if state.get("category") == "question":
-        return "retrieve"
+        # Page Model v2 text present (extension) → the answer planner; otherwise the KB path.
+        return "plan_answer" if has_page_text(state.get("dom_snapshot")) else "retrieve"
     return "respond"
+
+
+def _after_answer_plan(state: CopilotState) -> str:
+    if state.get("category") == "action":  # ui_read: open one linked page, answer on the next turn
+        return "build_plan"
+    if state.get("status") == STATUS_ANSWERED:  # no evidence → page abstain, 0 further LLM calls
+        return "respond"
+    return "generate"
 
 
 def _after_retrieve(state: CopilotState) -> str:
@@ -128,6 +139,8 @@ def build_graph() -> Any:
     g.add_node("execute", trace.traced_node("execute", execute_node))
     g.add_node("respond", trace.traced_node("respond", respond_node))
     g.add_node("retrieve", trace.traced_node("retrieve", retrieve_node))
+    # Node named "plan_answer": "answer_plan" is a state key (LangGraph forbids the clash).
+    g.add_node("plan_answer", trace.traced_node("plan_answer", answer_plan_node))
     g.add_node("generate", trace.traced_node("generate", generate_node))
     g.add_node("evaluate", trace.traced_node("evaluate", evaluate_node))
     g.add_node("manager", trace.traced_node("manager", manager_node))
@@ -136,7 +149,12 @@ def build_graph() -> Any:
     g.add_conditional_edges(
         "classify",
         _after_classify,
-        {"build_plan": "build_plan", "retrieve": "retrieve", "respond": "respond"},
+        {"build_plan": "build_plan", "retrieve": "retrieve", "plan_answer": "plan_answer", "respond": "respond"},
+    )
+    g.add_conditional_edges(
+        "plan_answer",
+        _after_answer_plan,
+        {"build_plan": "build_plan", "generate": "generate", "respond": "respond"},
     )
     g.add_edge("build_plan", "guard")
     g.add_conditional_edges(

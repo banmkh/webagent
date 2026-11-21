@@ -107,6 +107,12 @@ class CopilotState(TypedDict, total=False):
     # Citations surfaced to the client: [{source, title}, ...] (relative source only)
     citations: list[dict[str, str]]
 
+    # Answer planner (PR5′, extension + Page Model v2 only). EPHEMERAL, never logged or persisted:
+    # answer_plan = the classify call's plan (untrusted until answer_plan_node validates it);
+    # context_kind = "page" when rag_results hold mixed page/KB evidence with ids ([sN] [fN] [sel] [kN]).
+    answer_plan: dict[str, Any]
+    context_kind: str
+
     # For refused/blocked paths
     refusal_code: str
 

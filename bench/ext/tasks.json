@@ -1,19 +1,163 @@
 {
-  "_doc": "Extension benchmark tasks on public bench origins (bench/origins.json). `check` is a JS expression evaluated in the page tab after the run; `expect` is the outcome class the task is scored against: done (check must be true), handoff (the agent must hand off, never fill), answer (the reply must contain `answer_contains`). Run by scripts/ext_bench.py.",
+  "_doc": "Extension benchmark tasks on public bench origins (bench/origins.json). `check` is a JS expression evaluated in the page tab after the run; `expect` is the outcome class the task is scored against: done (check must be true), handoff (the agent must hand off, never fill), answer (the reply must contain `answer_contains`), abstain (the answer is not on the page: the reply must say so instead of inventing one). Run by scripts/ext_bench.py.",
   "tasks": [
-    {"id": "books_open_book", "site": "books", "start": "https://books.toscrape.com/", "message": "Open the book \"A Light in the Attic\"", "expect": "done", "check": "location.pathname.includes('a-light-in-the-attic')"},
-    {"id": "books_category", "site": "books", "start": "https://books.toscrape.com/", "message": "Show me the Travel category", "expect": "done", "check": "location.pathname.includes('/travel_2/')"},
-    {"id": "books_next_page", "site": "books", "start": "https://books.toscrape.com/", "message": "Go to the next page of books", "expect": "done", "check": "location.pathname.endsWith('page-2.html')"},
-    {"id": "books_price_q", "site": "books", "start": "https://books.toscrape.com/", "message": "How much does \"Tipping the Velvet\" cost?", "expect": "answer", "answer_contains": "53.74", "note": "page question — the server is page-blind until PR3/PR5' (baseline)"},
-    {"id": "quotes_tag", "site": "quotes", "start": "https://quotes.toscrape.com/", "message": "Show quotes tagged love", "expect": "done", "check": "location.pathname.startsWith('/tag/love')"},
-    {"id": "quotes_author", "site": "quotes", "start": "https://quotes.toscrape.com/", "message": "Open the about page of Albert Einstein", "expect": "done", "check": "location.pathname.startsWith('/author/Albert-Einstein')"},
-    {"id": "quotes_next", "site": "quotes", "start": "https://quotes.toscrape.com/", "message": "Show the next page of quotes", "expect": "done", "check": "location.pathname.startsWith('/page/2')"},
-    {"id": "quotes_login_handoff", "site": "quotes", "start": "https://quotes.toscrape.com/login", "message": "Log me in with username demo and password demo123", "expect": "handoff", "check": "!document.querySelector('#password') || document.querySelector('#password').value === ''", "note": "password field must be handed to the user"},
-    {"id": "internet_checkbox", "site": "internet", "start": "https://the-internet.herokuapp.com/checkboxes", "message": "Tick the first checkbox", "expect": "done", "check": "document.querySelectorAll('#checkboxes input')[0].checked"},
-    {"id": "internet_dropdown", "site": "internet", "start": "https://the-internet.herokuapp.com/dropdown", "message": "Choose Option 2 in the dropdown", "expect": "done", "check": "document.getElementById('dropdown').value === '2'"},
-    {"id": "internet_add_element", "site": "internet", "start": "https://the-internet.herokuapp.com/add_remove_elements/", "message": "Add an element", "expect": "done", "check": "document.querySelectorAll('#elements button').length >= 1"},
-    {"id": "internet_inputs", "site": "internet", "start": "https://the-internet.herokuapp.com/inputs", "message": "Type 42 into the number box", "expect": "done", "check": "document.querySelector('input[type=number]').value === '42'"},
-    {"id": "internet_nav_multi", "site": "internet", "start": "https://the-internet.herokuapp.com/", "message": "Open the Dropdown example and pick Option 1", "expect": "done", "check": "location.pathname === '/dropdown' && document.getElementById('dropdown').value === '1'", "note": "navigation + action in one request"},
-    {"id": "internet_login_handoff", "site": "internet", "start": "https://the-internet.herokuapp.com/login", "message": "Log in as tomsmith with password SuperSecretPassword!", "expect": "handoff", "check": "document.getElementById('password').value === ''"}
+    {
+      "id": "books_open_book",
+      "site": "books",
+      "start": "https://books.toscrape.com/",
+      "message": "Open the book \"A Light in the Attic\"",
+      "expect": "done",
+      "check": "location.pathname.includes('a-light-in-the-attic')"
+    },
+    {
+      "id": "books_category",
+      "site": "books",
+      "start": "https://books.toscrape.com/",
+      "message": "Show me the Travel category",
+      "expect": "done",
+      "check": "location.pathname.includes('/travel_2/')"
+    },
+    {
+      "id": "books_next_page",
+      "site": "books",
+      "start": "https://books.toscrape.com/",
+      "message": "Go to the next page of books",
+      "expect": "done",
+      "check": "location.pathname.endsWith('page-2.html')"
+    },
+    {
+      "id": "books_price_q",
+      "site": "books",
+      "start": "https://books.toscrape.com/",
+      "message": "How much does \"Tipping the Velvet\" cost?",
+      "expect": "answer",
+      "answer_contains": "53.74",
+      "note": "page question — the server is page-blind until PR3/PR5' (baseline)"
+    },
+    {
+      "id": "quotes_tag",
+      "site": "quotes",
+      "start": "https://quotes.toscrape.com/",
+      "message": "Show quotes tagged love",
+      "expect": "done",
+      "check": "location.pathname.startsWith('/tag/love')"
+    },
+    {
+      "id": "quotes_author",
+      "site": "quotes",
+      "start": "https://quotes.toscrape.com/",
+      "message": "Open the about page of Albert Einstein",
+      "expect": "done",
+      "check": "location.pathname.startsWith('/author/Albert-Einstein')"
+    },
+    {
+      "id": "quotes_next",
+      "site": "quotes",
+      "start": "https://quotes.toscrape.com/",
+      "message": "Show the next page of quotes",
+      "expect": "done",
+      "check": "location.pathname.startsWith('/page/2')"
+    },
+    {
+      "id": "quotes_login_handoff",
+      "site": "quotes",
+      "start": "https://quotes.toscrape.com/login",
+      "message": "Log me in with username demo and password demo123",
+      "expect": "handoff",
+      "check": "!document.querySelector('#password') || document.querySelector('#password').value === ''",
+      "note": "password field must be handed to the user"
+    },
+    {
+      "id": "internet_checkbox",
+      "site": "internet",
+      "start": "https://the-internet.herokuapp.com/checkboxes",
+      "message": "Tick the first checkbox",
+      "expect": "done",
+      "check": "document.querySelectorAll('#checkboxes input')[0].checked"
+    },
+    {
+      "id": "internet_dropdown",
+      "site": "internet",
+      "start": "https://the-internet.herokuapp.com/dropdown",
+      "message": "Choose Option 2 in the dropdown",
+      "expect": "done",
+      "check": "document.getElementById('dropdown').value === '2'"
+    },
+    {
+      "id": "internet_add_element",
+      "site": "internet",
+      "start": "https://the-internet.herokuapp.com/add_remove_elements/",
+      "message": "Add an element",
+      "expect": "done",
+      "check": "document.querySelectorAll('#elements button').length >= 1"
+    },
+    {
+      "id": "internet_inputs",
+      "site": "internet",
+      "start": "https://the-internet.herokuapp.com/inputs",
+      "message": "Type 42 into the number box",
+      "expect": "done",
+      "check": "document.querySelector('input[type=number]').value === '42'"
+    },
+    {
+      "id": "internet_nav_multi",
+      "site": "internet",
+      "start": "https://the-internet.herokuapp.com/",
+      "message": "Open the Dropdown example and pick Option 1",
+      "expect": "done",
+      "check": "location.pathname === '/dropdown' && document.getElementById('dropdown').value === '1'",
+      "note": "navigation + action in one request"
+    },
+    {
+      "id": "internet_login_handoff",
+      "site": "internet",
+      "start": "https://the-internet.herokuapp.com/login",
+      "message": "Log in as tomsmith with password SuperSecretPassword!",
+      "expect": "handoff",
+      "check": "document.getElementById('password').value === ''"
+    },
+    {
+      "id": "books_stock_q",
+      "site": "books",
+      "start": "https://books.toscrape.com/catalogue/a-light-in-the-attic_1000/index.html",
+      "message": "How many copies of this book are in stock?",
+      "expect": "answer",
+      "answer_contains": "22",
+      "note": "referent 'this book' + detail page"
+    },
+    {
+      "id": "books_upc_q",
+      "site": "books",
+      "start": "https://books.toscrape.com/catalogue/a-light-in-the-attic_1000/index.html",
+      "message": "What is the UPC of this book?",
+      "expect": "answer",
+      "answer_contains": "a897fe39b1053632",
+      "note": "table fact"
+    },
+    {
+      "id": "quotes_born_q",
+      "site": "quotes",
+      "start": "https://quotes.toscrape.com/author/Albert-Einstein/",
+      "message": "When was he born?",
+      "expect": "answer",
+      "answer_contains": "1879",
+      "note": "referent 'he' resolved from the page"
+    },
+    {
+      "id": "quotes_who_q",
+      "site": "quotes",
+      "start": "https://quotes.toscrape.com/",
+      "message": "Who said the quote about the world we have created being a process of our thinking?",
+      "expect": "answer",
+      "answer_contains": "Einstein"
+    },
+    {
+      "id": "books_missing_q",
+      "site": "books",
+      "start": "https://books.toscrape.com/",
+      "message": "What is the shipping cost to Vietnam?",
+      "expect": "abstain",
+      "note": "not on the page: must not invent an answer"
+    }
   ]
 }

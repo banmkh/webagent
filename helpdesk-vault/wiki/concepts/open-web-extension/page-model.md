@@ -10,7 +10,7 @@ sources: ["src/copilot/ui_page_model.py", "src/copilot/ui_agent.py", "src/copilo
 
 **TL;DR:** a v1 snapshot lists only the page's **controls**. The agent could click "next" but could not answer "how much is this book?": the live bench scored 0/5, because the question fell through to the KB and the agent abstained. In v2 the extension also sends what the page **says**: `main_text` sections, structured `facts` and the user's `selection`. These are PII-masked on the client and rendered as untrusted data inside the snapshot fence.
 - v2 is extension-only. The embedded widget and its pinned v1 path are untouched.
-- PR3 is perception only: the page text now reaches the planner prompt. Answering from it with citations is PR5′ ([[plans/page-aware-planner-aws]]).
+- PR3 is perception only: the page text now reaches the planner prompt. Answering from it with citations: [[wiki/concepts/answer-planner]] (PR5′).
 
 ## What the extension sends (`extension/src/page-model.ts`)
 
