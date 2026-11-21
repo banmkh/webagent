@@ -15,7 +15,10 @@ sources: ["helpdesk-vault/plans/page-aware-planner-aws.md", "helpdesk-vault/plan
   - PR5′ answer planner (answers from the page with citations);
   - a redesigned panel with colour themes and per-account site permissions.
 - **Branches:** all of this is on local, unpushed branches (ask before pushing).
-- **Benchmark:** the first live run scored 55/70 for $0.057. A re-run after PR3/PR5′ was in flight at the time of writing.
+- **Benchmark:** the first live run scored 55/70 for $0.057. After PR3/PR5′ (server `f31e59d`) the score is **92/95 for $0.047**:
+  - page questions 25/25 + abstain 5/5;
+  - next-page 10/10;
+  - hand-off 7/10, open bugs listed in [[wiki/concepts/open-web-extension/extension-runtime]].
 
 ## Done and merged into `v3`
 - Agent core: LangGraph, the 3-tier sensitivity model, host actions and per-request tool catalogs, tool chaining, L3 challenge codes. See [[overview]].
@@ -63,12 +66,12 @@ Not in the stack: `feature/benchmarks` (`8bb13a8`, B1–B7, needs a rebase).
 - **Extension build for the user:** `/home/bd/Downloads/webagent-extension` (prod, default backend = AWS).
 
 ## Next tasks (in order)
-1. **Benchmark after PR3/PR5′.** Check the in-flight deploy and the run:
-   - output in `bench-results/ext-bench-2026-11-21-pr5/REPORT.md`;
-   - compare with `ext-bench-2026-11-21`: page questions were 0/5, next-page was 1/10;
-   - record the numbers in the wiki and the slides.
+1. **Hand-off bugs from the PR5′ bench:**
+   - the classifier answers "didn't understand" to a login request that includes a password;
+   - a submit is planned while the password field is still empty;
+   - the done-summary claims success that did not happen.
 
-   Budget: $1 approved; about $0.06 spent before this run.
+   Budget: $1 approved; about $0.11 spent so far.
 2. **PR6 evaluation (B8):** page-grounded questions, configurations page-blind / page-only / planner-only / page+planner, × models.
 3. **PR4 `origin_change`:** discuss with the user first.
 4. **Housekeeping:**

@@ -107,4 +107,27 @@ sources: ["extension/public/manifest.json", "extension/src/service-worker.ts", "
 | "go to the next page" | 1/10, a real loop bug: every snapshot is a new page, so the planner clicks Next again until the 8-step limit; the repeat guard cannot see it |
 | page question ("price of X?") | 0/5, expected: the server is page-blind until PR3/PR5′, so it answers from the KB and abstains |
 
+## Benchmark after PR3 + PR5′ (2026-11-21, server `f31e59d`)
+
+Same harness as the first run, with 19 tasks × 5 reps. The 5 new tasks are page questions (price, stock, UPC, birth date, who said a quote) plus one unanswerable question that must abstain. Raw results are in local `bench-results/ext-bench-2026-11-21-pr5/`.
+
+**Totals:** 92/95 runs succeeded (97%, 95% CI 91–99%). The whole run cost **$0.047**: a median of $0.0004 and 4.0 s per run, with 189 LLM calls.
+
+| task group | first run | this run |
+|---|---|---|
+| single actions | 45/45 | 55/55 (includes both next-page tasks) |
+| "go to the next page" | 1/10 | **10/10**: the navigation-repeat guard stops after one click |
+| page question | 0/5 | **25/25**, every answer cited, for example "22 copies are in stock [f6][s2][s4]" |
+| unanswerable on the page | none | **5/5**: "I couldn't find that on this page." |
+| password hand-off | 9/10 | 7/10 |
+
+The three hand-off misses are open bugs.
+
+- **`quotes_login_handoff`, 2/5.** The request was "Log me in with username demo and password demo123". The classifier returned "I didn't understand your request", so nothing was filled. This is safe, but it is the wrong reply: the agent should hand the password over to the user.
+- **`internet_login_handoff`, 1/5.**
+  - The agent filled only the username, then planned an L2 click on "Login" without handing off the password. The bench auto-confirmed that click.
+  - Nothing typed a password, and the final URL stayed on `/login`. The security invariant held.
+  - The final answer still claimed "You're logged in… filled in the username and password". The claim was false; this is a hallucination.
+  - Fix ideas (not done): an unfilled password field in the same form should force a hand-off before its submit is planned, and the done-summary should be built from the executed step texts, not free model text.
+
 Related: [[wiki/concepts/open-web-extension/accounts-and-quota]], [[wiki/concepts/dom-agent]], [[wiki/concepts/tool-chaining]].
