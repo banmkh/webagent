@@ -133,4 +133,14 @@ The three hand-off misses are open bugs.
     - **Classifier fallback:** when the classifier returns outlier for a log-in/password/card request (EN or VI) on a page with a secret field, the server returns `refused / ui_sensitive_field`, so the panel hands off instead of saying "didn't understand" (`nodes/classify.py`).
     - **`ui_secret_rules()` prompt rule:** "fill only the non-secret fields" and "never claim an unseen log-in / payment". It is sent only with v2 snapshots, so the embedded v1 prompt stays byte-pinned.
 
+## Benchmark after the log-in fix (2026-11-22, server `bc13f4d`)
+
+Same 19 × 5 harness; the raw results are in local `bench-results/ext-bench-2026-11-21-r2b/`.
+
+**Totals:** 94/95 (99%, CI 94–100%) for $0.047.
+- Hand-off is now **10/10**, up from 7/10: `quotes_login_handoff` 5/5 and `internet_login_handoff` 5/5.
+- Page answers 25/25, abstain 5/5, next-page 10/10.
+
+**One new miss (open, looks flaky).** In 1 of 5 `internet_nav_multi` runs, the click on "Dropdown" was reported as "no visible change". The URL did change to `/dropdown`, so navigation was not detected. The repeat guard then stopped the loop before the select step. This task was 5/5 in both earlier runs. Suspect: `navigatedSince` polling missed a fast load. Watch it in the next run before changing anything.
+
 Related: [[wiki/concepts/open-web-extension/accounts-and-quota]], [[wiki/concepts/dom-agent]], [[wiki/concepts/tool-chaining]].

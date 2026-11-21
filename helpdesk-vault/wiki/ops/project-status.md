@@ -66,13 +66,16 @@ Not in the stack: `feature/benchmarks` (`8bb13a8`, B1–B7, needs a rebase).
 - **Extension build for the user:** `/home/bd/Downloads/webagent-extension` (prod, default backend = AWS).
 
 ## Next tasks (in order)
-1. **Hand-off bugs from the PR5′ bench:**
-   - the classifier answers "didn't understand" to a login request that includes a password;
-   - a submit is planned while the password field is still empty;
-   - the done-summary claims success that did not happen.
+1. **Done 2026-11-22:**
+   - the hand-off fix (bench 94/95, hand-off 10/10);
+   - B8 (`bench/results/2026-11-21-b8/REPORT.md`): ours 100%, page-blind 0% answerable; page-dump ties on short pages.
 
-   Budget: $1 approved; about $0.11 spent so far.
-2. **PR6 evaluation (B8):** page-grounded questions, configurations page-blind / page-only / planner-only / page+planner, × models.
+   Open items:
+   - a flaky nav-detection miss in `internet_nav_multi`;
+   - a harder B8 revision: long pages, injection, multi-turn, KB / linked page.
+
+   About $0.21 of the $1 approval is spent.
+2. **Server is STOPPED.** Start it with `aws ec2 start-instances --instance-ids i-0e3f7f89b5869008f --region ap-southeast-2`. The Elastic IP is kept, and the stack restarts on boot.
 3. **PR4 `origin_change`:** discuss with the user first.
 4. **Housekeeping:**
    - ask before pushing the stack;

@@ -198,3 +198,4 @@ Branch feature/dom-agent-ui-steps (plan helpdesk-vault/plans/dom-agent-ui-steps.
 - 2026-11-21 bench: ext bench after PR3+PR5′ on AWS f31e59d — 92/95 (page Q 25/25, abstain 5/5, next-page 10/10, handoff 7/10), $0.047 — [[extension-runtime]]
 - 2026-11-21 fix(ui-agent): log-in hand-off bugs from the PR5′ bench — R2b secret-form submit hand-off, outlier→hand-off on secret pages, ext-only secret/summary rules — [[level-rules]] [[extension-runtime]]
 - 2026-11-21 bench(B8): page-grounded eval — ours 100% (referent 11/11, all cited) vs page-blind 0% answerable; page-dump ties on short pages (null result for planner accuracy), $0.053 — [[answer-planner]]
+- 2026-11-22 bench: ext bench after log-in hand-off fix — 94/95 (hand-off 10/10); 1 flaky nav-detect miss; server stopped after the run — [[extension-runtime]] [[project-status]]
