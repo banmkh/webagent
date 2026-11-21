@@ -1,67 +1,82 @@
 ---
 type: ops
 tags: [status, roadmap, branches, next-steps, sprint]
-updated: 2026-11-20
+updated: 2026-11-21
 status: current
 sources: ["helpdesk-vault/plans/page-aware-planner-aws.md", "helpdesk-vault/plans/open-web-extension-plan.md", "helpdesk-vault/log.md"]
 ---
 
 # Project status: where WebAgent is, and what comes next
 
-**TL;DR (2026-11-20):** sprint mode. Every slice ships complete: tests, wiki and a green Docker CI gate. Nothing is demo-only.
-- `v3` holds everything up to PR #31 (Vietnamese partner-KB RAG and the procedure drafter).
-- A stack of **local, unpushed** branches adds four things:
-  - the experiment trace log;
-  - the AWS deploy kit;
-  - extension PR1 (personal tokens + origin policy);
-  - PR1b (accounts + quota).
-- PR2, the Chrome extension itself, is **done locally** (unit, integration and e2e green).
-- The AWS server exists, but the stack is stopped after an OOM incident. The fix is committed and the redeploy is pending.
+**TL;DR (2026-11-21).** The project is in sprint mode: every slice ships complete, with tests, wiki and a green Docker CI gate. Nothing is demo-only.
+- **Extension:** the open-web Chrome extension is complete and running against the **AWS server**:
+  - PR1, PR1b and PR2;
+  - PR3 Page Model v2 (the agent reads the page);
+  - PR5′ answer planner (answers from the page with citations);
+  - a redesigned panel with colour themes and per-account site permissions.
+- **Branches:** all of this is on local, unpushed branches (ask before pushing).
+- **Benchmark:** the first live run scored 55/70 for $0.057. A re-run after PR3/PR5′ was in flight at the time of writing.
 
 ## Done and merged into `v3`
 - Agent core: LangGraph, the 3-tier sensitivity model, host actions and per-request tool catalogs, tool chaining, L3 challenge codes. See [[overview]].
 - DOM agent with UI steps and the Host UI Guide (PR #30): [[wiki/concepts/dom-agent]].
-- Vietnamese partner-KB RAG (page-aware chunks, e5-small, routed BM25) and the procedure drafter (PR #31): [[wiki/knowledge/rag-pipeline/vietnamese-retrieval]], [[wiki/concepts/procedure-drafter]].
+- Vietnamese partner-KB RAG and the procedure drafter (PR #31): [[wiki/knowledge/rag-pipeline/vietnamese-retrieval]], [[wiki/concepts/procedure-drafter]].
 
 ## Local branch stack (each branch builds on the previous one; ask before pushing)
 
-| order | branch | head | content | CI |
-|---|---|---|---|---|
-| 1 | `feature/trace-log` | `0dfb1f5` | PR0 experiment trace (`COPILOT_TRACE`), `/v1/events`, widget telemetry: [[wiki/ops/trace-log]] | Docker gate 821 ✓ |
-| 2 | `feature/aws-deploy` | `26dba5e` | `deploy/aws` (Caddy TLS, pgvector, compose), `KB_BACKEND=memory`, models really baked into the image: [[wiki/ops/deploy-aws]] | – |
-| 3 | `feature/owe-pr1` | `6987e72` | B1.0 pins of the embedded v1 path; personal `wa_pt_` tokens; principal; origin policy + sensitive-site denylist; challenge refusal; extension S3; `EMBED_BATCH_SIZE` OOM fix; memory caps; off-host image build: [[wiki/concepts/open-web-extension]] | Docker gate 981 ✓ |
-| 4 | `feature/owe-pr1b` | `dba2be0` | accounts (scrypt), guest tokens, daily quota + shared guest spend cap, account history: [[wiki/concepts/open-web-extension/accounts-and-quota]] | local 1038 ✓ (Docker gate not run yet) |
-| 5 | `feature/owe-pr2` | see git | B2.1 widget opt-ins; the full extension (manifest, worker, content script, loop, panel, options), shared contract fixtures, bench build, CDP e2e smoke: [[wiki/concepts/open-web-extension/extension-runtime]]; the 2026-11-20 docs reorganisation | pytest 1042 ✓, widget 230 ✓, extension 90 ✓, e2e 10/10 ✓ (Docker gate pending) |
+| order | branch | head | content |
+|---|---|---|---|
+| 1 | `feature/trace-log` | `0dfb1f5` | PR0 experiment trace: [[wiki/ops/trace-log]] |
+| 2 | `feature/aws-deploy` | `26dba5e` | the `deploy/aws` kit: [[wiki/ops/deploy-aws]] |
+| 3 | `feature/owe-pr1` | `6987e72` | personal tokens, origin policy, denylist, embedded-path pins: [[wiki/concepts/open-web-extension]] |
+| 4 | `feature/owe-pr1b` | `dba2be0` | accounts, guests, quota, history: [[wiki/concepts/open-web-extension/accounts-and-quota]] |
+| 5 | `feature/owe-pr2` | `7e0728b`+ | everything since; details below |
 
-Not in the stack:
-- `feature/benchmarks` (`8bb13a8`): per-component bench B1–B7 versus baselines, off pre-merge rag-partner-kb. Still needs a rebase and a PR.
-- `feature/open-web-extension`: plan documents only. They are now also in the stack.
+`feature/owe-pr2` (worktree `.claude/worktrees/owe-pr2`) holds:
+- **PR2:** extension runtime + e2e: [[wiki/concepts/open-web-extension/extension-runtime]].
+- **Deploy fixes:** Elastic IP, SSM access, Caddy without an ACME email, writable log volume.
+- **Behaviour fixes:**
+  - DOM-ready navigation;
+  - the next-page repeat guard;
+  - panel reconnect after the idle worker stops;
+  - the stale-spread race.
+- **PR3:** [[wiki/concepts/open-web-extension/page-model]].
+- **PR5′:** [[wiki/concepts/answer-planner]].
+- **UI:** redesign, colour themes, per-account site allow list.
+- **Last local check:** pytest 1106, widget 230, extension 130, e2e 10/10.
+- **Docker gate:**
+  - passed at `77b1ef8` (1054) and `c8df65e` (1041), both deployed;
+  - `7e0728b` (PR3 + PR5′) was re-running at the time of writing. The previous attempt failed only on an environment-dependent test, which is now fixed.
+
+Not in the stack: `feature/benchmarks` (`8bb13a8`, B1–B7, needs a rebase).
 
 ## Infrastructure
-- **AWS EC2** `i-0e3f7f89b5869008f`, ap-southeast-2 (Sydney), t3.medium, Ubuntu 26.04, 30 GB.
-  - Elastic IP 15.135.180.252 (attached 2026-11-20; stable across stop/start).
-  - SSH is allowed only from the operator's WARP IP. The key lives on the workstation.
-  - Docker and the firewall are installed.
-- **Stack state:** stopped (`copilot` and `caddy` stopped, `db` up). The OOM cause is fixed (`EMBED_BATCH_SIZE`, memory caps). Redeploy with `deploy/aws/push_image.sh`.
-- Public URL: `https://15-135-180-252.sslip.io` (extension enabled with the PR2 deploy).
-- The live demo stack on the workstation (steam-clone, shop, IUHCoder) is local only.
+- **AWS EC2** `i-0e3f7f89b5869008f`, ap-southeast-2, t3.medium, Ubuntu 26.04, 30 GB.
+  - **Address:** Elastic IP `15.135.180.252`, serving `https://15-135-180-252.sslip.io` (Caddy + Let's Encrypt).
+  - **Operator access:** `ssh webagent` via **SSM Session Manager**: instance role `webagent-ec2`, workstation IAM user `webagent-cli` (Start/Stop allowed on this instance). There is no inbound 22.
+  - **Server env:** the extension, UI agent, invite signup (the code exists only in `.env.prod`) and guests (20/day, $0.50/day cap) are on. `EVAL_ENABLED=false`.
+  - **LLM:** OpenRouter (`glm-4.7-flash`, Gemma free for classify). Bedrock was not usable on the free tier.
+- **Accounts:**
+  - the user's account `banmkh` (password handed over in chat, not stored);
+  - a `bench` account (1000/day); its token file lives in the session scratchpad, recreate it if lost.
+- **Deploy:** `SSH_KEY=… HOST=webagent bash deploy/aws/push_image.sh` (build + Docker gate locally, ship, restart).
+- **Extension build for the user:** `/home/bd/Downloads/webagent-extension` (prod, default backend = AWS).
 
 ## Next tasks (in order)
-1. **PR2 done locally** (2026-11-20). Remaining: Docker CI gate for PR1b+PR2.
-2. **Redeploy AWS** with the PR1b+PR2 image:
-   - enable `COPILOT_EXTENSION_ENABLED`;
-   - set `COPILOT_EXT_SIGNUP=invite` with a fresh invite code, or create the user's account through the admin route;
-   - verify `/healthz` over HTTPS, then login and quota end to end.
-   - Ask the user to attach an Elastic IP first.
-3. **PR3 Page Model v2:** main text, sections, facts, selection; PII masking.
-4. **PR5′ answer planner:** page / kb / tool / ui_read sources and referent resolution ([[plans/page-aware-planner-aws]]).
-5. **PR4 `origin_change`**, only after a discussion with the user.
-6. **PR6 evaluation:** B8 page-grounded questions plus the extension harness.
-7. **Housekeeping:**
-   - Before pushing the stack, ask the user.
-   - Rebase `feature/benchmarks`.
-   - Run the security-review agent on PR1/PR1b if the user wants it.
-   - Restore the steam-clone passwords (backup in `bench-results/demo-2026-11-18/`) when the user says so.
+1. **Benchmark after PR3/PR5′.** Check the in-flight deploy and the run:
+   - output in `bench-results/ext-bench-2026-11-21-pr5/REPORT.md`;
+   - compare with `ext-bench-2026-11-21`: page questions were 0/5, next-page was 1/10;
+   - record the numbers in the wiki and the slides.
+
+   Budget: $1 approved; about $0.06 spent before this run.
+2. **PR6 evaluation (B8):** page-grounded questions, configurations page-blind / page-only / planner-only / page+planner, × models.
+3. **PR4 `origin_change`:** discuss with the user first.
+4. **Housekeeping:**
+   - ask before pushing the stack;
+   - rebase `feature/benchmarks`;
+   - offer a security review of PR1–PR5′;
+   - remove the `pgtest-owe` container;
+   - restore the steam-clone passwords when asked.
 
 ## Future (not scheduled)
 - Panel background from a user-uploaded picture (colour themes shipped 2026-11-21).
