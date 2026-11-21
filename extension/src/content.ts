@@ -7,6 +7,7 @@ import { executeUiStep } from '../../widget/src/dom-actions'
 import { challengeBoxes, detectChallenge, insideAny } from './challenge'
 import type { CsRequest, CsResponse } from './protocol'
 import { observeEffect, textSignature } from './settle'
+import { buildPageModel } from './page-model'
 
 declare global {
   interface Window {
@@ -44,7 +45,14 @@ export function createHandler(deps: ContentDeps): (msg: CsRequest, sender: chrom
       const snap = takeSnapshot(deps.doc, { deep: true, redact: true })
       registry = snap.registry
       origin = deps.win.location.origin
-      return { ok: true, kind: 'snapshot', payload: snap.payload, challenge }
+      // Page Model v2: page text/facts/selection unless the user turned reading off for this site.
+      const payload = buildPageModel(deps.doc, snap.payload, snap.registry, {
+        query: msg.query ?? '',
+        userTexts: msg.query ? [msg.query] : [],
+        text: msg.pageText !== false,
+        challenge: challenge !== null,
+      })
+      return { ok: true, kind: 'snapshot', payload, challenge }
     }
 
     if (msg.kind === 'exec') {

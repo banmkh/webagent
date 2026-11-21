@@ -21,11 +21,11 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse, Response, StreamingResponse
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, field_validator, model_validator
 
 from copilot import llm, observability, trace
 from copilot.trace_http import TraceMiddleware
-from copilot import ext_routes, extension_admin, ui_agent
+from copilot import ext_routes, extension_admin, ui_agent, ui_page_model
 from copilot.principal import (
     Principal,
     PrincipalError,
@@ -399,6 +399,18 @@ class ChatRequest(BaseModel):
     def _null_tool_results_to_default(cls, v: object) -> object:
         return [] if v is None else v
 
+    # The raw dom_snapshot object as sent. DomSnapshotModel ignores unknown keys, so the Page Model
+    # v2 fields (extension only, ui_page_model.py) survive only here. Never set from the body itself.
+    _dom_snapshot_raw: dict | None = PrivateAttr(default=None)
+
+    @model_validator(mode="wrap")
+    @classmethod
+    def _keep_raw_snapshot(cls, data: Any, handler: Any) -> "ChatRequest":
+        model = handler(data)
+        raw = data.get("dom_snapshot") if isinstance(data, dict) else None
+        model._dom_snapshot_raw = raw if isinstance(raw, dict) else None
+        return model
+
     @model_validator(mode="after")
     def _cap_without_snapshot(self) -> "ChatRequest":
         if self.dom_snapshot is None and len(self.tool_results) > MAX_TOOL_RESULTS:
@@ -691,8 +703,13 @@ async def _chat_and_persist(
     if cfg_auth.ui_agent_enabled and req.dom_snapshot is not None:
         try:
             raw_snapshot = req.dom_snapshot.model_dump()
-            snapshot = (parse_snapshot(raw_snapshot, cfg_auth) if ident.policy is None
-                        else parse_snapshot(raw_snapshot, cfg_auth, ident.policy))
+            if (ident.policy is not None and ident.policy.mode == "extension"
+                    and ui_page_model.is_v2(req._dom_snapshot_raw)):
+                # Page Model v2: the extension's page text, facts and selection (PR3).
+                snapshot = ui_page_model.parse_v2(req._dom_snapshot_raw, cfg_auth, ident.policy)
+            else:
+                snapshot = (parse_snapshot(raw_snapshot, cfg_auth) if ident.policy is None
+                            else parse_snapshot(raw_snapshot, cfg_auth, ident.policy))
         except (UiOriginDenied, UiChallengePage) as exc:
             # Extension policy refusals: answered before any LLM call, never a 422.
             code = "ui_challenge_page" if isinstance(exc, UiChallengePage) else "ui_origin_denied"

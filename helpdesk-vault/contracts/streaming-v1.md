@@ -28,6 +28,23 @@ server runs `COPILOT_UI_AGENT_ENABLED=true`, otherwise a `dom_snapshot` is valid
   `ui_level_refused`, `ui_invalid_step`, `ui_revise_unsupported`. Step limit is `status:"done"`.
 - Detail: [[wiki/concepts/dom-agent]].
 
+## Additive extension: Page Model v2 (2026-11-21, open-web extension only)
+
+Source-layer edit, recorded in the log. **Additive and optional.**
+
+- **Who gets it:** a `dom_snapshot` with `v: 2`, sent by a personal-token (extension) caller.
+- **Extra fields:**
+  - `page_type`;
+  - `regions[≤30]`;
+  - `main_text[≤12 {id:"s1".."s12", heading, text}]`, ≤ 2000 chars in total;
+  - `facts[≤20 {kind, label, value}]`;
+  - `selection` (≤500 chars);
+  - per element: `region`, `frame`, `in_shadow`.
+- **Errors:** a v2 body over these limits is a 422 `invalid_dom_snapshot`.
+- **Challenges:** `page_type:"challenge"`, or a challenge phrase in the text, is refused with `ui_challenge_page` and zero LLM calls.
+- **Everyone else:** for every other caller the v2 keys are ignored, and the v1 contract above is unchanged.
+- Detail: [[wiki/concepts/open-web-extension/page-model]].
+
 ## Events
 
 Each SSE message has an explicit `event:` name and a single-line JSON `data:`.

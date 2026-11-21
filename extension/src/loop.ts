@@ -72,7 +72,7 @@ export type LoopEvent =
 
 export type Cmd =
   | { do: 'precheck'; origin: string }
-  | { do: 'snapshot' }
+  | { do: 'snapshot'; query: string }
   | { do: 'chat'; body: ChatBody; cid: string }
   | { do: 'exec'; step: Step }
   | { do: 'settle'; hint: Effect }
@@ -185,7 +185,7 @@ export function nextAction(s: LoopState, e: LoopEvent, maxSteps = MAX_STEPS): Tr
       if (e.type !== 'precheck') return { state: s, cmd: NONE }
       if (e.denied) return stopped(s, 'origin_denied')
       if (!e.granted) return stopped(s, 'not_granted')
-      return { state: { ...s, phase: 'SNAPSHOT' }, cmd: { do: 'snapshot' } }
+      return { state: { ...s, phase: 'SNAPSHOT' }, cmd: { do: 'snapshot', query: s.message } }
 
     case 'SNAPSHOT':
       if (e.type !== 'snapshot') return { state: s, cmd: NONE }
@@ -268,7 +268,7 @@ function afterStep(s: LoopState, effect: Effect, url: string, maxSteps: number):
   if (next.k >= maxSteps) {
     return stopped(next, 'step_limit', { status: 'done', answer: `Stopped after ${maxSteps} steps (step limit).` })
   }
-  return { state: { ...next, phase: 'SNAPSHOT' }, cmd: { do: 'snapshot' } }
+  return { state: { ...next, phase: 'SNAPSHOT' }, cmd: { do: 'snapshot', query: next.message } }
 }
 
 // What may be written to storage: no fill values (in-flight args dropped, card values blanked).
@@ -306,7 +306,7 @@ export function recover(s: LoopState): LoopState {
 
 export interface Driver {
   precheck(origin: string): Promise<{ denied: boolean; granted: boolean }>
-  snapshot(): Promise<{ payload: DomSnapshot; challenge: ChallengeInfo | null }>
+  snapshot(query: string): Promise<{ payload: DomSnapshot; challenge: ChallengeInfo | null }>
   exec(step: Step): Promise<{ ok: boolean; outcome: string; abort?: string } | { navigated: string }>
   settle(hint: Effect): Promise<{ effect: Effect; url: string } | { navigated: string }>
   awaitLoad(): Promise<{ origin: string; url: string } | null>
@@ -327,7 +327,7 @@ async function perform(cmd: Cmd, d: Driver): Promise<LoopEvent | null> {
         return { type: 'precheck', ...r }
       }
       case 'snapshot': {
-        const r = await d.snapshot()
+        const r = await d.snapshot(cmd.query)
         return { type: 'snapshot', ...r }
       }
       case 'chat':

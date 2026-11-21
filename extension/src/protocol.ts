@@ -7,7 +7,7 @@ export type Effect = 'none' | 'dom' | 'url' | 'value'
 
 export type CsRequest =
   | { kind: 'init'; nonce: string }
-  | { kind: 'snapshot'; nonce: string }
+  | { kind: 'snapshot'; nonce: string; query?: string; pageText?: boolean }
   | {
       kind: 'exec'
       nonce: string

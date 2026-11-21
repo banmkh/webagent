@@ -36,6 +36,12 @@ async function allowOrigins(): Promise<string[]> {
   return [...((stored as string[]) ?? []), ...__WEBAGENT_BENCH_ORIGINS__]
 }
 
+// Sites where the user turned page reading off (side panel toggle): structure only, no page text.
+async function pageTextOff(): Promise<string[]> {
+  const { pageTextOff: off } = await chrome.storage.local.get('pageTextOff')
+  return Array.isArray(off) ? (off as string[]) : []
+}
+
 async function api(): Promise<Api> {
   return createApi({
     baseUrl: await getBackend(),
@@ -219,9 +225,11 @@ function driverFor(tabId: number, nonce: string, client: Api): Driver {
       const granted = await chrome.permissions.contains({ origins: [`${origin}/*`] })
       return { denied: isDeniedOrigin(origin, await allowOrigins()), granted }
     },
-    async snapshot() {
+    async snapshot(query) {
       await ensure()
-      const r = await send(tabId, { kind: 'snapshot', nonce })
+      const tab = await chrome.tabs.get(tabId)
+      const pageText = !(await pageTextOff()).includes(originOf(tab.url))
+      const r = await send(tabId, { kind: 'snapshot', nonce, query, pageText })
       if (!r.ok || r.kind !== 'snapshot') throw new Error('snapshot failed')
       return { payload: r.payload, challenge: r.challenge }
     },

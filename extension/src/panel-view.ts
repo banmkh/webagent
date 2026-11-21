@@ -13,6 +13,8 @@ export interface LocalState {
   authView: AuthView
   showHistory: boolean
   draft: string
+  // The active tab's site and whether WebAgent may read its text (per-site, default on).
+  pageSite?: { origin: string; on: boolean } | null
 }
 
 export interface PanelActions {
@@ -33,6 +35,7 @@ export interface PanelActions {
   clearHistory(): void
   openOptions(): void
   draft(text: string): void
+  setPageText(origin: string, on: boolean): void
 }
 
 type Attrs = Record<string, string>
@@ -228,6 +231,21 @@ export function render(doc: Document, state: PanelState, local: LocalState, a: P
   }
 
   if (state.error) root.append(text(doc, 'p', state.error, { class: 'error', role: 'alert' }))
+
+  if (local.pageSite) {
+    const site = local.pageSite
+    const box = el(doc, 'input', { type: 'checkbox', 'data-action': 'page-text' })
+    box.checked = site.on
+    box.addEventListener('change', () => a.setPageText(site.origin, box.checked))
+    const host = (() => {
+      try {
+        return new URL(site.origin).host
+      } catch {
+        return site.origin
+      }
+    })()
+    root.append(el(doc, 'label', { class: 'page-text' }, box, ` Read page text on ${host}`))
+  }
 
   const form = el(doc, 'form', { class: 'composer' })
   const input = el(doc, 'textarea', { name: 'message', rows: '2', placeholder: 'Message WebAgent', maxlength: '2000' })

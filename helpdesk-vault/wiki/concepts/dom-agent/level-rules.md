@@ -22,7 +22,7 @@ sources: ["src/copilot/ui_agent.py"]
 
 Extension policy only ([[wiki/concepts/open-web-extension]]):
 - a denied or non-public snapshot origin, or a url/origin mismatch → `ui_origin_denied`, with 0 LLM calls; it is also re-checked before the confirm claim;
-- a challenge or ClickFix phrase in labels, or a challenge title → `ui_challenge_page`;
+- a challenge or ClickFix phrase in labels, or a challenge title → `ui_challenge_page`. A Page Model v2 snapshot (extension) also triggers it on `page_type:"challenge"` or a phrase in the page text, section headings or region labels. The page text itself never feeds a level;
 - **extension S3:** the value must be in the latest user message, otherwise L2.
 
 `/v1/revise` on a UI plan → `ui_revise_unsupported`. Step cap is `status:"done"`, not a refusal.

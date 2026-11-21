@@ -65,7 +65,38 @@ export function mountPanel(doc: Document, rt: typeof chrome): { update(s: PanelS
     draft: (text) => {
       local.draft = text
     },
+    setPageText: async (origin, on) => {
+      const { pageTextOff } = await rt.storage.local.get('pageTextOff')
+      const off = new Set(Array.isArray(pageTextOff) ? (pageTextOff as string[]) : [])
+      if (on) off.delete(origin)
+      else off.add(origin)
+      await rt.storage.local.set({ pageTextOff: [...off] })
+      local.pageSite = { origin, on }
+      paint()
+    },
   }
+
+  // Which site the per-site "read page text" toggle refers to: the active tab's http(s) origin.
+  const refreshSite = async (): Promise<void> => {
+    try {
+      const [tab] = await rt.tabs.query({ active: true, currentWindow: true })
+      const origin = tab?.url && /^https?:/.test(tab.url) ? new URL(tab.url).origin : ''
+      if (!origin) {
+        local.pageSite = null
+      } else {
+        const { pageTextOff } = await rt.storage.local.get('pageTextOff')
+        local.pageSite = { origin, on: !(Array.isArray(pageTextOff) && (pageTextOff as string[]).includes(origin)) }
+      }
+    } catch {
+      local.pageSite = null
+    }
+    paint()
+  }
+  void refreshSite()
+  rt.tabs.onActivated?.addListener(() => void refreshSite())
+  rt.tabs.onUpdated?.addListener((_id, info) => {
+    if (info.url) void refreshSite()
+  })
 
   // Bench build only (`npm run build:bench`): sidepanel.html?tab=<id>&autostart=<msg>&rid=<run_id>
   // starts one loop on that tab once signed in. Vite drops this block from the production build.

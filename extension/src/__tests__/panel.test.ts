@@ -12,7 +12,7 @@ const base: PanelState = {
 const local = (): LocalState => ({ authView: 'login', showHistory: false, draft: '' })
 function actions(): PanelActions & Record<string, ReturnType<typeof vi.fn>> {
   const names = ['login', 'register', 'guest', 'logout', 'setAuthView', 'send', 'stop', 'confirm', 'cancel', 'resume',
-    'grantSite', 'connectBackend', 'openHistory', 'closeHistory', 'clearHistory', 'openOptions', 'draft']
+    'grantSite', 'connectBackend', 'openHistory', 'closeHistory', 'clearHistory', 'openOptions', 'draft', 'setPageText']
   return Object.fromEntries(names.map((n) => [n, vi.fn()])) as never
 }
 const view = (s: Partial<PanelState>, a = actions(), l = local()) => render(document, { ...base, ...s }, l, a)
@@ -117,5 +117,17 @@ describe('panel view', () => {
     const root = view({ busy: true }, a)
     click(root, 'stop')
     expect(a.stop).toHaveBeenCalledOnce()
+  })
+
+  it('per-site page text toggle reflects and changes the setting', () => {
+    const a = actions()
+    const l = { ...local(), pageSite: { origin: 'https://books.toscrape.com', on: true } }
+    const root = view({}, a, l)
+    const box = root.querySelector('[data-action="page-text"]') as HTMLInputElement
+    expect(box.checked).toBe(true)
+    expect(root.querySelector('.page-text')!.textContent).toContain('books.toscrape.com')
+    box.checked = false
+    box.dispatchEvent(new Event('change'))
+    expect(a.setPageText).toHaveBeenCalledWith('https://books.toscrape.com', false)
   })
 })
