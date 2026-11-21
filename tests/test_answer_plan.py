@@ -19,6 +19,16 @@ V2 = json.loads((FIX / "dom_snapshot_v2.json").read_text())
 SITE = "https://contest.example"
 
 
+@pytest.fixture(autouse=True)
+def _no_kb(monkeypatch):
+    """Deterministic regardless of the environment: the Docker image HAS a KB (fastembed baked in),
+    a dev venv usually has not. Tests that want a KB patch ap.get_knowledge_index themselves."""
+    def missing():
+        raise RuntimeError("Knowledge index is not initialized")
+    monkeypatch.setattr(ap, "get_knowledge_index", missing)
+    monkeypatch.setattr("copilot.nodes.retrieve.get_knowledge_index", missing)
+
+
 def contest_page(**kw) -> dict:
     d = copy.deepcopy(V2)
     d.update(origin=SITE, url=f"{SITE}/contests/42", title="Khai Xuân 2026 — Contests", page_type="other",
