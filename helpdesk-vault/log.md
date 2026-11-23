@@ -199,3 +199,4 @@ Branch feature/dom-agent-ui-steps (plan helpdesk-vault/plans/dom-agent-ui-steps.
 - 2026-11-21 fix(ui-agent): log-in hand-off bugs from the PR5′ bench — R2b secret-form submit hand-off, outlier→hand-off on secret pages, ext-only secret/summary rules — [[level-rules]] [[extension-runtime]]
 - 2026-11-21 bench(B8): page-grounded eval — ours 100% (referent 11/11, all cited) vs page-blind 0% answerable; page-dump ties on short pages (null result for planner accuracy), $0.053 — [[answer-planner]]
 - 2026-11-22 bench: ext bench after log-in hand-off fix — 94/95 (hand-off 10/10); 1 flaky nav-detect miss; server stopped after the run — [[extension-runtime]] [[project-status]]
+- 2026-11-23 fix(extension): loop stops after a fill — stored-step note, repeat fill → submit, GET-form submit L1 (ext only), summary/legend headings, Vietnamese fixed replies — [[extension-runtime]] [[level-rules]]

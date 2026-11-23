@@ -39,11 +39,11 @@ Start: [[overview]] — end-to-end synthesis · [[wiki/ops/project-status]] — 
 - [[wiki/concepts/capabilities-intent|Capabilities Intent]] — "what can you do?" answered deterministically from the request's catalog, pre-LLM short-circuit
 - [[wiki/concepts/dom-agent|DOM Agent]] — server plans one `ui_click/fill/select` per snapshot, widget executes; structural L1/L2/refuse levels, tighten-only guide, residual risks, measurements pending
 - [[wiki/concepts/open-web-extension|Open-web Extension]] — personal `wa_pt_` tokens, origin policy + sensitive-site denylist, challenge refusal, extension S3; off by default, embedded path pinned
-- [[wiki/concepts/open-web-extension/extension-runtime|Extension Runtime]] — MV3 worker/content script/panel, persisted loop, settle, handoffs, bench build, CDP e2e smoke
+- [[wiki/concepts/open-web-extension/extension-runtime|Extension Runtime]] — MV3 worker/content script/panel, persisted loop, settle, handoffs, ShopTest loop fixes, bench build, CDP e2e smoke
 - [[wiki/concepts/open-web-extension/page-model|Page Model v2]] — the extension sends page text/facts/selection (PII-masked, fenced, never a level input) so the agent can read the page
 - [[wiki/concepts/open-web-extension/accounts-and-quota|Extension Accounts & Quota]] — scrypt accounts, guest tokens, daily quota + shared guest spend cap, account history
 - [[wiki/concepts/dom-agent/host-ui-guide|Host UI Guide (partner how-to)]] — the JSON a partner publishes; tighten-only (moved from docs/)
-- [[wiki/concepts/dom-agent/level-rules|DOM Agent Level Rules]] — R1–R7 refusals, S1–S4 level rows, `ui_*` refusal codes
+- [[wiki/concepts/dom-agent/level-rules|DOM Agent Level Rules]] — R1–R7 refusals, S1–S4 level rows (S1-get: ext GET submit L1), `ui_*` refusal codes
 
 ## Widget
 - [[wiki/widget/embedding|Embedding]] — script-tag mount, Shadow DOM, host context

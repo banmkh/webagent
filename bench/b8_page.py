@@ -39,6 +39,7 @@ from common import (
 from copilot import llm
 from copilot.config import load_config
 from copilot.graph import run_chat
+from copilot.i18n import localize
 from copilot.knowledge import ABSTAIN_ANSWER
 from copilot.nodes import answer_plan as ap
 from copilot.nodes.answer_plan import PAGE_ABSTAIN_ANSWER
@@ -94,7 +95,8 @@ def has(fact: str, ans: str) -> bool:
 
 def is_abstain(answer: str) -> bool:
     a = (answer or "").strip()
-    return not a or a in (PAGE_ABSTAIN_ANSWER, ABSTAIN_ANSWER) or _ABSTAIN_SENTINEL in a
+    fixed = {PAGE_ABSTAIN_ANSWER, ABSTAIN_ANSWER} | {localize(x, "đúng") for x in (PAGE_ABSTAIN_ANSWER, ABSTAIN_ANSWER)}
+    return not a or a in fixed or _ABSTAIN_SENTINEL in a
 
 
 def grade(q: dict, answer: str, abstained: bool) -> bool:

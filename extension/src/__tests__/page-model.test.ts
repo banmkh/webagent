@@ -187,3 +187,21 @@ describe('contract with the server', () => {
     expect(JSON.parse(readFileSync(path, 'utf8'))).toEqual(rec)
   })
 })
+
+describe('filter groups', () => {
+  it('reads a closed <details> group as its own section, headed by its summary', () => {
+    const filler = Array.from({ length: 30 }, (_, i) => `<p>Sản phẩm ${i} giá 100.000₫ còn hàng, giao nhanh trong ngày.</p>`).join('')
+    const m = model(`<main><h1>Tìm kiếm</h1><p>Kết quả cho “áo” (23 sản phẩm)</p>
+      <aside><form method="get" action="/search">
+        <details open><summary>Khoảng giá</summary><input aria-label="Giá từ"></details>
+        <details><summary>Thương hiệu</summary>
+          <label><input type="checkbox" name="brand" value="UrbanX"> UrbanX 12</label>
+          <label><input type="checkbox" name="brand" value="Mộc"> Mộc 15</label>
+        </details></form></aside>
+      <section>${filler}</section></main>`, { query: 'các thương hiệu của các sản phẩm' })
+    const brands = m.main_text.find((s) => s.heading === 'Thương hiệu')
+    expect(brands?.text).toContain('UrbanX')
+    expect(brands?.text).toContain('Mộc')
+  })
+})
+

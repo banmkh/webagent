@@ -14,6 +14,41 @@ from copilot.ui_origin import guide_for
 from copilot.state import CopilotState
 
 
+def _ui_plan_state(state: CopilotState, action_name: str, bound) -> CopilotState:
+    plan: dict = {
+        "action_name": action_name,
+        "action_args": bound.args,
+        "sensitivity": int(bound.action.sensitivity),
+        "adapter": "ui",
+        "consequences": bound.consequences,
+        "ui": bound.client_view,
+    }
+    return {
+        **state,
+        "plan": plan,
+        "ui_action": bound.action,
+        "tool_specs": {**(state.get("tool_specs") or {}), action_name: bound.action.spec},
+    }
+
+
+def _submit_instead_of_refill(action_name, bound, snapshot, policy, user_texts):
+    """A repeated ui_fill → the bound click on its form's submit control, or None (then the
+    identical-step guard stops as before). Extension (Page Model v2) only."""
+    if action_name != "ui_fill" or snapshot.get("v") != 2:
+        return None
+    refs = [f["target"] for f in bound.args.get("fields", [])]
+    ref = ui_agent.submit_after_fill(refs, snapshot)
+    if ref is None:
+        return None
+    try:
+        return ui_agent.bind_step(
+            "ui_click", {"target": ref}, snapshot,
+            guide_for(snapshot.get("origin", ""), policy, site_profile().ui_guide), user_texts,
+        )
+    except ui_agent.UiRefusal:
+        return None
+
+
 def plan_node(state: CopilotState) -> CopilotState:
     """Build a server-authoritative plan. Never dispatches.
 
@@ -65,6 +100,11 @@ def plan_node(state: CopilotState) -> CopilotState:
             "fingerprints": [e["fingerprint"] for e in bound.action.spec["elements"]],
             "args": bound.args,
         }:
+            # The model asked to re-fill fields it just filled: the next step of a fill is
+            # submitting its form, so plan that (bound like any step) instead of stopping.
+            submit = _submit_instead_of_refill(action_name, bound, snapshot, policy, user_texts)
+            if submit is not None:
+                return _ui_plan_state(state, "ui_click", submit)
             verb = {"ui_click": "clicked", "ui_fill": "filled", "ui_select": "selected"}[action_name]
             label = bound.action.spec["elements"][0]["label"]
             return {
@@ -81,20 +121,7 @@ def plan_node(state: CopilotState) -> CopilotState:
                 "status": STATUS_DONE,
                 "answer": f'Done: clicked "{label}" and the page changed; stopping instead of clicking it again.',
             }
-        plan: dict = {
-            "action_name": action_name,
-            "action_args": bound.args,
-            "sensitivity": int(bound.action.sensitivity),
-            "adapter": "ui",
-            "consequences": bound.consequences,
-            "ui": bound.client_view,
-        }
-        return {
-            **state,
-            "plan": plan,
-            "ui_action": bound.action,
-            "tool_specs": {**(state.get("tool_specs") or {}), action_name: bound.action.spec},
-        }
+        return _ui_plan_state(state, action_name, bound)
 
     scoped_tools = state.get("tools")
     action = lookup_action(action_name, scoped_tools)

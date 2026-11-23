@@ -634,3 +634,31 @@ def test_secret_rules_forbid_unseen_success_claims():
     rules = ui_agent.ui_secret_rules()
     assert "never claim a log-in" in rules and "user enters the secret" in rules
     assert "never claim" not in ui_agent.ui_rules_block()  # the embedded v1 prompt is pinned
+
+
+# Extension (v2): a same-origin GET form submit is a navigation (L1); embedded v1 keeps L2 ────
+
+
+def test_get_form_submit_is_L1_only_with_v2_snapshot():
+    get = dict(in_form=True, form_method="get", form_action=f"{PAGE}#/search")
+    s1 = snap(el("e1", "button", type="submit", label="Tìm kiếm", **get))
+    assert ui_agent.bind_step("ui_click", {"target": "e1"}, s1, None, ["x"]).action.sensitivity == 2
+    s2 = {**s1, "v": 2}
+    b = ui_agent.bind_step("ui_click", {"target": "e1"}, s2, None, ["x"])
+    assert b.action.sensitivity == 1 and b.client_view["reason"] == "get_form_submit"
+
+
+def test_get_form_submit_with_risky_label_stays_L2():
+    get = dict(in_form=True, form_method="get", form_action=f"{PAGE}#/x")
+    s = {**snap(el("e1", "button", type="submit", label="Confirm", **get)), "v": 2}
+    assert ui_agent.bind_step("ui_click", {"target": "e1"}, s, None, ["x"]).action.sensitivity == 2
+
+
+def test_post_form_submit_stays_L2_with_v2():
+    s = {**snap(submit_button("Save")), "v": 2}
+    assert ui_agent.bind_step("ui_click", {"target": "e1"}, s, None, ["x"]).action.sensitivity == 2
+
+
+def test_submit_after_fill_none_outside_a_form():
+    s = snap(text_input("Name"))
+    assert ui_agent.submit_after_fill(["e1"], s) is None

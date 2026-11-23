@@ -104,9 +104,18 @@ def tool_results_note(results: list[dict[str, Any]], max_chars: int) -> str | No
     ]
     for i, r in enumerate(results):
         status = "ok" if r.get("ok", True) else "FAILED"
-        args = _render_output(r.get("args") or {}, 400)
         out = _render_output(r.get("output"), max_chars)
+        if r.get("step"):
+            # A page step described by the server from its own stored plan (extension only).
+            lines.append(f"[{i}] {r['tool_name']}: {r['step']} → {status}; output: {out}")
+            continue
+        args = _render_output(r.get("args") or {}, 400)
         lines.append(f"[{i}] {r['tool_name']}({args}) → {status}; output: {out}")
+    if any(r.get("step", "").startswith("filled ") and r.get("ok", True) for r in results):
+        lines.append(
+            "A field filled above keeps that value: do NOT fill it again. Continue with the next "
+            "part of the request — usually submitting that form (its search / apply button)."
+        )
     lines.append(
         "Decide the NEXT step of the user's request. If every part of the request is now "
         "fulfilled by the executed tools, respond with category \"done\" and a one-paragraph "

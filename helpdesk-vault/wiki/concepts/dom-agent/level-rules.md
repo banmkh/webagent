@@ -1,7 +1,7 @@
 ---
 type: concept
 tags: [dom-agent, sensitivity, refusal-codes, rules]
-updated: 2026-10-29
+updated: 2026-11-23
 status: current
 sources: ["src/copilot/ui_agent.py"]
 ---
@@ -19,6 +19,7 @@ sources: ["src/copilot/ui_agent.py"]
 | R4 | tool/element mismatch, disabled, value too long, option missing | `ui_invalid_step` |
 | R5–R7 | guide `forbidden_paths`, pay/delete-account/change-password phrases, guide `L3`/`forbidden` | `ui_level_refused` |
 | S1 | structural base: same-origin link / plain button / toggle L1; submit or POST form L2; unknown role L2 | L1/L2 |
+| S1-get | **extension (Page Model v2) only, 2026-11-23:** the submit of a same-origin GET form (search, filters) is L1 `get_form_submit` — a navigation to a query URL, like an L1 link. R3 (cross-origin action), R2b (secret field) and the L2 phrase row (`confirm`, `mua`, …) still apply. Embedded v1 keeps L2 `submit_control` (`ui_agent.py` `_structural_click_level`). | L1 |
 | S2–S4 | L2 phrases (`order`, `đặt hàng`, `delete`…), value not from user's words, guide `L2` | raise to L2 |
 
 Extension policy only ([[wiki/concepts/open-web-extension]]):

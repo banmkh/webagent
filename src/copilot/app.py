@@ -547,6 +547,22 @@ def _stamp_verification_channel(result: AgentResult, code: str, cfg: Any) -> Non
         )
 
 
+async def _describe_ui_steps(request: Request, tool_results: list[dict[str, Any]], session_ref: str) -> None:
+    """Extension only: name each executed page step ("filled "Search" = "polo"") from the STORED
+    plan (owner-checked), so the next step knows what is already done. The widget's own report is
+    never used for this. Any miss leaves the entry as it was."""
+    for item in tool_results:
+        if item.get("source") != "widget" or not item.get("plan_id"):
+            continue
+        try:
+            plan = await request.app.state.store.get_plan(item["plan_id"], session_ref)
+        except Exception:
+            continue
+        step = ui_agent.describe_stored_step(plan or {})
+        if step:
+            item["step"] = step
+
+
 async def _last_ui_step(request: Request, tool_results: list[dict[str, Any]], session_ref: str) -> dict[str, Any] | None:
     """Summary of the previous UI step, read from the STORED plan (owner-checked), so plan_node
     can refuse an identical repeat. Only a successful widget-reported last result qualifies, so a
@@ -752,6 +768,8 @@ async def _chat_and_persist(
     if snapshot is not None:
         # Untrusted page data: request-only state (never hc / logs / the persisted plan).
         state["dom_snapshot"] = snapshot
+        if snapshot.get("v") == 2:
+            await _describe_ui_steps(request, state["tool_results"], session_ref)
         last_step = await _last_ui_step(request, state["tool_results"], session_ref)
         if last_step is not None:
             state["ui_last_step"] = last_step

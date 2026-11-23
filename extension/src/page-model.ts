@@ -188,7 +188,10 @@ function collectSections(doc: Document, visible: (el: Element) => boolean): RawS
     if (!inMain && (role === 'navigation' || role === 'banner' || role === 'contentinfo')) return
     if (el.getAttribute('contenteditable') === 'true') return
     if (!visible(el)) return
-    if (/^H[1-6]$/.test(el.tagName.toUpperCase())) {
+    // A filter group's <summary> / <legend> names what follows ("Thương hiệu", "Khoảng giá"):
+    // treat it as a heading so the group becomes its own rankable section. A closed <details>
+    // is still read — the user can open it, and its options are part of the page.
+    if (/^(H[1-6]|SUMMARY|LEGEND)$/.test(el.tagName.toUpperCase())) {
       push()
       cur = { heading: ws(el.textContent ?? ''), text: '' }
       return

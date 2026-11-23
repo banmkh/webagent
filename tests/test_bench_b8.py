@@ -56,7 +56,7 @@ def test_grader():
     assert not b8.grade(q, "5.000.000 giải nhất", True)  # an abstention never scores an answerable item
     neg = {"type": "neg"}
     assert b8.grade(neg, "", True) and not b8.grade(neg, "Phí 100k", False)
-    assert b8.is_abstain(b8.PAGE_ABSTAIN_ANSWER) and b8.is_abstain("<ABSTAIN>") and not b8.is_abstain("12 left")
+    assert b8.is_abstain(b8.PAGE_ABSTAIN_ANSWER) and b8.is_abstain("<ABSTAIN>") and b8.is_abstain("Tôi không tìm thấy thông tin này trên trang.") and not b8.is_abstain("12 left")
 
 
 def test_referent_check():

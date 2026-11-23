@@ -358,3 +358,68 @@ def test_secret_rules_sent_only_with_v2_snapshot(ext):
     assert any("Secrets and outcomes" in x["content"] for x in m.call_args.args[0])
     _, m1 = pchat(ext, tok, snapshot=_login_snapshot())
     assert not any("Secrets and outcomes" in x["content"] for x in m1.call_args.args[0])
+
+
+# A repeated fill submits its own form; the next step is told what was filled ─────────────────
+
+
+def _search_snapshot():
+    get = dict(in_form=True, form_method="get", form_action=f"{SITE}/search")
+    return {**snap(elements=[
+        el("e1", "input", type="search", label="Từ khóa tìm kiếm", name="q", **get),
+        el("e2", "button", type="submit", label="Tìm kiếm", **get),
+        # A filter form with the SAME action + method: its fields must submit with ITS button.
+        el("e3", "input", type="number", label="Giá từ", name="min", **get),
+        el("e4", "button", type="submit", label="Áp dụng", **get),
+    ]), "v": 2}
+
+
+def _fill_then_repeat(ext, fill, message):
+    tok = mint(ext)["token"]
+    step = llm_action("ui_fill", fill)
+    first = pchat(ext, tok, message=message, llm=step, snapshot=_search_snapshot())[0].json()
+    assert first["status"] == "execute", first
+    done = {"plan_id": first["plan_id"], "tool_name": "ui_fill", "args": {}, "ok": True,
+            "output": {"outcome": "filled 1 field(s)", "url": "/search"}}
+    r, m = pchat(ext, tok, message=message, llm=step, snapshot=_search_snapshot(), tool_results=[done])
+    return r.json(), m
+
+
+def test_repeated_search_fill_clicks_its_submit_at_L1(ext):
+    body, _ = _fill_then_repeat(ext, {"fields": [{"target": "e1", "value": "áo polo"}]}, "tìm giúp tôi áo polo")
+    assert body["status"] == "execute", body
+    assert body["tool_name"] == "ui_click" and body["args"] == {"target": "e2"}
+
+
+def test_repeated_filter_fill_clicks_the_following_submit(ext):
+    body, _ = _fill_then_repeat(ext, {"fields": [{"target": "e3", "value": "200000"}]}, "giá từ 200000")
+    assert body["tool_name"] == "ui_click" and body["args"] == {"target": "e4"}
+
+
+def test_step_note_names_the_filled_field_and_value(ext):
+    _, m = _fill_then_repeat(ext, {"fields": [{"target": "e1", "value": "áo polo"}]}, "tìm giúp tôi áo polo")
+    note = next(x["content"] for x in m.call_args.args[0] if x["content"].startswith("Tools ALREADY"))
+    assert 'ui_fill: filled "Từ khóa tìm kiếm" = "áo polo" → ok' in note
+    assert "do NOT fill it again" in note
+
+
+def test_step_note_ignores_a_plan_of_another_session(ext):
+    tok = mint(ext)["token"]
+    foreign = {"plan_id": "00000000-0000-4000-8000-000000000000", "tool_name": "ui_fill", "args": {}, "ok": True,
+               "output": {"outcome": "filled 1 field(s)", "url": "/search"}}
+    _, m = pchat(ext, tok, message="tìm áo", snapshot=_search_snapshot(), tool_results=[foreign])
+    note = next(x["content"] for x in m.call_args.args[0] if x["content"].startswith("Tools ALREADY"))
+    assert "ui_fill({})" in note and "filled \"" not in note
+
+
+def test_repeat_without_a_submit_still_stops_in_the_users_language(ext):
+    tok = mint(ext)["token"]
+    s = {**snap(elements=[el("e1", "input", type="text", label="Ghi chú", name="note")]), "v": 2}
+    step = llm_action("ui_fill", {"fields": [{"target": "e1", "value": "giao giờ hành chính"}]})
+    msg = "ghi chú giúp tôi: giao giờ hành chính"
+    first = pchat(ext, tok, message=msg, llm=step, snapshot=s)[0].json()
+    done = {"plan_id": first["plan_id"], "tool_name": "ui_fill", "args": {}, "ok": True,
+            "output": {"outcome": "filled 1 field(s)", "url": "/"}}
+    body = pchat(ext, tok, message=msg, llm=step, snapshot=s, tool_results=[done])[0].json()
+    assert body["status"] == "done"
+    assert body["answer"] == 'Bước này vừa làm xong (điền "Ghi chú"); tôi dừng lại để không lặp lại.'

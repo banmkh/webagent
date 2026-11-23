@@ -14,6 +14,7 @@ from copilot.result import (
     ExecutionResult,
     StepResult,
 )
+from copilot.i18n import localize
 from copilot.state import CopilotState
 
 
@@ -44,6 +45,9 @@ def _build_exec_result(result_dict: dict | None) -> ExecutionResult | None:
 def respond_node(state: CopilotState) -> CopilotState:
     """Assemble the final AgentResult and store it as agent_result_dict."""
     status = state.get("status", STATUS_REFUSED)
+    if status in (STATUS_ANSWERED, STATUS_DONE) and state.get("answer"):
+        # Fixed server replies follow the user's language (LLM-written text passes through).
+        state = {**state, "answer": localize(state["answer"], state.get("message", ""))}
 
     if status == STATUS_ANSWERED:
         result = AgentResult(

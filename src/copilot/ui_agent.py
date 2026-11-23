@@ -372,6 +372,35 @@ def _submits_secret_form(el: dict[str, Any], snapshot: dict[str, Any]) -> bool:
     )
 
 
+def _is_submit(el: dict[str, Any]) -> bool:
+    tag, typ = str(el.get("tag", "")).lower(), str(el.get("type", "")).lower()
+    return bool(el.get("in_form")) and (
+        (tag == "input" and typ in ("submit", "image")) or (tag == "button" and typ in ("", "submit"))
+    )
+
+
+def submit_after_fill(refs: list[str], snapshot: dict[str, Any]) -> str | None:
+    """The submit control a just-filled field belongs to: the first enabled submit of the same
+    form (action + method) that follows the last filled field in page order. None when the fields
+    are not in one form or no such control exists. Only a ref — the caller binds it as a normal
+    step, so every refusal and level rule still applies."""
+    els = snapshot.get("elements") or {}
+    order = list(snapshot.get("order") or els)
+    fields = [els[r] for r in refs if r in els]
+    if not fields or not all(f.get("in_form") for f in fields):
+        return None
+    keys = {_form_key(f) for f in fields}
+    if len(keys) != 1:
+        return None
+    key = keys.pop()
+    start = max(order.index(r) for r in refs if r in order) + 1
+    for ref in order[start:]:
+        el = els[ref]
+        if _is_submit(el) and _form_key(el) == key and not el.get("disabled"):
+            return ref
+    return None
+
+
 def has_sensitive_field(snapshot: dict[str, Any] | None) -> bool:
     """The page shows a password / card / code field (a hand-off candidate)."""
     return any(
@@ -401,6 +430,11 @@ def _structural_click_level(el: dict[str, Any], snapshot: dict[str, Any]) -> tup
     in_form = bool(el.get("in_form"))
     submit = (tag == "input" and typ in ("submit", "image")) or (tag == "button" and typ in ("", "submit"))
     if in_form and submit:
+        # Extension (Page Model v2) only: submitting a same-origin GET form (search, filters) is a
+        # navigation to a query URL — the same effect as an L1 same-origin link. R3 has already
+        # refused a cross-origin action and R2b a form holding a secret field. Embedded v1 keeps L2.
+        if snapshot.get("v") == 2 and str(el.get("form_method", "")).lower() == "get" and el.get("form_action"):
+            return 1, "get_form_submit"
         return 2, "submit_control"
     if in_form and str(el.get("form_method", "")).lower() != "get":
         return 2, "post_form"
@@ -764,6 +798,26 @@ def bind_step(
         client_view=client_view,
         consequences=action.consequences(norm_args, ActionBuildCtx()),
     )
+
+
+def describe_stored_step(plan: dict[str, Any]) -> str:
+    """One line naming what a STORED (server-bound) UI step did, for the next step's prompt:
+    labels from the frozen spec, values from the bound args (user-sourced or user-confirmed).
+    Empty when the plan is not a UI step."""
+    spec = plan.get("tool_spec") or {}
+    if spec.get("kind") != "ui":
+        return ""
+    labels = [normalize_label(str(e.get("label", "")), 80) for e in spec.get("elements", [])]
+    args = plan.get("action_args") or {}
+    name = spec.get("name", "")
+    if not labels:
+        return ""
+    if name == "ui_click":
+        return f'clicked "{labels[0]}"'
+    if name == "ui_select":
+        return f'selected "{normalize_label(str(args.get("value", "")), 80)}" in "{labels[0]}"'
+    values = [normalize_label(str(f.get("value", "")), 80) for f in args.get("fields", [])]
+    return "filled " + ", ".join(f'"{lab}" = "{val}"' for lab, val in zip(labels, values))
 
 
 def action_from_ui_snapshot(spec: dict[str, Any], guide: Any) -> Action:
