@@ -204,6 +204,7 @@ input::placeholder, textarea::placeholder { color: var(--muted); }
 .feedback-form { margin-top: 8px; display: grid; gap: 6px; }
 .feedback-form .fb-title { margin: 0; font-size: 12px; font-weight: 600; }
 .fb-reasons { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 12px; }
-.fb-chip { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+.fb-chip { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; white-space: nowrap; }
+.fb-chip input[type=checkbox] { width: 14px; height: 14px; min-width: 0; padding: 0; margin: 0; flex: none; }
 .feedback-form textarea { width: 100%; box-sizing: border-box; font: inherit; font-size: 12px; resize: vertical; }
 .turn-wrap { display: grid; }
