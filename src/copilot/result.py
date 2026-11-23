@@ -15,6 +15,9 @@ STATUS_EXECUTE = "execute"
 # Slice B chaining terminal: with tool_results present, the planner judged the user's
 # request fulfilled by the tools the host already executed. Carries `answer` (narration).
 STATUS_DONE = "done"
+# Extension (v2) only: "read this page again, picking its text with ``read_query``" — read-only, no
+# element, no DOM action; the client re-snapshots and asks again (nodes/generate.py).
+STATUS_REREAD = "reread"
 STATUS_REFUSED = "refused"
 STATUS_BLOCKED = "blocked"
 
@@ -105,6 +108,8 @@ class AgentResult:
     # Slice B: True when the user's message has further steps after this tool — the
     # host loop should execute it and call /v1/chat again with tool_results.
     chain: bool = False
+    # STATUS_REREAD only: keywords (in the page's language) for the client's text selection.
+    read_query: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         d: dict[str, Any] = {"status": self.status}
@@ -120,6 +125,8 @@ class AgentResult:
             # plan_id when true and continues the loop after /confirm. Always present
             # on these statuses so the host never branches on absence.
             d["chain"] = bool(self.chain)
+        if self.status == STATUS_REREAD:
+            d["query"] = self.read_query
         if self.answer:
             d["answer"] = self.answer
         if self.question:

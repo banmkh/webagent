@@ -318,3 +318,112 @@ def test_third_click_on_the_same_control_while_browsing_answers_from_the_page(ex
         results = results + [_done(body, url)]
     last, m = _click(ext, tok, product("c"), results, answer="Gợi ý: Shirt UrbanX 321.000₫ [s1]")
     assert last["status"] == "answered" and m.await_count == 2
+
+
+# ── one retry after a model mistake (live: a text field "clicked" on a contest site → refused) ──
+
+
+def test_invalid_step_is_retried_once_with_the_reason(ext):
+    from tests.test_ui_chat import llm_action
+
+    tok = mint(ext)["token"]
+    page = _listing()
+    page["elements"] = [el("e1", "input", type="search", label="Search"), el("e2", "a", label="Problems", href=f"{SITE}/problems")]
+    replies = [llm_action("ui_fill", {"fields": [{"target": "e2", "value": "graphs"}]}),
+               llm_action("ui_click", {"target": "e2"})]
+    body = {"message": "show problems about graphs", "host_context": HC, "dom_snapshot": page}
+    with patch("copilot.nodes.classify.llm.chat_completion", new_callable=AsyncMock) as m:
+        m.side_effect = replies
+        r = ext.post("/v1/chat", json=body, headers=bearer(tok)).json()
+    assert r["status"] == "execute" and m.await_count == 2
+    second_prompt = json.dumps(m.call_args_list[1].args[0])
+    assert "was NOT executed" in second_prompt
+
+
+def test_invalid_step_twice_is_refused_after_one_retry(ext):
+    from tests.test_ui_chat import llm_action
+
+    tok = mint(ext)["token"]
+    page = _listing()
+    page["elements"] = [el("e1", "a", label="Problems", href=f"{SITE}/problems")]
+    body = {"message": "show problems", "host_context": HC, "dom_snapshot": page}
+    with patch("copilot.nodes.classify.llm.chat_completion", new_callable=AsyncMock) as m:
+        m.side_effect = [llm_action("ui_fill", {"fields": [{"target": "e1", "value": "problems"}]})] * 2
+        r = ext.post("/v1/chat", json=body, headers=bearer(tok)).json()
+    assert r == {"status": "refused", "refusal_code": "ui_invalid_step"} and m.await_count == 2
+
+
+# ── page re-read with keywords in the page's language (held-out: "dân số hà nội" on English Wikipedia) ──
+
+
+def _wiki():
+    return contest_page(url=f"{SITE}/wiki/Hanoi", title="Hanoi - Wikipedia",
+                        main_text=[{"id": "s1", "heading": "Hanoi", "text": "Hanoi is the capital of Vietnam."}])
+
+
+_Q = {"category": "question", "answer_plan": {"standalone_query": "Dân số Hà Nội?", "page_query": "Hanoi population",
+                                              "steps": [{"source": "page", "query": ""}]}}
+
+
+def test_abstain_on_a_page_asks_for_one_reread_in_the_page_language(ext):
+    tok = mint(ext)["token"]
+    r, m = ask(ext, tok, "dân số hà nội là bao nhiêu?", _Q, answer="<ABSTAIN>", snapshot=_wiki())
+    assert r.json() == {"status": "reread", "query": "Hanoi population"} and m.await_count == 2
+
+
+def test_reread_happens_once_then_abstains(ext):
+    tok = mint(ext)["token"]
+    done = [{"plan_id": "", "tool_name": "page_reread", "args": {}, "ok": True,
+             "output": {"outcome": 'read the page again for "Hanoi population"', "url": "/wiki/Hanoi"}}]
+    r, _ = ask(ext, tok, "dân số hà nội là bao nhiêu?", _Q, answer="<ABSTAIN>", snapshot=_wiki(), tool_results=done)
+    assert r.json()["status"] == "answered" and "plan" not in r.json()
+
+
+def test_no_reread_without_a_page_query_or_when_it_equals_the_message(ext):
+    tok = mint(ext)["token"]
+    q = json.loads(json.dumps(_Q))
+    q["answer_plan"]["page_query"] = "dân số hà nội là bao nhiêu?"
+    r, _ = ask(ext, tok, "dân số hà nội là bao nhiêu?", q, answer="<ABSTAIN>", snapshot=_wiki())
+    assert r.json()["status"] == "answered"
+    q["answer_plan"].pop("page_query")
+    r, _ = ask(ext, tok, "dân số hà nội là bao nhiêu?", q, answer="<ABSTAIN>", snapshot=_wiki())
+    assert r.json()["status"] == "answered"
+
+
+def test_page_query_is_cleaned_and_capped():
+    plan = ap.validate_plan({"page_query": "<b>Hanoi</b>\x00 population " + "x" * 300}, {"dom_snapshot": _wiki()})
+    assert "<" not in plan["page_query"] and "\x00" not in plan["page_query"] and len(plan["page_query"]) <= 120
+
+
+def test_a_link_back_to_the_same_page_is_marked_for_the_model():
+    from copilot.ui_agent import parse_snapshot
+    from copilot.ui_page_model import render_v2
+
+    page = contest_page(url=f"{SITE}/", elements=[el("e1", "a", label="Admissions", href=f"{SITE}/#"),
+                                                    el("e2", "a", label="Admission info", href=f"{SITE}/admissions/info.html")])
+    from copilot.config import load_config
+
+    note = render_v2(parse_snapshot(page, load_config()), "n0nce")
+    line1 = next(x for x in note.splitlines() if x.startswith("e1 "))
+    line2 = next(x for x in note.splitlines() if x.startswith("e2 "))
+    assert "opens nothing new" in line1 and "opens nothing new" not in line2
+
+
+def test_click_on_a_search_field_is_enter_l1_in_a_get_form_l2_elsewhere():
+    from copilot import ui_agent
+
+    v2 = {"v": 2, "origin": SITE, "route": "/"}
+    field = {"tag": "input", "type": "search", "role": "", "in_form": True, "form_method": "get",
+             "form_action": f"{SITE}/search", "action_origin": SITE}
+    assert ui_agent._structural_click_level(field, v2) == (1, "get_form_submit")
+    loose = {"tag": "input", "type": "text", "role": "", "in_form": False}
+    assert ui_agent._structural_click_level(loose, v2) == (2, "enter_in_field")
+    assert not ui_agent.is_enter_submit(field, {**v2, "v": None})  # embedded v1: still refused by R4
+    assert not ui_agent.is_enter_submit({**field, "type": "password"}, v2)
+
+
+def test_echoed_prompt_markup_is_dropped_from_a_page_answer(ext):
+    tok = mint(ext)["token"]
+    r, _ = ask(ext, tok, "contest này diễn ra khi nào?", {"category": "question"},
+               answer="<EVIDENCE> says it starts 10/02/2026 [s2]")
+    assert r.json()["answer"].startswith("says it starts 10/02/2026")

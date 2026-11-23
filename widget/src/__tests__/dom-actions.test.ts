@@ -120,3 +120,67 @@ describe('executeUiStep select by normalized value', () => {
     expect((document.getElementById('s') as HTMLSelectElement).value).toBe(' M `x`')
   })
 })
+
+describe('click on a text field = Enter (extension plans it; v1 server refuses it)', () => {
+  it('submits the field\'s form', async () => {
+    const { run } = setup('<form action="/search" method="get"><input type="search" name="q" aria-label="Search"></form>')
+    const form = document.querySelector('form')!
+    const submitted = vi.fn((e: Event) => e.preventDefault())
+    form.addEventListener('submit', submitted)
+    const out = await run('ui_click', { target: 'e1' })
+    expect(out.ok).toBe(true)
+    expect(out.outcome).toBe('pressed Enter in "Search"')
+    expect(submitted).toHaveBeenCalledTimes(1)
+  })
+
+  it('without a form, sends Enter to the page handler', async () => {
+    const { run } = setup('<input type="text" aria-label="Search contest">')
+    const keys: string[] = []
+    document.querySelector('input')!.addEventListener('keydown', (e) => keys.push((e as KeyboardEvent).key))
+    const out = await run('ui_click', { target: 'e1' })
+    expect(out.ok).toBe(true)
+    expect(keys).toEqual(['Enter'])
+  })
+
+  it('a handler that cancels Enter stops the form submit', async () => {
+    const { run } = setup('<form action="/s" method="get"><input type="text" aria-label="Q"></form>')
+    const form = document.querySelector('form')!
+    const submitted = vi.fn((e: Event) => e.preventDefault())
+    form.addEventListener('submit', submitted)
+    document.querySelector('input')!.addEventListener('keydown', (e) => e.preventDefault())
+    await run('ui_click', { target: 'e1' })
+    expect(submitted).not.toHaveBeenCalled()
+  })
+})
+
+describe('rebind a re-rendered element (extension opt-in)', () => {
+  it('acts on the identical replacement when exactly one exists', async () => {
+    const { run } = setup('<header><a href="/sport">Sport</a></header>')
+    document.querySelector('header')!.innerHTML = '<a href="/sport">Sport</a>' // page re-render
+    const spy = vi.fn((e: Event) => e.preventDefault())
+    document.querySelector('header a')!.addEventListener('click', spy)
+    expect((await run('ui_click', { target: 'e1' })).abort).toBe('page_changed') // default: unchanged
+    const out = await run('ui_click', { target: 'e1' }, { rebind: true })
+    expect(out.ok).toBe(true)
+    expect(spy).toHaveBeenCalledTimes(1)
+  })
+
+  it('identical links (same label, same href) are one destination: the first is used', async () => {
+    const { run } = setup('<header><a href="/sport">Sport</a></header><footer></footer>')
+    document.querySelector('header')!.innerHTML = '<a href="/sport">Sport</a>'
+    document.querySelector('footer')!.innerHTML = '<a href="/sport">Sport</a>'
+    const spy = vi.fn((e: Event) => e.preventDefault())
+    document.querySelector('header a')!.addEventListener('click', spy)
+    expect((await run('ui_click', { target: 'e1' }, { rebind: true })).ok).toBe(true)
+    expect(spy).toHaveBeenCalledTimes(1)
+  })
+
+  it('never guesses between two identical buttons, nor takes a changed element', async () => {
+    const { run } = setup('<div id="w"><button type="button">Delete</button></div>')
+    document.getElementById('w')!.innerHTML = '<button type="button">Delete</button><button type="button">Delete</button>'
+    expect((await run('ui_click', { target: 'e1' }, { rebind: true })).abort).toBe('page_changed')
+    const { run: run2 } = setup('<header><a href="/sport">Sport</a></header>')
+    document.querySelector('header')!.innerHTML = '<a href="/sports-new">Sport</a>'
+    expect((await run2('ui_click', { target: 'e1' }, { rebind: true })).abort).toBe('page_changed')
+  })
+})

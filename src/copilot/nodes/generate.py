@@ -166,9 +166,16 @@ async def _generate_from_evidence(state: CopilotState) -> CopilotState:
         return {**state, "status": STATUS_ANSWERED, "answer": PAGE_ABSTAIN_ANSWER, "citations": []}
     answer = (raw or "").strip()
     if not answer or answer == _ABSTAIN_SENTINEL or answer.startswith(_ABSTAIN_SENTINEL):
+        from copilot.nodes.answer_plan import reread_state
+
+        again = reread_state(state)
+        if again is not None:
+            return again
         # A loop stopped on a repeat/cycle (plan._ui_stop) keeps its own line rather than "not found".
         return {**state, "status": STATUS_ANSWERED, "answer": state.get("ui_stop_text") or PAGE_ABSTAIN_ANSWER,
                 "citations": []}
+    # The model sometimes echoes the prompt's own markup ("<EVIDENCE> only has …"): drop it.
+    answer = re.sub(r"</?\s*(EVIDENCE|QUESTION|CONTEXT)\s*>", "", answer, flags=re.I).strip()
     text, cites = page_citations(answer, evidence)
     return {**state, "status": STATUS_ANSWERED, "answer": text, "citations": cites}
 

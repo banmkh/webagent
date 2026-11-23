@@ -423,13 +423,25 @@ def has_sensitive_field(snapshot: dict[str, Any] | None) -> bool:
     )
 
 
-def _refuse_if_structurally_invalid(tool: str, el: dict[str, Any]) -> None:
+_ENTER_INPUT_TYPES = frozenset({"", "text", "search"})
+
+
+def is_enter_submit(el: dict[str, Any], snapshot: dict[str, Any]) -> bool:
+    """Extension (v2) only: ui_click on a one-line text / search field = press Enter in it. Many
+    sites have a search box with no submit button (seen on a contest site: the model "clicked" the
+    field twice and the turn was refused). Embedded v1 keeps the R4 refusal."""
+    return (snapshot.get("v") == 2 and str(el["tag"]).lower() == "input"
+            and str(el["type"]).lower() in _ENTER_INPUT_TYPES and not el.get("sensitive"))
+
+
+def _refuse_if_structurally_invalid(tool: str, el: dict[str, Any], snapshot: dict[str, Any] | None = None) -> None:
     """R4: the tool must fit the element."""
     tag, typ, role = str(el["tag"]).lower(), str(el["type"]).lower(), str(el["role"]).lower()
     if el.get("disabled"):
         raise UiRefusal("ui_invalid_step", "disabled")
     if tool == "ui_click":
-        ok = tag in _CLICK_TAGS or (tag == "input" and typ in _CLICK_INPUT_TYPES) or role in CLICK_ROLES
+        ok = (tag in _CLICK_TAGS or (tag == "input" and typ in _CLICK_INPUT_TYPES) or role in CLICK_ROLES
+              or is_enter_submit(el, snapshot or {}))
     elif tool == "ui_fill":
         ok = tag == "textarea" or (tag == "input" and typ in _FILL_INPUT_TYPES)
     else:
@@ -442,6 +454,12 @@ def _structural_click_level(el: dict[str, Any], snapshot: dict[str, Any]) -> tup
     """S1: the structural base level of a click. Unknown shapes are L2 (confirm), never L1."""
     tag, typ, role = str(el["tag"]).lower(), str(el["type"]).lower(), str(el["role"]).lower()
     in_form = bool(el.get("in_form"))
+    if is_enter_submit(el, snapshot):
+        # Enter in a field of a same-origin GET form submits it: the same navigation as its submit
+        # button (L1 below). Anywhere else Enter runs the page's own script: confirm first (L2).
+        if in_form and str(el.get("form_method", "")).lower() == "get" and el.get("form_action"):
+            return 1, "get_form_submit"
+        return 2, "enter_in_field"
     submit = (tag == "input" and typ in ("submit", "image")) or (tag == "button" and typ in ("", "submit"))
     if in_form and submit:
         # Extension (Page Model v2) only: submitting a same-origin GET form (search, filters) is a
@@ -509,7 +527,7 @@ def evaluate_element(
     ):
         raise UiRefusal("ui_cross_origin", "R3")
     # R4 — tool / element fit
-    _refuse_if_structurally_invalid(tool, el)
+    _refuse_if_structurally_invalid(tool, el, snapshot)
     # R2b — submitting a form that holds a password / card / code field is the user's to press:
     # the agent never fills those fields, so a submit it plans would send the form without the
     # secret (or with whatever the page put there). Hand the whole step to the user instead.
@@ -672,46 +690,54 @@ def ui_secret_rules() -> str:
 
 
 def ui_task_rules() -> str:
-    """Extension (Page Model v2) only: how to work toward a goal across several pages. From the
-    ShopTest exploration (2026-11-23): multi-step goals came back as outlier, shopping requests as
-    questions, and a search with no results ended as "done"."""
+    """Extension (Page Model v2) only: how to work toward a goal across several pages, on ANY
+    site. Written in site-neutral terms ("items", "list", "section", "constraints") with
+    examples from several kinds of site; it must never name one site's labels or products.
+    Sources: the ShopTest exploration and a 20-task multi-site suite (news, university, contest
+    site, shop) built from real requests (2026-11-23/24)."""
     return (
-        "Working toward the user's goal:\n"
-        "- A request may need several steps (search or category → sort or filter → open an item "
-        "→ add to cart). Plan the FIRST step that moves toward it now. Never answer outlier just "
-        "because the final button is not on this page yet.\n"
-        "- \"I want to buy / find / see …\", \"show me …\" are actions on the page (search box, "
-        "category links, sort and filter controls), not questions.\n"
-        "- Cheapest / most popular / best rated / under a price / a brand / a colour: use the "
-        "page's sort links and filter controls (then its apply button), not the search box.\n"
-        "- \"The first / best item\": once the list is sorted as asked, click that item's own "
-        "link in the results, never a header, footer or help link.\n"
+        "Working toward the user's goal (any kind of site: shop, news, school, docs, forum, "
+        "contest site …):\n"
+        "- A request may need several steps (search or open a section → sort or filter → open an "
+        "item → act on it). Plan the FIRST step that moves toward it now. Never answer outlier "
+        "because the final control is not on this page yet, or because the request has several "
+        "parts.\n"
+        "- \"I want to find / see / buy / read …\", \"show me …\" are actions on the page "
+        "(search box, menu or section links, sort and filter controls), not questions.\n"
+        "- Constraints (cheapest, newest, most popular, best rated, a price or date range, a "
+        "brand, a level, a tag): use the page's sort links and filter controls (then its apply "
+        "button) rather than typing the constraint into the search box.\n"
+        "- \"The first / best / latest item\": once the list is ordered as asked, click that "
+        "item's own link in the results, never a header, footer or help link.\n"
         "- After a step, read the page: if it shows no results or not what was asked, try a "
-        "broader way (shorter keywords, the category, a filter) before saying \"done\".\n"
-        "- A vague need (an occasion, a budget, \"not sure what to buy\"): open the matching "
-        "category and apply its price filter. Use the search box only with short words that "
-        "appear in product names (e.g. \"áo vest\", \"sơ mi\"), never the user's whole sentence.\n"
-        "- When the page lists what was asked, respond \"done\" with a few concrete picks from the "
-        "page (name and price), so the user can choose. Do not open item after item and go back "
-        "each time: the list already shows enough to suggest.\n"
-        "- Misspelled words or missing accents (\"trng đông\" → \"trung đông\"): read them as "
-        "the closest real words. Never answer outlier because of a typo.\n"
-        "- \"Summarize / translate / explain this page\" and \"what's the news on X\" are "
-        "questions about the current page, never outlier.\n"
+        "broader way (shorter keywords, the section, a filter) before saying \"done\".\n"
+        "- A vague need (an occasion, a budget, a topic, \"not sure what to pick\"): open the "
+        "section that matches it and narrow it with the constraints the user gave. Type into a "
+        "search box only short words that appear in the site's own item names or headings, "
+        "never the user's whole sentence.\n"
+        "- Check what a search box searches (its label or placeholder). If it searches "
+        "something else than what the user wants (e.g. it searches events and the user wants "
+        "articles), open the right section first.\n"
         "- A question whose answer is not on this page but that this site can show (its search, "
-        "another section, a list sorted by price) is an action: take the first step toward that "
-        "page; answer once it shows the answer.\n"
-        "- Statistics over items (how many, total sold / bought, average, cheapest, compare) "
-        "are answered from the list once it is on screen: first open it (search the brand or "
-        "name, a category, a filter), then respond \"done\" with the figures computed from the "
-        "page. Never answer outlier because a request has several parts.\n"
-        "- Check what a search box searches (its label or placeholder). If it searches something "
-        "else (\"Search contests\" when the user wants problems), open the right section first.\n"
-        "- Several items in one request: finish one (find it, open it, add it) before starting "
-        "the next, and do not drop any item or constraint the user gave.\n"
-        "- Do only what was asked. \"I want to buy / find X\" means show the matching items; "
-        "add to cart, check out, sign in or place an order only when the user asked for that "
-        "step. When the page shows what was asked, respond \"done\"."
+        "another section, a sorted list) is an action: take the first step toward that page; "
+        "answer once it shows the answer.\n"
+        "- Statistics over items (how many, totals, average, cheapest, compare) are answered "
+        "from the list once it is on screen: first open it (search, a section, a filter), then "
+        "respond \"done\" with the figures computed from the page.\n"
+        "- \"Summarize / translate / explain this page\" and \"what's new about X\" are "
+        "questions about the current page, never outlier.\n"
+        "- Misspelled words or missing accents: read them as the closest real words (\"trng "
+        "đông\" → \"trung đông\", \"recieve\" → \"receive\"). Never answer outlier "
+        "because of a typo.\n"
+        "- Several items in one request: finish one before starting the next, and do not drop "
+        "any item or constraint the user gave.\n"
+        "- When the page shows what was asked, respond \"done\" with a few concrete picks from "
+        "it (name and the detail the user cares about: price, date, score …), so the user can "
+        "choose. Do not open item after item and go back each time: the list already shows "
+        "enough to suggest.\n"
+        "- Do only what was asked. Finding or showing something never includes a step with a "
+        "consequence (add to cart, submit, post, register, sign in, pay) unless the user asked "
+        "for that step."
     )
 
 

@@ -55,8 +55,10 @@ export class FakeDriver implements Driver {
     this.calls.precheck++
     return this.s.precheck ?? { denied: false, granted: true }
   }
-  async snapshot() {
+  queries: string[] = []
+  async snapshot(query = '') {
     this.calls.snapshot++
+    this.queries.push(query)
     if (!this.s.snapshots?.length) return { payload: snap(), challenge: null }
     return this.take(this.s.snapshots, 'snapshot')
   }

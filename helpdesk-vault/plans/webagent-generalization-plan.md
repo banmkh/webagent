@@ -63,8 +63,8 @@ sources: ["bench-results/2026-11-23-gen-suite/gen_tasks.json", "extension/src/pa
 
 | Ưu tiên | Hướng | Giải quyết | Chi phí ước tính | Ghi chú phạm vi |
 |---|---|---|---|---|
-| 1 | **Bước không hiệu lực → thử lại có phản hồi** thay vì dừng: khi click không đổi URL/DOM hoặc bước bị `ui_invalid_step`, gửi lại cho model một ghi chú "bước X không có tác dụng / không hợp lệ vì …, chọn cách khác" (tối đa 1 lần / lượt) | R4, R5 | nhỏ: `plan.py` + `chain.tool_results_note` + test | trong phạm vi hiện tại |
-| 2 | **Submenu ẩn trong snapshot**: link nằm trong `nav`/`header`, bị ẩn chỉ vì menu chưa hover, được đưa vào snapshot với cờ `menu`. Khi thực thi, link ẩn cùng origin thì điều hướng thẳng theo `href` (server vẫn kiểm L1 theo route) | R4 (mọi site có mega-menu: trường, báo, shop lớn) | vừa: `widget/src/dom-snapshot.ts` (dùng chung với widget nhúng → cần test cả hai), `dom-actions.ts` | **chạm widget nhúng**: cần anh/chị duyệt |
+| 1 ✅ (2026-11-24) | **Bước không hiệu lực → thử lại có phản hồi** thay vì dừng: khi click không đổi URL/DOM hoặc bước bị `ui_invalid_step`, gửi lại cho model một ghi chú "bước X không có tác dụng / không hợp lệ vì …, chọn cách khác" (tối đa 1 lần / lượt) | R4, R5 | nhỏ: `plan.py` + `chain.tool_results_note` + test | trong phạm vi hiện tại |
+| 2 ✅ (2026-11-24, chỉ extension, widget nhúng giữ nguyên) | **Submenu ẩn trong snapshot**: link nằm trong `nav`/`header`, bị ẩn chỉ vì menu chưa hover, được đưa vào snapshot với cờ `menu`. Khi thực thi, link ẩn cùng origin thì điều hướng thẳng theo `href` (server vẫn kiểm L1 theo route) | R4 (mọi site có mega-menu: trường, báo, shop lớn) | vừa: `widget/src/dom-snapshot.ts` (dùng chung với widget nhúng → cần test cả hai), `dom-actions.ts` | **chạm widget nhúng**: cần anh/chị duyệt |
 | 3 | **Bộ theo dõi mục tiêu** (goal checklist): ở bước đầu, classify tách request thành danh sách mục nhỏ (món, ràng buộc giá, hành động cuối). Server lưu trong plan store, mỗi bước gửi lại "đã xong: …; còn: …" | R6, D (nhiều ràng buộc) | vừa: thêm 1 trường trong output classify, không thêm lượt gọi LLM | trong phạm vi |
 | 4 | **Hết trần bước → "Đã làm: …. Tiếp tục?"** với nút Tiếp tục (thay vì "Stopped after 8 steps") | R6 | nhỏ–vừa: `loop.ts` + panel | trong phạm vi |
 | 5 | **Hỏi → đi tìm** (answer-by-navigating) chắc chắn hơn luật prompt: khi `generate` trả "không tìm thấy" trên trang v2 và site có ô tìm kiếm / link khớp, tự chuyển thành vòng hành động 1 lần | R3 | vừa: nối `answer_plan` → classify lại; thêm ≤1 lượt gọi LLM | trong phạm vi (mở rộng PR5′) |
@@ -75,3 +75,25 @@ sources: ["bench-results/2026-11-23-gen-suite/gen_tasks.json", "extension/src/pa
 - Mức L1/L2/L3 vẫn do server quyết định. Không hướng nào ở trên cho model hạ mức hay thêm nguồn ghi.
 - Submenu ẩn (hướng 2) vẫn đi qua `evaluate_element` như link thường.
 - Prompt v1 (widget nhúng) giữ nguyên byte; luật mới chỉ áp cho snapshot v2.
+
+## 6. Kiểm chứng tổng quát (2026-11-24): site held-out
+Mục tiêu của anh/chị: tối ưu cho mọi site, không cho riêng một website.
+- **Luật trung lập:** `ui_task_rules` viết theo các khái niệm chung (item, danh sách, mục, ràng buộc). Test `test_v2_prompts_carry_no_site_specific_words` khóa lại, không cho prompt chứa tên, nhãn hay sản phẩm của một site cụ thể.
+- **Site held-out** (chưa từng dùng khi chỉnh): VnExpress, Wikipedia vi/en, Hacker News, MDN, books/quotes.toscrape. 12 tác vụ × 2:
+
+| Bản | Đạt |
+|---|---|
+| `cc94a06` (trước) | 14/24 |
+| + luật trung lập, đọc trang | 16/24 |
+| + đọc lại trang theo ngôn ngữ của trang | 18/24 |
+
+- **Các sửa tổng quát thêm** (mỗi sửa nhắm một lớp lỗi, không nhắm site):
+  - link menu ẩn đặt cạnh mục menu → IUH 0/4 → 2/2;
+  - Enter trong ô tìm kiếm không có nút gửi → VNOI 0/2 → 2/2;
+  - bấm lại phần tử bị trang render lại (rebind) → VnExpress 0/4 → 1/2;
+  - đánh dấu link trỏ về chính trang hiện tại;
+  - thử lại 1 lần sau lỗi bước.
+- **Còn mở:**
+  - tìm trên MDN (ô tìm kiếm mở dạng modal);
+  - đếm món trong yêu cầu nhiều phần (hướng 3);
+  - trần 8 bước (hướng 4).

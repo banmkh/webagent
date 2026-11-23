@@ -69,6 +69,11 @@ class CopilotState(TypedDict, total=False):
     # ui_stop_text is that fixed line, kept as the fallback when the page answer abstains.
     ui_page_answer: bool
     ui_stop_text: str
+    # Extension (v2): one in-request retry after a model mistake (plan._retry_after_mistake).
+    ui_retry: bool
+    ui_retried: bool
+    # Extension (v2): keywords in the page's language for one page re-read (STATUS_REREAD).
+    read_query: str
 
     # Standalone retrieval query for a follow-up ("its price" → "the price of <game>"),
     # emitted by classify (LLM standalone_query or deterministic fallback) and read by

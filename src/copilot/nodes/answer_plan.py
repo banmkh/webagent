@@ -32,7 +32,7 @@ from copilot import ui_agent
 from copilot.config import load_config
 from copilot.knowledge import get_knowledge_index
 from copilot.knowledge.chunker import display_title
-from copilot.result import STATUS_ANSWERED
+from copilot.result import STATUS_ANSWERED, STATUS_REREAD
 from copilot.site_profile import site_profile
 from copilot.state import CopilotState
 from copilot.ui_origin import guide_for
@@ -145,7 +145,9 @@ def validate_plan(raw: Any, state: CopilotState) -> dict[str, Any]:
             break
     if not any(s["source"] in ("page", "kb") for s in steps) and not reads:
         steps = [{"source": src, "query": ""} for src in ("page", "kb") if src in offered]
-    return {"referents": referents, "standalone_query": query, "steps": steps}
+    pq = plan.get("page_query")
+    page_query = re.sub(r"[\x00-\x1f\x7f<>]", " ", pq).strip()[:120] if isinstance(pq, str) else ""
+    return {"referents": referents, "standalone_query": query, "steps": steps, "page_query": page_query}
 
 
 # ── evidence ──────────────────────────────────────────────────────────────────────────
@@ -188,6 +190,23 @@ def kb_evidence(query: str) -> list[dict[str, Any]]:
     return out
 
 
+def reread_state(state: CopilotState) -> CopilotState | None:
+    """The page answer found nothing: read the page ONCE more, picking its text with keywords in
+    the page's own language. The client chose the text it sent with the user's words, which miss
+    on a page in another language (a Vietnamese question on an English article) or deep in a long
+    page. Read-only: no element, no DOM action. Never on a loop stop (plan._ui_stop) or twice."""
+    snapshot = state.get("dom_snapshot") or {}
+    plan = state.get("answer_plan") or {}
+    pq = plan.get("page_query") or ""
+    if snapshot.get("v") != 2 or not pq or state.get("ui_page_answer"):
+        return None
+    if any(r.get("tool_name") == "page_reread" for r in state.get("tool_results") or []):
+        return None
+    if _fold(pq) == _fold(state.get("message", "")):
+        return None
+    return {**state, "status": STATUS_REREAD, "read_query": pq, "answer": "", "citations": []}
+
+
 async def answer_plan_node(state: CopilotState) -> CopilotState:
     snapshot = state.get("dom_snapshot") or {}
     plan = validate_plan(state.get("answer_plan"), state)
@@ -209,6 +228,9 @@ async def answer_plan_node(state: CopilotState) -> CopilotState:
             evidence += kb_evidence(q)
 
     if not evidence:
+        again = reread_state({**state, "answer_plan": plan})
+        if again is not None:
+            return again
         return {**state, "answer_plan": plan, "context_kind": "page", "rag_results": [], "citations": [],
                 "status": STATUS_ANSWERED, "answer": state.get("ui_stop_text") or PAGE_ABSTAIN_ANSWER}
     return {**state, "answer_plan": plan, "context_kind": "page", "retrieval_query": query,

@@ -139,6 +139,26 @@ function cardFrom(result: AgentResult): CardView & { frozen: Array<[string, stri
 
 function onResult(s: LoopState, result: AgentResult): Transition {
   const status = result.status
+  // The server found nothing in the text this snapshot sent: read the SAME page once more, picking
+  // its text with the server's keywords (in the page's language). Read-only, no DOM action; it is
+  // one step of the cap and the server allows it once per request (nodes/answer_plan.reread_state).
+  const query = (result as { query?: unknown }).query
+  if (status === 'reread' && typeof query === 'string' && query.trim()) {
+    const q = query.trim().slice(0, 120)
+    return {
+      state: {
+        ...s,
+        phase: 'SNAPSHOT',
+        k: s.k + 1,
+        result: undefined,
+        toolResults: [
+          ...s.toolResults,
+          { plan_id: '', tool_name: 'page_reread', args: {}, ok: true, output: { outcome: `read the page again for "${q}"`, url: path(s.lastUrl ?? '') } },
+        ],
+      },
+      cmd: { do: 'snapshot', query: `${s.message} ${q}` },
+    }
+  }
   if (status === 'execute' && typeof result.tool_name === 'string' && result.tool_name.startsWith('ui_')) {
     const step: Step = {
       tool: result.tool_name,

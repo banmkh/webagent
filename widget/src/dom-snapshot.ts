@@ -62,6 +62,21 @@ export interface SnapshotOptions {
   // redact — strip URL query values / non-route fragments and mask secret-looking element text
   deep?: boolean
   redact?: boolean
+  // menus  — also list links of collapsed navigation menus (hover / click submenus hidden with
+  //          display:none), in document order next to their menu item, at most MENU_LINKS_MAX.
+  //          Clicking such a link activates its href.
+  menus?: boolean
+}
+
+export const MENU_LINKS_MAX = 80
+const MENU_SCOPE = 'nav, header, [role=navigation], [role=menu], [role=menubar]'
+
+// A real link (not "#", not javascript:) inside site navigation, hidden only because its submenu
+// is closed. The [hidden] attribute means "not rendered at all" and is still skipped.
+function isMenuLink(el: Element): boolean {
+  if (el.tagName !== 'A' || el.closest('[hidden]') || !el.closest(MENU_SCOPE)) return false
+  const href = (el.getAttribute('href') ?? '').trim()
+  return href !== '' && !href.startsWith('#') && !/^javascript:/i.test(href)
 }
 
 export interface DescribeOptions {
@@ -112,7 +127,7 @@ export function maskSecretLike(s: string): string {
 // Marker on the highlight overlay (see dom-actions.ts); the snapshot must never see it.
 export const OVERLAY_ATTR = 'data-copilot-overlay'
 
-const CANDIDATES =
+export const CANDIDATES =
   'a[href], button, input, select, textarea, summary, ' +
   '[role=button], [role=link], [role=tab], [role=menuitem], [role=checkbox], [role=radio], [role=switch], [role=option]'
 
@@ -387,13 +402,20 @@ export function takeSnapshot(
   let truncated = false
 
   const deep = opts.deep === true
+  const menus = opts.menus === true
+  let menuLinks = 0
   const dopts: DescribeOptions = { redact: opts.redact === true }
   const list: Scope[] = deep ? scopes(doc) : [{ root: doc, doc, frame: 0, inShadow: false }]
   outer: for (const scope of list) {
     for (const el of Array.from(scope.root.querySelectorAll(CANDIDATES))) {
       if (roots.some((r) => r.contains(el) || (deep && excludedHost(el, r)))) continue
       if (el.closest(`[${OVERLAY_ATTR}]`)) continue
-      if (isHidden(el, win, cache, deep)) continue
+      if (isHidden(el, win, cache, deep)) {
+        // A closed submenu's links stay in document order, next to the menu item that opens them,
+        // so a capped render never cuts them off at the end of a long page.
+        if (!(menus && menuLinks < MENU_LINKS_MAX && isMenuLink(el))) continue
+        menuLinks += 1
+      }
 
       const desc = describe(el, scope.doc, dopts)
       const cost = size(desc)

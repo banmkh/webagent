@@ -14,6 +14,41 @@ from copilot.ui_origin import guide_for
 from copilot.state import CopilotState
 
 
+# A model mistake (not a safety refusal) gets ONE more try in the same request, told what was
+# wrong — seen live on a contest site: the model "clicked" a search text field, and the whole turn
+# ended as refused. Safety refusals (level, origin, sensitive field) are never retried.
+_RETRY_CODES = {"ui_invalid_step", "ui_unknown_element"}
+_RETRY_HINTS = {
+    "disabled": "that control is disabled",
+    "tool_element_mismatch": "that tool does not fit that element (ui_fill types into text fields, "
+                             "ui_click presses buttons and links, ui_select picks a dropdown option)",
+    "option_missing": "that option is not in the dropdown",
+    "R1": "that ref is not on the current page; use only refs from the latest snapshot",
+    "value_too_long": "the value is too long",
+}
+
+
+def _retry_after_mistake(state: CopilotState, action_name: str, action_args: object, refusal) -> CopilotState | None:
+    snapshot = state.get("dom_snapshot") or {}
+    if snapshot.get("v") != 2 or refusal.code not in _RETRY_CODES or state.get("ui_retried"):
+        return None
+    hint = _RETRY_HINTS.get(refusal.reason, "the step was malformed")
+    target = action_args.get("target", "") if isinstance(action_args, dict) else ""
+    failed = {
+        "plan_id": "", "tool_name": action_name, "args": {}, "ok": False, "source": "server",
+        "step": f"{action_name} {target}".strip() + f" was NOT executed: {hint}. Pick a different step",
+        "output": {"outcome": "not executed"},
+    }
+    return {
+        **state,
+        "ui_retried": True,
+        "ui_retry": True,
+        "category": "",
+        "status": "",
+        "tool_results": [*(state.get("tool_results") or []), failed],
+    }
+
+
 def _is_cycle(state: CopilotState, action_name: str, spec: dict) -> bool:
     """Extension (v2): the planned click repeats the step two back (same page, same control) with a
     different step in between — the A→B→A→B loop seen live (category → item → category → item).
@@ -113,6 +148,8 @@ def plan_node(state: CopilotState) -> CopilotState:
     On unknown action → refused.
     On _validate_args rejection → needs_clarification.
     """
+    # A retry consumed by classify must not route there again (only _retry_after_mistake sets it).
+    state = {**state, "ui_retry": False}
     action_name = state.get("action_name", "")
     action_args = state.get("action_args", {})
     host_context = state.get("host_context", {})
@@ -150,6 +187,9 @@ def plan_node(state: CopilotState) -> CopilotState:
                 guide_for(snapshot.get("origin", ""), policy, site_profile().ui_guide), user_texts,
             )
         except ui_agent.UiRefusal as refusal:
+            retry = _retry_after_mistake(state, action_name, action_args, refusal)
+            if retry is not None:
+                return retry
             return {**state, "status": STATUS_REFUSED, "refusal_code": refusal.code}
         # Never end the user's session unless they asked: seen live right after a log-in hand-off,
         # when the model clicked "Đăng xuất" on the page the user had just signed in to.

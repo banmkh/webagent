@@ -6,6 +6,7 @@
 // membership, sensitivity and anchor destination. Outcomes never contain typed values.
 
 import {
+  CANDIDATES,
   describe,
   normalizeLabel,
   OVERLAY_ATTR,
@@ -46,6 +47,9 @@ export interface ExecuteOptions {
   // Extension: per-load nonce stamped on the highlight overlay (data-webagent-ov) so the settle
   // observer can ignore exactly our own boxes — a page cannot forge it.
   overlayMark?: string
+  // Extension: when the planned element was replaced by the page (a re-render swaps a header for an
+  // identical copy), act on the ONE connected element whose full description is identical.
+  rebind?: boolean
 }
 
 const FILL_INPUT_TYPES = new Set([
@@ -80,8 +84,13 @@ function resolve(ref: unknown, registry: Registry, opts: ExecuteOptions): { el: 
   if (typeof ref !== 'string') throw new Abort('invalid')
   const entry = registry.get(ref)
   if (!entry) throw new Abort('invalid')
-  const el = entry.el.deref()
-  if (!el || !el.isConnected) throw new Abort('page_changed')
+  let el: Element | null | undefined = entry.el.deref()
+  if (!el) throw new Abort('page_changed')
+  if (!el.isConnected) {
+    el = opts.rebind ? rebound(el, opts) : null
+    if (!el) throw new Abort('page_changed')
+    entry.el = new WeakRef(el)
+  }
   const desc = describe(el, el.ownerDocument ?? opts.doc, { redact: opts.redact === true })
   const live = preimage(desc)
   if (live !== entry.preimage) throw new Abort('page_changed')
@@ -91,6 +100,24 @@ function resolve(ref: unknown, registry: Registry, opts: ExecuteOptions): { el: 
   if (roots.some((r) => r && r.contains(el))) throw new Abort('refused_widget')
   if (desc.sensitive) throw new Abort('refused_sensitive')
   return { el, desc }
+}
+
+// The detached element still describes itself (tag, label, href, its old form…). The page must
+// hold ONE connected element with the identical description. Several identical LINKS (a news site
+// re-renders its header; the same section link also sits in the footer) all go to the same href
+// with the same label — the effect and the server's level are the same, so the first is used.
+// Anything else (buttons, fields) is never a guess between two.
+function rebound(gone: Element, opts: ExecuteOptions): Element | null {
+  const dopts = { redact: opts.redact === true }
+  const was = describe(gone, opts.doc, dopts)
+  const want = JSON.stringify(was)
+  const same = Array.from(opts.doc.querySelectorAll(CANDIDATES)).filter(
+    (c) => c.isConnected && JSON.stringify(describe(c, opts.doc, dopts)) === want,
+  )
+  if (same.length === 1) return same[0]
+  const live = (c: Element): string => (c as HTMLAnchorElement).href
+  if (same.length > 1 && was.tag === 'a' && was.href && same.every((c) => live(c) === live(same[0]))) return same[0]
+  return null
 }
 
 function sameOrigin(url: string, base: string): boolean {
@@ -133,6 +160,22 @@ function setNativeValue(el: HTMLInputElement | HTMLTextAreaElement, value: strin
   el.dispatchEvent(new win.Event('change', { bubbles: true }))
 }
 
+const ENTER_INPUT_TYPES = new Set(['', 'text', 'search'])
+
+function pressEnter(el: HTMLInputElement): void {
+  const win = (el.ownerDocument.defaultView ?? window) as Window & typeof globalThis
+  const init = { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }
+  el.focus()
+  const proceed = el.dispatchEvent(new win.KeyboardEvent('keydown', init))
+  el.dispatchEvent(new win.KeyboardEvent('keypress', init))
+  el.dispatchEvent(new win.KeyboardEvent('keyup', init))
+  // A synthetic Enter does not submit a form by itself: do what the browser would.
+  if (proceed && el.form) {
+    if (typeof el.form.requestSubmit === 'function') el.form.requestSubmit()
+    else el.form.submit()
+  }
+}
+
 function settle(ms: number): Promise<void> {
   return new Promise((r) => setTimeout(r, ms))
 }
@@ -151,6 +194,13 @@ export async function executeUiStep(
       const { el, desc } = resolve(args.target, registry, opts)
       checkClickTarget(el, desc, opts)
       highlight(el, 600, el.ownerDocument, opts.overlayMark)
+      if (desc.tag === 'input' && ENTER_INPUT_TYPES.has(desc.type)) {
+        // The server plans a click on a text field only for the extension, as "press Enter"
+        // (ui_agent.is_enter_submit): submit its form, or send Enter to the page's own handler.
+        pressEnter(el as HTMLInputElement)
+        await settle(settleMs)
+        return { ok: true, outcome: `pressed Enter in "${desc.label}"` }
+      }
       ;(el as HTMLElement).click()
       await settle(settleMs)
       return { ok: true, outcome: `clicked "${desc.label}"` }

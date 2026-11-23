@@ -175,3 +175,35 @@ describe('forms with clobbering control names', () => {
     expect(close.form_method).toBe('dialog')
   })
 })
+
+describe('collapsed navigation menus (extension opt-in)', () => {
+  const MENU = `
+    <nav><ul>
+      <li><a href="#">Admissions</a>
+        <ul style="display:none">
+          <li><a href="/admissions/info.html">Admission info</a></li>
+          <li><a href="#top">Back to top</a></li>
+          <li hidden><a href="/secret.html">Not rendered</a></li>
+        </ul></li>
+    </ul></nav>
+    <div style="display:none"><a href="/elsewhere.html">Hidden outside nav</a></div>
+    <main><button>Search</button></main>`
+
+  it('is off by default: the widget payload is unchanged', () => {
+    document.body.innerHTML = MENU
+    const labels = takeSnapshot(document).payload.elements.map((e) => e.label)
+    expect(labels).not.toContain('Admission info')
+  })
+
+  it('lists real links of a closed submenu next to their menu item', () => {
+    document.body.innerHTML = MENU
+    const els = takeSnapshot(document, { menus: true }).payload.elements
+    const labels = els.map((e) => e.label)
+    expect(labels).toContain('Admission info')
+    expect(labels).not.toContain('Back to top')
+    expect(labels).not.toContain('Not rendered')
+    expect(labels).not.toContain('Hidden outside nav')
+    expect(labels.indexOf('Admission info')).toBe(labels.indexOf('Admissions') + 1)
+    expect(labels.indexOf('Admission info')).toBeLessThan(labels.indexOf('Search'))
+  })
+})

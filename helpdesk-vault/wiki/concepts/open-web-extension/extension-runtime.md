@@ -129,8 +129,39 @@ A 20-task suite generalized from 46 real user requests (news, university, contes
   - 👎 "đồng hồ và trang sức": 3/3;
   - 👎 "Baso … tổng lượt bán": 2/2, correct sum.
   - Shop filter controls: unchanged, 10/10.
+- **Site-neutral rules (2026-11-24, user: "optimize for every site, never for one website"):**
+  - `ui_task_rules` is written in neutral terms (items, list, section, constraints) with examples from several kinds of site.
+  - `tests/test_extension_chat.py::test_v2_prompts_carry_no_site_specific_words` fails if a v2 prompt names a site, a site's labels or its products.
+  - Every fix is A/B-checked on held-out sites never used for tuning (VnExpress, Wikipedia vi/en, Hacker News, MDN, books/quotes.toscrape).
+- **One retry after a model mistake** (`plan._retry_after_mistake`, graph `build_plan → classify`):
+  - applies to `ui_invalid_step` / `ui_unknown_element` on v2: the model is told what was wrong ("ui_fill types into text fields …") and gets ONE more classify call;
+  - safety refusals (level, origin, sensitive field) are never retried.
+- **Page re-read in the page's language** (`STATUS_REREAD`, `answer_plan.reread_state`, `loop.ts` `onResult`):
+  - classify's `answer_plan` carries `page_query`: 3–6 keywords in the PAGE's language, cleaned and capped at 120 chars in `validate_plan`;
+  - when the page answer finds nothing (no evidence or `<ABSTAIN>`) on a v2 page, the server returns `{"status":"reread","query":…}` once per request;
+  - the loop re-snapshots the same page with `message + query` as the text-selection query, adds a `page_reread` tool result (one step of the cap) and asks again;
+  - read-only: no element, no DOM action, the level rules untouched;
+  - targets a question in one language on a long page in another (a Vietnamese question on an English article).
+- **Collapsed menu links** (`widget/src/dom-snapshot.ts` `menus` option, extension only):
+  - real links inside `nav`/`header`/menu roles that are hidden by a closed hover/click submenu are listed in document order, next to the menu item that opens them, at most `MENU_LINKS_MAX` = 80 per snapshot. At the end of the list, a capped render cut them off (IUH: e282 of 289);
+  - `#`, `javascript:` and `[hidden]` links are skipped;
+  - `.click()` on the link activates its href;
+  - the embedded widget payload is unchanged (option off).
+- **Same-page links are marked** (`ui_page_model._element_suffix`): a link whose route is the page shown (a `href="#"` menu toggle, a home link on the home page) renders "(links to this same page: opens nothing new)".
+- **Enter in a text field** (`ui_agent.is_enter_submit`, v2 only):
+  - `ui_click` on a one-line text/search input = press Enter. Level: L1 `get_form_submit` in a same-origin GET form, otherwise L2 `enter_in_field`;
+  - the executor (`dom-actions.ts` `pressEnter`) dispatches keydown/keypress/keyup, then `form.requestSubmit()` unless the page cancelled the keydown;
+  - for embedded v1, R4 still refuses it.
+- **Rebind a re-rendered element** (`dom-actions.ts` `rebound`, `rebind` option, extension only):
+  - when the planned element was detached (a news site re-renders its header after load), the step acts on the one connected element with the identical full description;
+  - several identical links (same label, same live href) are one destination, so the first is used;
+  - buttons and fields are never guessed between two.
+- **Echoed prompt markup** (`<EVIDENCE>`, `<QUESTION>`) is dropped from page answers.
+- **Held-out sites** (never used for tuning: VnExpress, Wikipedia vi/en, HN, MDN, books/quotes.toscrape), 12 tasks × 2: `cc94a06` 14/24 → 16/24 (rules + page reading) → 18/24 (+ re-read). Follow-up fixes:
+  - IUH menu 0/4 → 2/2;
+  - VNOI problems by topic 0/2 → 2/2;
+  - VnExpress section 0/4 → 1/2.
 - **Still open:**
-  - IUH hover menu (`href="#"`, submenu hidden), plan item 2;
   - "add 2 items then open the cart" loses count (plan item 3, goal checklist);
   - composite "2 items + pay" exceeds the 8-step cap (plan item 4).
 

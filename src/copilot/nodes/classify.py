@@ -159,7 +159,9 @@ def answer_plan_rules(offered: tuple[str, ...]) -> str:
         "Answer planning (questions only). If category is \"question\", also include "
         '"answer_plan": {"referents": [{"mention": "<words like this/that/it/cái này/bài này>", '
         '"resolved": "<what it is on this page>"}], "standalone_query": "<the question rewritten '
-        'self-contained, with every referent resolved from the page>", "steps": [{"source": '
+        'self-contained, with every referent resolved from the page>", "page_query": "<3-6 keywords '
+        'to find the answer in this page\'s text, written in the PAGE\'s language (an English page '
+        '→ English words), not the user\'s>", "steps": [{"source": '
         f'"<{"|".join(offered)}>", "query": "<what to look for>"'
         + (', "ref": "<eN, for ui_read>"' if "ui_read" in offered else "")
         + "}]}.\n"

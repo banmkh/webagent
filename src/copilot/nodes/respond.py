@@ -10,6 +10,7 @@ from copilot.result import (
     STATUS_NEEDS_CONFIRMATION,
     STATUS_NEEDS_VERIFICATION,
     STATUS_REFUSED,
+    STATUS_REREAD,
     AgentResult,
     ExecutionResult,
     StepResult,
@@ -51,7 +52,9 @@ def respond_node(state: CopilotState) -> CopilotState:
     if status == STATUS_NEEDS_CLARIFICATION and state.get("question"):
         state = {**state, "question": localize(state["question"], state.get("message", ""))}
 
-    if status == STATUS_ANSWERED:
+    if status == STATUS_REREAD:
+        result = AgentResult(status=STATUS_REREAD, read_query=state.get("read_query", ""))
+    elif status == STATUS_ANSWERED:
         result = AgentResult(
             status=STATUS_ANSWERED,
             answer=state.get("answer", ""),

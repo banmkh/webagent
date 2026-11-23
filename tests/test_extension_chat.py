@@ -634,3 +634,23 @@ def test_repeated_page_steps_are_counted_in_the_note():
     note = tool_results_note([one, add, add], 200)
     assert 'Count so far: clicked "Add to cart" ×2.' in note
     assert "Count so far" not in tool_results_note([one, add], 200)
+
+
+# Generality guard (user, 2026-11-24): optimize for every site, never for one website. The rules sent
+# to the model must not carry one site's names, labels or products.
+_SITE_SPECIFIC = ("shoptest", "trycloudflare", "yahoo", "iuh", "vnoi", "codeforces", "áo ", "polo", "váy",
+                  "sơ mi", "vest", "thêm vào giỏ", "search contest", "urbanx", "baso")
+
+
+def test_v2_prompts_carry_no_site_specific_words():
+    from copilot.chain import tool_results_note
+    from copilot.nodes.generate import _build_evidence_messages
+
+    texts = [
+        ui_agent.ui_task_rules(), ui_agent.ui_secret_rules(), ui_agent.ui_rules_block(),
+        _build_evidence_messages("q", "", [], profile=DEFAULT_PROFILE)[0]["content"],
+        tool_results_note([{"tool_name": "ui_click", "ok": True, "output": {}, "step": "clicked \"x\""}] * 2, 200),
+    ]
+    for t in texts:
+        low = t.lower()
+        assert not [w for w in _SITE_SPECIFIC if w in low], [w for w in _SITE_SPECIFIC if w in low]

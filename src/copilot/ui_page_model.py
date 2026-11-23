@@ -208,7 +208,7 @@ def render_v2(snapshot: dict[str, Any], nonce: str) -> str:
         )
     reserved = sum(len(x) + 1 for x in text_lines) + len(region_line) + 1
     base = render_snapshot_note({**snapshot, "v": None}, nonce, max_chars=max(2000, SNAPSHOT_RENDER_MAX_CHARS - reserved),
-                                element_suffix=_element_suffix)
+                                element_suffix=lambda el: _element_suffix(el, snapshot))
     head, body = base.split("\n", 1)
     if snapshot.get("page_type"):
         head += f" — page type {snapshot['page_type']}"
@@ -224,8 +224,15 @@ def render_v2(snapshot: dict[str, Any], nonce: str) -> str:
     return "\n".join(lines)
 
 
-def _element_suffix(el: dict[str, Any]) -> str:
+def _element_suffix(el: dict[str, Any], snapshot: dict[str, Any] | None = None) -> str:
     parts = []
+    # A link back to the page already shown (a menu toggle written href="#", a home link on the
+    # home page) opens nothing new — seen live: "Tuyển sinh" was clicked twice and the real link sat
+    # in its submenu. Saying so steers the model to a link that leads somewhere.
+    snap = snapshot or {}
+    if (str(el.get("tag", "")).lower() == "a" and el.get("href_route") and el.get("href_route") == snap.get("route")
+            and el.get("href_origin", snap.get("origin")) == snap.get("origin")):
+        parts.append("(links to this same page: opens nothing new)")
     if el.get("region", -1) >= 0:
         parts.append(f"in=r{el['region']}")
     if el.get("in_shadow"):

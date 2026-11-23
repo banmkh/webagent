@@ -280,3 +280,24 @@ describe('loop: privacy and denylist', () => {
     expect(d.bodies[0].host_context).toEqual({ session_ref: 'ext', user_ref: '', page_url: '' })
   })
 })
+
+describe('loop: page re-read', () => {
+  it('re-snapshots the same page with the server keywords, then ends', async () => {
+    const d = new FakeDriver({ replies: [{ status: 'reread', query: 'Hanoi population' }, { status: 'answered', answer: '8.4 million' }] })
+    const s = await go(d, 'dân số hà nội?')
+    expect(s.phase).toBe('END')
+    expect(d.calls.exec).toBe(0)
+    expect(d.queries).toEqual(['dân số hà nội?', 'dân số hà nội? Hanoi population'])
+    expect(d.bodies[1].tool_results).toEqual([
+      expect.objectContaining({ tool_name: 'page_reread', ok: true, args: {} }),
+    ])
+    expect(d.cids).toEqual(['ext-L1-s0', 'ext-L1-s1'])
+  })
+
+  it('a reread without a query is terminal', async () => {
+    const d = new FakeDriver({ replies: [{ status: 'reread' }] })
+    const s = await go(d, 'x')
+    expect(s.phase).toBe('END')
+    expect(d.calls.snapshot).toBe(1)
+  })
+})
