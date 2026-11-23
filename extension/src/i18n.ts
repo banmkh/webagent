@@ -19,7 +19,7 @@ export function isVietnamese(text: string): boolean {
 }
 
 export const STOP_TEXT_VI: Record<string, string> = {
-  step_limit: 'Đã dừng sau 8 bước (giới hạn số bước).',
+  step_limit: 'Đã dừng sau 8 bước (giới hạn số bước). Các bước ở trên đã xong — gõ “tiếp tục” để làm tiếp từ trang này.',
   no_effect: 'Đã dừng: hai bước vừa rồi không làm trang thay đổi.',
   origin_left: 'Đã dừng: trang đã chuyển sang một website khác.',
   origin_denied: 'WebAgent không hoạt động trên loại trang này (ngân hàng, y tế, chính phủ, đăng nhập hoặc mạng nội bộ).',

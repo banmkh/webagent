@@ -143,7 +143,7 @@ function say(turn: Turn): void {
 
 const STOP_TEXT: Record<StopReason, string> = {
   done: '',
-  step_limit: 'Stopped after 8 steps (step limit).',
+  step_limit: 'Stopped after 8 steps (step limit). The steps above are done — type “continue” to go on from this page.',
   no_effect: 'Stopped: the last two steps changed nothing on the page.',
   origin_left: 'Stopped: the page moved to another website.',
   origin_denied: 'WebAgent does not work on this kind of site (banking, health, government, sign-in or private network).',

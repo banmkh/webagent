@@ -156,6 +156,7 @@ A 20-task suite generalized from 46 real user requests (news, university, contes
   - when the planned element was detached (a news site re-renders its header after load), the step acts on the one connected element with the identical full description;
   - several identical links (same label, same live href) are one destination, so the first is used;
   - buttons and fields are never guessed between two.
+- **Step limit → continue**: the step-limit stop now says the steps above are done and to type "continue" / "tiếp tục"; a v2 task rule reads that as "keep working on the earlier request from the page shown now".
 - **Echoed prompt markup** (`<EVIDENCE>`, `<QUESTION>`) is dropped from page answers.
 - **Held-out sites** (never used for tuning: VnExpress, Wikipedia vi/en, HN, MDN, books/quotes.toscrape), 12 tasks × 2: `cc94a06` 14/24 → 16/24 (rules + page reading) → 18/24 (+ re-read). Follow-up fixes:
   - IUH menu 0/4 → 2/2;

@@ -614,6 +614,7 @@ def test_task_rules_cover_typos_other_pages_search_scope_and_multi_item():
     assert "Several items in one request" in r
     assert "Summarize / translate / explain this page" in r
     assert "Statistics over items" in r
+    assert "keep working on that earlier request" in r
 
 
 def test_page_answer_prompt_answers_broad_requests_and_keeps_abstain():
