@@ -53,6 +53,12 @@ sources: ["extension/public/manifest.json", "extension/src/service-worker.ts", "
 - **Unexpected errors.** Any command error is logged and shown as a notice; the panel unblocks.
 - **E2E isolation.** Each e2e or bench browser loads a private copy of the build, so another `build:bench` cannot swap the extension mid-run.
 
+## Chat scroll (2026-11-23)
+The panel re-renders from scratch on every state push, and that reset the chat to the top: the user had to scroll down after every reply. `sidepanel.ts` now behaves Messenger-style:
+- `scrollState` / `restoreScroll`: a reader at, or within 48 px of, the bottom stays at the bottom; a reader scrolled up keeps their offset; sending a message always jumps to the bottom. The jump is instant, because `scroll-behavior: smooth` is suspended around it.
+- `nextUnseen`: turns that arrive while scrolled up are counted (the user's own messages are not), and a "↓ N new messages" pill (`.jump-new`) offers a smooth jump. The pill disappears when the reader reaches the bottom.
+- Verified in headless Chrome: the offset is kept across a full repaint (300 px → 300 px), and a reader at the bottom is still at the bottom after a new turn.
+
 ## Loop fixes from ShopTest (2026-11-23)
 Live use on a test shop showed the loop stopping after every search or filter fill: the model re-planned the same `ui_fill` and the identical-step guard ended the turn. Locally it reproduced 1 time in 3 on deepseek-v4.1-flash.
 - **Step note names what was done.** For a v2 snapshot, `app._describe_ui_steps` reads each executed step's STORED plan (owner-checked) and `ui_agent.describe_stored_step` writes `ui_fill: filled "Từ khóa tìm kiếm" = "áo polo" → ok` into the chain note (`chain.tool_results_note`), plus "do NOT fill it again; continue, usually by submitting that form". The widget's own report is never used for this. After the fix: 6/6 correct submits.

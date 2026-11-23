@@ -210,3 +210,4 @@ Branch feature/dom-agent-ui-steps (plan helpdesk-vault/plans/dom-agent-ui-steps.
 - 2026-11-23 fix(extension): a quiet settle while Chrome already loads the next URL (pendingUrl) counts as navigation — fixes the nav-detect flake on slow sites; ShopTest set 15→25/30 — [[extension-runtime]]
 - 2026-11-23 fix(extension): waitForReady ignores the old document while a navigation is pending; task rule 'do only what was asked' (no unasked add-to-cart) — [[extension-runtime]]
 - 2026-11-23 fix(extension): 👎 is recorded at once (details optional) — a user's down-votes never reached the server because Send was never pressed — [[user-feedback]]
+- 2026-11-23 fix(extension): chat no longer jumps to the top on every repaint; Messenger-style stick-to-bottom + 'new messages' pill — [[extension-runtime]]

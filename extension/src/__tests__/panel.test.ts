@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { HANDOFF_TRUST_TEXT, render, type LocalState, type PanelActions } from '../panel-view'
 import type { PanelState } from '../protocol'
-import { mountPanel } from '../sidepanel'
+import { mountPanel, nextUnseen, restoreScroll, scrollState } from '../sidepanel'
 import { fakeChrome } from './fake-chrome'
 
 const base: PanelState = {
@@ -277,5 +277,50 @@ describe('per-answer feedback', () => {
     const root = view({ turns: [{ role: 'system', text: 'Stopped after 8 steps.', turnId: 'ext-L2', outcome: 'step_limit' }] }, a)
     click(root, 'rate-down')
     expect(a.downvote).toHaveBeenCalledWith('ext-L2')
+  })
+})
+
+
+describe('chat scroll survives a repaint', () => {
+  const box = (top: number, height = 2000, client = 500) => ({ scrollTop: top, scrollHeight: height, clientHeight: client, style: { scrollBehavior: 'smooth' } })
+
+  it('a reader at the bottom stays at the bottom when new turns arrive', () => {
+    const before = scrollState(box(1500))
+    expect(before.atBottom).toBe(true)
+    const fresh = box(0, 2400)
+    restoreScroll(fresh, before, false)
+    expect(fresh.scrollTop).toBe(2400)
+    expect(fresh.style.scrollBehavior).toBe('smooth') // restored after the instant jump
+  })
+
+  it('a reader scrolled up keeps their place', () => {
+    const before = scrollState(box(600))
+    expect(before.atBottom).toBe(false)
+    const fresh = box(0, 2400)
+    restoreScroll(fresh, before, false)
+    expect(fresh.scrollTop).toBe(600)
+  })
+
+  it('sending a message always brings the bottom into view', () => {
+    const fresh = box(0, 2400)
+    restoreScroll(fresh, scrollState(box(100)), true)
+    expect(fresh.scrollTop).toBe(2400)
+  })
+
+  it('first paint (no previous list) starts at the bottom', () => {
+    const fresh = box(0, 2400)
+    restoreScroll(fresh, scrollState(null), false)
+    expect(fresh.scrollTop).toBe(2400)
+  })
+})
+
+
+describe('new-messages pill (Messenger-style)', () => {
+  it('counts turns that arrive while scrolled up, resets at the bottom or on send', () => {
+    expect(nextUnseen(0, { atBottom: false }, 3, 5, false)).toBe(2)
+    expect(nextUnseen(2, { atBottom: false }, 5, 6, false)).toBe(3)
+    expect(nextUnseen(3, { atBottom: true }, 6, 7, false)).toBe(0)
+    expect(nextUnseen(3, { atBottom: false }, 6, 7, true)).toBe(0)
+    expect(nextUnseen(0, { atBottom: false }, 6, 6, false)).toBe(0)
   })
 })

@@ -9,6 +9,32 @@ export function originPattern(origin: string): string {
   return `${new URL(origin).origin}/*`
 }
 
+// The panel re-renders from scratch on every state push, which used to reset the chat to the top.
+// Keep the reader where they were: stuck to the bottom when they were there (or just sent a
+// message), otherwise at the same offset while they read older turns.
+interface Scrollable { scrollTop: number; scrollHeight: number; clientHeight: number; style: { scrollBehavior: string } }
+export const NEAR_BOTTOM_PX = 48
+
+export function scrollState(el: Scrollable | null): { top: number; atBottom: boolean } {
+  if (!el) return { top: 0, atBottom: true }
+  return { top: el.scrollTop, atBottom: el.scrollHeight - el.scrollTop - el.clientHeight <= NEAR_BOTTOM_PX }
+}
+
+export function restoreScroll(el: Scrollable | null, before: { top: number; atBottom: boolean }, forceBottom: boolean): void {
+  if (!el) return
+  const smooth = el.style.scrollBehavior
+  el.style.scrollBehavior = 'auto' // no animated jump from 0 on every repaint
+  el.scrollTop = forceBottom || before.atBottom ? el.scrollHeight : before.top
+  el.style.scrollBehavior = smooth
+}
+
+// Messenger-style: while the reader is scrolled up, new turns do not move the view; they are
+// counted and a "new messages" pill offers the jump. The reader's own message never counts.
+export function nextUnseen(unseen: number, before: { atBottom: boolean }, prevCount: number, count: number, forceBottom: boolean): number {
+  if (forceBottom || before.atBottom) return 0
+  return unseen + Math.max(0, count - prevCount)
+}
+
 export function mountPanel(doc: Document, rt: typeof chrome): { update(s: PanelState): void } {
   const app = doc.getElementById('app') as HTMLElement
   // MV3 stops an idle service worker (~30 s), which disconnects this port. Every send goes through
@@ -43,13 +69,42 @@ export function mountPanel(doc: Document, rt: typeof chrome): { update(s: PanelS
   }
   const local: LocalState = { authView: 'login', showHistory: false, draft: '', theme: DEFAULT_THEME, showTheme: false }
   let state: PanelState | null = null
+  let stickBottom = false // set when the user sends: their own message always comes into view
+  let unseen = 0
+  let lastCount = 0
 
   const paint = (): void => {
     if (!state) return
     const hadFocus = doc.activeElement?.getAttribute('name') === 'message'
     const site = state.site ?? null
     local.pageSite = site ? { origin: site.origin, on: site.readText, granted: site.granted, denied: site.denied } : null
+    const before = scrollState(app.querySelector('.turns') as HTMLElement | null)
     app.replaceChildren(render(doc, state, local, actions))
+    const list = app.querySelector('.turns') as HTMLElement | null
+    restoreScroll(list, before, stickBottom)
+    const count = state.turns.filter((x) => x.role !== 'user').length
+    unseen = list ? nextUnseen(unseen, before, lastCount, count, stickBottom) : 0
+    lastCount = count
+    stickBottom = false
+    if (list && unseen > 0) {
+      const pill = doc.createElement('button')
+      pill.type = 'button'
+      pill.className = 'jump-new'
+      pill.setAttribute('data-action', 'jump-new')
+      pill.textContent = `↓ ${unseen} new message${unseen > 1 ? 's' : ''}`
+      const clear = (): void => {
+        unseen = 0
+        pill.remove()
+      }
+      pill.addEventListener('click', () => {
+        list.scrollTo({ top: list.scrollHeight, behavior: 'smooth' })
+        clear()
+      })
+      list.addEventListener('scroll', () => {
+        if (scrollState(list).atBottom) clear()
+      })
+      list.after(pill)
+    }
     if (hadFocus) (app.querySelector('textarea[name="message"]') as HTMLTextAreaElement | null)?.focus()
   }
 
@@ -66,6 +121,7 @@ export function mountPanel(doc: Document, rt: typeof chrome): { update(s: PanelS
       const [tab] = await rt.tabs.query({ active: true, currentWindow: true })
       if (tab?.id === undefined) return
       local.draft = ''
+      stickBottom = true
       post({ type: 'start', text, tabId: tab.id })
     },
     stop: () => post({ type: 'stop' }),
