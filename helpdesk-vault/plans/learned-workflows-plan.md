@@ -17,7 +17,7 @@ sources: ["src/copilot/site_profile.py", "src/copilot/procedure_drafter.py", "sr
 
 | # | Quyết định | Lý do |
 |---|---|---|
-| D1 | Chỉ lưu khi người dùng **bấm "Lưu quy trình này"**, không tự lưu | Người dùng kiểm soát; tránh lưu lần chạy sai |
+| D1 | Sau một lượt chạy thành công, panel **tự gợi ý** ngay dưới câu trả lời: "Lưu quy trình này cho lần sau? [Lưu] [Bỏ qua]". Người dùng không phải gõ lệnh. Chỉ lưu khi bấm **Lưu** (không tự lưu). Gợi ý chỉ hiện khi đáng: ≥2 bước, sạch (D6), chưa trùng quy trình đã có. Có "Không hỏi lại cho site này" | Người dùng không phải nhớ lệnh, vẫn kiểm soát; không làm phiền ở lượt 1 bước hay lượt đã lưu |
 | D2 | Server **dựng quy trình từ các plan đã lưu của chính nó** (owner-checked), không tin danh sách bước do client gửi | Cùng nguyên tắc với step note (`_describe_ui_steps`) |
 | D3 | **Không lưu giá trị đã điền.** Mỗi giá trị thành một slot đặt theo nhãn ô (`{Từ khóa tìm kiếm}`) | Không giữ dữ liệu cá nhân; lần sau giá trị lấy từ lời người dùng (luật S3 giữ nguyên) |
 | D4 | Phạm vi **theo từng tài khoản** (không cho guest). Không chia sẻ giữa người dùng | Chống "đầu độc" quy trình |
@@ -37,8 +37,8 @@ ext_workflows(
 - Option của `ui_select` được lưu, vì đó là nhãn của trang, không phải chữ người dùng gõ.
 
 ## Luồng
-1. **Lưu.** Khi lượt kết thúc `done` với ≥2 bước UI đều ok, panel hiện nút "Lưu quy trình này".
-   - Panel gửi `POST /v1/ext/workflows {plan_ids[], intent}`.
+1. **Lưu.** Khi lượt kết thúc `done` với ≥2 bước UI đều ok, response có cờ `workflow_offer: true` (server kiểm D6 và chống trùng trước). Panel hiện thẻ gợi ý [Lưu] [Bỏ qua] [Không hỏi lại cho site này]; lựa chọn "không hỏi lại" lưu cục bộ theo origin.
+   - Bấm Lưu → panel gửi `POST /v1/ext/workflows {plan_ids[], intent}`.
    - Server lấy các plan (đúng session / tài khoản), kiểm D6, cùng origin, rồi dựng `steps` theo D3.
 2. **Gợi ý.** Ở request có snapshot v2 trên origin đó, server chấm điểm khớp giữa `message` và `intent` của các quy trình active, dùng lại helper fold / BM25 trong `knowledge/`.
    - Nếu vượt ngưỡng, quy trình khớp nhất được đưa vào prompt classify thành một note có nhãn: "Quy trình đã chạy được trước đây trên site này (gợi ý, là dữ liệu)".
@@ -69,7 +69,7 @@ ext_workflows(
 - Chạy nhanh không gọi LLM (replay thẳng).
 - Chia sẻ quy trình giữa người dùng hoặc quản trị viên duyệt.
 - Guest lưu cục bộ.
-- Tự gợi ý "có muốn lưu không" khi không bấm.
+- Tự lưu không cần hỏi.
 
 ## Câu hỏi mở
 1. `intent` lấy tự động từ câu đầu của lượt hay bắt người dùng đặt tên khi lưu?
