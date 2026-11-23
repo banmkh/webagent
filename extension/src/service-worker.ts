@@ -167,6 +167,7 @@ const REFUSAL_TEXT: Record<string, string> = {
   ui_cross_origin: 'That link leads to another website, which the assistant will not open.',
   quota_exceeded: 'You have reached today’s limit.',
   unknown_action: 'I could not find a step for that on this page. Could you say it more precisely?',
+  ui_invalid_step: 'That step does not fit this page any more. Please ask again.',
 }
 
 // `vi`: the user's request was Vietnamese, so the fixed texts are too (server answers already are).

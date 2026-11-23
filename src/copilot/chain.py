@@ -114,7 +114,10 @@ def tool_results_note(results: list[dict[str, Any]], max_chars: int) -> str | No
     if any(r.get("tool_name") == "user_handoff" for r in results):
         lines.append(
             "The user did the handed-off step themselves (e.g. typed the password and signed in). "
-            "If that completes the request, respond \"done\". Never undo what the user just did."
+            "A sign-in often interrupts the step before it (the site redirects and drops it). Judge "
+            "ONLY from the CURRENT page: respond \"done\" if it shows the request is complete (for a "
+            "sign-in: the user is signed in; for a cart: the item or a higher cart count is shown); "
+            "otherwise redo the step that was lost. Never undo what the user just did."
         )
     if any(r.get("step", "").startswith("filled ") and r.get("ok", True) for r in results):
         lines.append(

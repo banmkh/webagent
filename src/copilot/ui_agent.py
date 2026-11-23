@@ -659,7 +659,8 @@ def ui_secret_rules() -> str:
         "gave (e.g. the username), never the password / card / code; the user enters the secret "
         "and submits the form themselves.\n"
         "- A \"done\" summary states only what the step results and the current page show; never "
-        "claim a log-in, payment or submission that is not visible there."
+        "claim a log-in, payment or submission that is not visible there.\n"
+        "- Write the \"summary\" in the language of the user's request."
     )
 
 

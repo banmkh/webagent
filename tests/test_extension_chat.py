@@ -499,3 +499,15 @@ def test_action_without_a_name_elsewhere_asks_to_clarify(ext):
     no_name = json.dumps({"category": "action", "intent": "x", "action_name": "", "action_args": {}})
     r, _ = pchat(ext, tok, message="làm cái kia đi", llm=no_name, snapshot={**snap(), "v": 2})
     assert r.json()["status"] == "needs_clarification"
+
+
+def test_post_handoff_note_says_judge_the_current_page():
+    from copilot.chain import tool_results_note
+
+    note = tool_results_note([{"tool_name": "user_handoff", "ok": True, "output": {"outcome": "x", "url": "/"}}], 200)
+    assert "Judge ONLY from the CURRENT page" in note and "redo the step that was lost" in note
+
+
+def test_summary_language_rule_is_v2_only():
+    assert "language of the user's request" in ui_agent.ui_secret_rules()
+    assert "language of the user's request" not in ui_agent.ui_rules_block()

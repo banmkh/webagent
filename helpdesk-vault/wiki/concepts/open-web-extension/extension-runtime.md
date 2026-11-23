@@ -70,11 +70,14 @@ These came from generic requests run through the real extension (bench build, he
 - **Form clobbering broke every snapshot on a product page.** ShopTest's `<button name="action">` makes Chrome's `form.action` return that button, not a URL, so `describe()` threw (`e.replace is not a function`) and the loop stopped at once with "page changed". `dom-snapshot.ts` now reads the form method and action from the attributes (`formMethod` / `formAction`, HTML defaults). jsdom does not clobber, so the unit test simulates it. This affects the embedded widget too.
 - **Panel fixed texts** (stop reasons, refusal texts) follow the request language (`extension/src/i18n.ts`, same rule as `copilot/i18n.py`).
 - **OpenRouter base URL.** An explicit `COPILOT_LLM_BASE_URL=https://openrouter.ai/...` is no longer treated as a local backend (`llm._local_backend`). Treating it as local sent the llama.cpp thinking switch, and DeepSeek returned empty completions.
+- **Hand-off can drop the step before it.** ShopTest redirects "add to cart" to the login page, and after the sign-in the item was not in the cart, yet the agent once reported success. The post-hand-off note now says to judge only from the current page and to redo the lost step. Measured: no more false success, and the full flow completed (variant → add → hand-off → redo → confirmation).
+- **Summary language.** The v2 rules ask for the "done" summary in the request's language. `ui_invalid_step` has panel texts.
 - **Open gaps (not fixed, need a decision):**
   - multi-step goals ("add the best seller to the cart", "open the best rated") are answered as outlier, or the agent clicks a wrong link, instead of planning the first step;
   - "buy a cheap phone" is treated as a question, not as browse + sort;
   - after a search with 0 results the agent says done instead of trying a filter;
-  - text in the header and footer (the hotline) is not in the page model.
+  - text in the header and footer (the hotline) is not in the page model;
+  - a radio or checkbox inside a POST form is L2 (`post_form`), so choosing a variant needs a confirmation, and one add-to-cart took 3–4 confirmations.
 
 ## Loop (`loop.ts`)
 - Pure `nextAction(state, event) → {state, cmd}` plus a `Driver`.
