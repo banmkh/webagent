@@ -13,7 +13,7 @@ const base: PanelState = {
 const local = (): LocalState => ({ authView: 'login', showHistory: false, draft: '' })
 function actions(): PanelActions & Record<string, ReturnType<typeof vi.fn>> {
   const names = ['login', 'register', 'guest', 'logout', 'setAuthView', 'send', 'stop', 'confirm', 'cancel', 'resume',
-    'grantSite', 'connectBackend', 'openHistory', 'closeHistory', 'clearHistory', 'openOptions', 'draft', 'setPageText', 'toggleTheme', 'setTheme', 'rate', 'openFeedback']
+    'grantSite', 'connectBackend', 'openHistory', 'closeHistory', 'clearHistory', 'openOptions', 'draft', 'setPageText', 'toggleTheme', 'setTheme', 'rate', 'openFeedback', 'downvote']
   return Object.fromEntries(names.map((n) => [n, vi.fn()])) as never
 }
 const view = (s: Partial<PanelState>, a = actions(), l = local()) => render(document, { ...base, ...s }, l, a)
@@ -233,13 +233,19 @@ describe('panel: site status, colours, welcome', () => {
 describe('per-answer feedback', () => {
   const answer = { role: 'assistant' as const, text: 'Done.', turnId: 'ext-L1', outcome: 'done', origin: 'https://shop.example' }
 
-  it('thumbs up sends at once; thumbs down opens the form', () => {
+  it('thumbs up and thumbs down are both recorded at once', () => {
     const a = actions()
     const root = view({ turns: [answer] }, a)
     click(root, 'rate-up')
     expect(a.rate).toHaveBeenCalledWith('ext-L1', 'up', [], '')
     click(root, 'rate-down')
-    expect(a.openFeedback).toHaveBeenCalledWith('ext-L1')
+    expect(a.downvote).toHaveBeenCalledWith('ext-L1')
+  })
+
+  it('after a 👎 the optional details form stays open even though the vote is recorded', () => {
+    const root = view({ turns: [{ ...answer, feedback: 'down' }] }, actions(), { ...local(), feedbackOpen: 'ext-L1' })
+    expect(root.querySelector('[data-action="feedback-send"]')).not.toBeNull()
+    expect(root.querySelector('.fb-title')!.textContent).toMatch(/optional/)
   })
 
   it('the form sends the chosen reasons and the note', () => {
@@ -270,6 +276,6 @@ describe('per-answer feedback', () => {
     const a = actions()
     const root = view({ turns: [{ role: 'system', text: 'Stopped after 8 steps.', turnId: 'ext-L2', outcome: 'step_limit' }] }, a)
     click(root, 'rate-down')
-    expect(a.openFeedback).toHaveBeenCalledWith('ext-L2')
+    expect(a.downvote).toHaveBeenCalledWith('ext-L2')
   })
 })

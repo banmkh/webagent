@@ -16,8 +16,8 @@ sources: ["src/copilot/ext_routes.py", "src/copilot/accounts.py", "src/copilot/d
    - `outcome`: the result status or stop reason;
    - `origin`: the site origin only.
 2. **Panel.** `panel-view.ts` `renderFeedback` draws the controls.
-   - 👍 sends at once.
-   - 👎 opens the form. The choices live in `LocalState`, so a state push never wipes them.
+   - 👍 and 👎 both send at once (2026-11-23: a 👎 used to wait for Send, and a real user's votes never arrived).
+   - 👎 also opens an optional details form; Send re-posts the same turn, replacing the vote with reasons and a note. The choices live in `LocalState`, so a state push never wipes them.
    - Saved history is read-only and has no controls.
 3. **Send.** The panel sends `{type:'feedback'}` → `POST /v1/ext/feedback` with the personal bearer token. Guests can send feedback too, and it does not count against the chat quota.
 4. **Validate and store** (`ext_routes.parse_feedback`):
@@ -40,3 +40,6 @@ Page text, the snapshot, fill values, the URL path or query. The note is the use
 Each week, list the 👎 votes, group them by reason, open the trace of each turn, and fix or file the cause. The same counts give a satisfaction rate for the report: 👍 / (👍 + 👎).
 
 Related: [[trace-log]], [[extension-runtime]].
+
+## Watching for 👎 (2026-11-23)
+During a working session a monitor polls `GET /v1/admin/ext/feedback?rating=down` every 60 s, using the admin token on the server only. Each new 👎 not cast by a bench account becomes one event, and that turn is then diagnosed through `cid=<turn_id>*`. The monitor lives only while the session is open; round-the-clock alerting would need a server-side hook.

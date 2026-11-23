@@ -209,3 +209,4 @@ Branch feature/dom-agent-ui-steps (plan helpdesk-vault/plans/dom-agent-ui-steps.
 - 2026-11-23 fix(extension): v2 task rules (multi-step, shopping=action, widen on 0 results); header/footer page section; surrogate-safe text cuts (emoji → 422); R6 'card' only on visible label/target (product-card tiles); GET-filter tick → apply — [[extension-runtime]] [[level-rules]]
 - 2026-11-23 fix(extension): a quiet settle while Chrome already loads the next URL (pendingUrl) counts as navigation — fixes the nav-detect flake on slow sites; ShopTest set 15→25/30 — [[extension-runtime]]
 - 2026-11-23 fix(extension): waitForReady ignores the old document while a navigation is pending; task rule 'do only what was asked' (no unasked add-to-cart) — [[extension-runtime]]
+- 2026-11-23 fix(extension): 👎 is recorded at once (details optional) — a user's down-votes never reached the server because Send was never pressed — [[user-feedback]]

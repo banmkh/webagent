@@ -56,6 +56,7 @@ export interface PanelActions {
   setTheme(theme: Theme): void
   rate(turnId: string, rating: Rating, reasons: FeedbackReason[], note: string): void
   openFeedback(turnId: string | null): void
+  downvote(turnId: string): void
 }
 
 type Attrs = Record<string, string>
@@ -238,14 +239,15 @@ export const REASON_LABELS: Record<FeedbackReason, string> = {
 function renderFeedback(doc: Document, t: Turn, local: LocalState, a: PanelActions): HTMLElement | null {
   const id = t.turnId
   if (!id) return null
-  if (t.feedback) {
-    return text(doc, 'p', t.feedback === 'up' ? 'Thanks for the feedback.' : 'Thanks — this helps us fix it.',
-      { class: 'feedback-done', 'data-feedback': t.feedback })
-  }
   if (local.feedbackOpen !== id) {
+    if (t.feedback) {
+      return text(doc, 'p', t.feedback === 'up' ? 'Thanks for the feedback.' : 'Thanks — this helps us fix it.',
+        { class: 'feedback-done', 'data-feedback': t.feedback })
+    }
+    // 👎 is recorded at once (people often never press Send); the form only adds details.
     return el(doc, 'div', { class: 'feedback', 'aria-label': 'Was this helpful?' },
       iconButton(doc, 'thumbUp', 'Helpful', () => a.rate(id, 'up', [], ''), { class: 'icon-btn fb', 'data-action': 'rate-up' }),
-      iconButton(doc, 'thumbDown', 'Not helpful', () => a.openFeedback(id), { class: 'icon-btn fb', 'data-action': 'rate-down' }))
+      iconButton(doc, 'thumbDown', 'Not helpful', () => a.downvote(id), { class: 'icon-btn fb', 'data-action': 'rate-down' }))
   }
   const chosen = new Set(local.feedbackReasons ?? [])
   const chips = el(doc, 'div', { class: 'fb-reasons' })
@@ -267,11 +269,11 @@ function renderFeedback(doc: Document, t: Turn, local: LocalState, a: PanelActio
     local.feedbackNote = note.value
   })
   return el(doc, 'div', { class: 'feedback-form', role: 'group', 'aria-label': 'What went wrong?' },
-    text(doc, 'p', 'What went wrong?', { class: 'fb-title' }), chips, note,
+    text(doc, 'p', 'Noted 👎 — what went wrong? (optional)', { class: 'fb-title' }), chips, note,
     el(doc, 'div', { class: 'row' },
       button(doc, 'Send', () => a.rate(id, 'down', local.feedbackReasons ?? [], (local.feedbackNote ?? '').trim()),
         { class: 'primary', 'data-action': 'feedback-send' }),
-      button(doc, 'Cancel', () => a.openFeedback(null), { class: 'ghost', 'data-action': 'feedback-cancel' })))
+      button(doc, 'Close', () => a.openFeedback(null), { class: 'ghost', 'data-action': 'feedback-cancel' })))
 }
 
 function renderTurn(doc: Document, t: Turn, local: LocalState, a: PanelActions): HTMLElement {

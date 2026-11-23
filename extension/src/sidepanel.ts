@@ -108,6 +108,13 @@ export function mountPanel(doc: Document, rt: typeof chrome): { update(s: PanelS
       post({ type: 'feedback', turnId, rating, reasons, note })
       paint()
     },
+    downvote: (turnId) => {
+      post({ type: 'feedback', turnId, rating: 'down', reasons: [], note: '' })
+      local.feedbackOpen = turnId
+      local.feedbackReasons = []
+      local.feedbackNote = ''
+      paint()
+    },
     openFeedback: (turnId) => {
       local.feedbackOpen = turnId
       local.feedbackReasons = []
