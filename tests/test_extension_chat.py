@@ -423,3 +423,20 @@ def test_repeat_without_a_submit_still_stops_in_the_users_language(ext):
     body = pchat(ext, tok, message=msg, llm=step, snapshot=s, tool_results=[done])[0].json()
     assert body["status"] == "done"
     assert body["answer"] == 'Bước này vừa làm xong (điền "Ghi chú"); tôi dừng lại để không lặp lại.'
+
+
+def test_capabilities_in_extension_describes_page_abilities_in_users_language(ext):
+    tok = mint(ext)["token"]
+    s = {**snap(), "v": 2}
+    r, _ = pchat(ext, tok, message="tôi có thể làm gì trên trang này?", llm='{"category":"capabilities"}', snapshot=s)
+    body = r.json()
+    assert body["status"] == "answered" and body["answer"].startswith("Trên trang này tôi có thể")
+    assert "No account actions" not in body["answer"]
+    r, _ = pchat(ext, tok, message="What can I do on this page?", llm='{"category":"capabilities"}', snapshot=s)
+    assert r.json()["answer"].startswith("On this page I can")
+
+
+def test_outlier_question_follows_users_language(ext):
+    tok = mint(ext)["token"]
+    r, _ = pchat(ext, tok, message="ừm cái đó thì sao", snapshot={**snap(), "v": 2})
+    assert r.json()["question"].startswith("Tôi chưa hiểu yêu cầu của bạn")

@@ -60,7 +60,8 @@ Live use on a test shop showed the loop stopping after every search or filter fi
 - **GET form submit is L1** (extension only): see [[level-rules]] S1-get.
 - **Filter groups are read.** `page-model.ts` treats `<summary>` / `<legend>` as section headings, so a collapsed "Thương hiệu" group becomes its own rankable section.
 - **Fixed replies follow the user's language.** `copilot/i18n.py` `localize` (applied once in `respond_node`) swaps the abstain, "no actions" and loop-stop texts to Vietnamese for a Vietnamese message; LLM text and English users are unchanged.
-- Not changed (out of this scope): the "what can I do" reply still describes the embedded catalog, not the extension's page abilities.
+- Sweep (same day): every remaining fixed text — greeting, default "done" summary, step-limit stop, "didn't understand", missing-arg question — now has a Vietnamese form; `respond_node` also localizes clarifying questions. `tests/test_i18n.py` checks each table key still exists in `src/`.
+- "What can I do?" in the extension now answers with `capabilities.EXTENSION_REPLY` (answer from the page, operate the page with confirmation for submits/changes, hand-off for secrets/CAPTCHA) instead of the embedded "site docs / no account actions" text.
 
 ## Loop (`loop.ts`)
 - Pure `nextAction(state, event) → {state, cmd}` plus a `Driver`.

@@ -174,6 +174,10 @@ def _capabilities_reply(state: CopilotState) -> CopilotState:
     """Deterministic "what can I do?" answer from the catalog this request plans against:
     the host's `tools` (verbatim — its list IS the permission) or the static registry
     filtered by the caller's verified roles. Never an LLM-written list."""
+    policy = state.get("ui_policy")
+    if state.get("dom_snapshot") is not None and getattr(policy, "mode", "") == "extension":
+        return {**state, "category": "capabilities", "status": STATUS_ANSWERED,
+                "answer": capabilities.EXTENSION_REPLY}
     scoped = state.get("tools")
     actions = capabilities.visible_actions(
         list(scoped.values()) if scoped is not None else catalog(),

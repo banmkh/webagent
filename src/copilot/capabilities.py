@@ -41,6 +41,17 @@ _NO_ACTIONS_REPLY = (
     "Right now I can answer questions from the site docs. "
     "No account actions are available in this session."
 )
+# Extension (personal principal on any site): what the agent can do is defined by the PAGE, not by
+# a host catalog — so the embedded "site docs / no account actions" text was wrong there.
+EXTENSION_REPLY = (
+    "On this page I can:\n"
+    "- **Answer questions** about what the page shows, citing the parts I used.\n"
+    "- **Operate the page** for you: fill fields, choose options, click buttons and links "
+    "(search, filters, opening items). Simple steps run right away; anything that submits or "
+    "changes data asks you to confirm first.\n"
+    "- I never type passwords, card numbers or codes, and I don't solve CAPTCHAs: I hand those "
+    "steps to you."
+)
 _TIERS = (
     (SensitivityLevel.L1_AUTONOMOUS, "Runs right away"),
     (SensitivityLevel.L2_CONFIRM, "Asks you to confirm first"),

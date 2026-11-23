@@ -48,6 +48,8 @@ def respond_node(state: CopilotState) -> CopilotState:
     if status in (STATUS_ANSWERED, STATUS_DONE) and state.get("answer"):
         # Fixed server replies follow the user's language (LLM-written text passes through).
         state = {**state, "answer": localize(state["answer"], state.get("message", ""))}
+    if status == STATUS_NEEDS_CLARIFICATION and state.get("question"):
+        state = {**state, "question": localize(state["question"], state.get("message", ""))}
 
     if status == STATUS_ANSWERED:
         result = AgentResult(
