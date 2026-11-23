@@ -107,3 +107,18 @@ async def test_openrouter_explicit_thinking_off_uses_reasoning_param(monkeypatch
     assert calls[0]["extra_body"] == {"reasoning": {"enabled": False}, "usage": {"include": True}}
     assert "stream" not in calls[0]
 
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("url", ["https://openrouter.ai/api/v1", "https://OpenRouter.ai/api/v1/"])
+async def test_explicit_openrouter_base_url_is_not_a_local_backend(monkeypatch, url):
+    monkeypatch.setenv("COPILOT_LLM_BASE_URL", url)
+    monkeypatch.setenv("COPILOT_LLM_THINKING", "off")
+    monkeypatch.delenv("COPILOT_LLM_STREAM", raising=False)
+    calls = []
+    plain = SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content="ok"))])
+    with patch.object(llm, "_get_client", return_value=_client(calls, plain)):
+        assert await llm.chat_completion([{"role": "user", "content": "hi"}]) == "ok"
+    assert "stream" not in calls[0]
+    assert calls[0]["extra_body"]["reasoning"] == {"enabled": False}
+    assert "chat_template_kwargs" not in calls[0]["extra_body"]

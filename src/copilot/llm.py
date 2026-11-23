@@ -7,6 +7,7 @@ Temperature 0 for classify / plan calls.
 
 import asyncio
 import os
+from urllib.parse import urlsplit
 import time
 from contextvars import ContextVar, Token
 from dataclasses import dataclass
@@ -125,8 +126,17 @@ def _get_max_tokens() -> int:
 
 def _local_backend() -> bool:
     """True when COPILOT_LLM_BASE_URL points at our own OpenAI-compatible server
-    (llama.cpp / vLLM / shim) rather than OpenRouter."""
-    return bool(os.environ.get("COPILOT_LLM_BASE_URL"))
+    (llama.cpp / vLLM / shim) rather than OpenRouter. An explicit OpenRouter base URL is still
+    OpenRouter: treating it as local sent the llama.cpp thinking switch, which OpenRouter ignores,
+    so DeepSeek reasoned through the whole token cap and returned an empty completion."""
+    url = os.environ.get("COPILOT_LLM_BASE_URL", "").strip()
+    if not url:
+        return False
+    try:
+        host = (urlsplit(url).hostname or "").lower()
+    except ValueError:
+        return True
+    return not (host == "openrouter.ai" or host.endswith(".openrouter.ai"))
 
 
 def thinking_enabled() -> bool | None:
