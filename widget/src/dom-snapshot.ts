@@ -226,6 +226,25 @@ const FILL_TYPES = new Set([
   '', 'text', 'search', 'email', 'tel', 'url', 'number', 'date', 'month', 'week', 'time', 'datetime-local',
 ])
 
+// A form's method/action read from its ATTRIBUTES. The `form.method` / `form.action` properties
+// are clobbered by any control named "method" / "action" inside the form (e.g. a shop's
+// <button name="action" value="add">): Chrome then returns that element, not a string, and the
+// whole snapshot threw. Same values as the properties otherwise (HTML form-submission defaults).
+function formMethod(form: HTMLFormElement): string {
+  const m = (form.getAttribute('method') ?? '').trim().toLowerCase()
+  return m === 'post' || m === 'dialog' ? m : 'get'
+}
+
+function formAction(form: HTMLFormElement, doc: Document): string {
+  const raw = form.getAttribute('action')
+  if (raw === null || raw.trim() === '') return doc.URL
+  try {
+    return new URL(raw.trim(), form.baseURI || doc.baseURI).href
+  } catch {
+    return ''
+  }
+}
+
 export function describe(el: Element, doc: Document, opts: DescribeOptions = {}): ElementDesc {
   const tag = el.tagName.toLowerCase()
   const isAnchor = tag === 'a'
@@ -257,8 +276,8 @@ export function describe(el: Element, doc: Document, opts: DescribeOptions = {})
     href: isAnchor ? cleanUrl(url((el as HTMLAnchorElement).href), 512) : '',
     target_blank: isAnchor && (el as HTMLAnchorElement).target === '_blank',
     in_form: form !== null,
-    form_method: form ? normalizeLabel(form.method, 8) : '',
-    form_action: form ? cleanUrl(url(form.action), 512) : '',
+    form_method: form ? normalizeLabel(formMethod(form), 8) : '',
+    form_action: form ? cleanUrl(url(formAction(form, doc)), 512) : '',
     data_hint: red ? maskSecretLike(dataHint(el)) : dataHint(el),
     sensitive,
     disabled: el.matches(':disabled'),

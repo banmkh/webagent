@@ -204,3 +204,4 @@ Branch feature/dom-agent-ui-steps (plan helpdesk-vault/plans/dom-agent-ui-steps.
 - 2026-11-23 fix(extension): localize every remaining fixed reply/question; extension-specific "what can I do" answer — [[extension-runtime]] [[capabilities-intent]]
 - 2026-11-23 feat(extension): per-answer 👍/👎 feedback with reason chips → `POST /v1/ext/feedback`, `ext_feedback` table, admin list, trace prefix lookup by turn — [[user-feedback]]
 - 2026-11-23 fix(extension): never click logout unless asked; post-hand-off note; nameless action → outlier (sign-up hand-off); panel stop/refusal texts localized; explicit OpenRouter base URL not local — [[extension-runtime]]
+- 2026-11-23 fix(widget,extension): snapshot no longer throws on forms with a control named action/method (DOM clobbering); found on a ShopTest product page — [[extension-runtime]]

@@ -151,3 +151,27 @@ describe('has_value', () => {
     expect(snap().registry.get('e1')!.preimage).toBe(before)
   })
 })
+
+describe('forms with clobbering control names', () => {
+  it('a control named "action"/"method" never breaks the snapshot (Chrome returns the element)', () => {
+    body(`<form method="post" action="/cart/add"><input type="radio" name="variant_id" value="1">
+      <button type="submit" name="action" value="add">Add to cart</button>
+      <button type="submit" name="method" value="x">Other</button></form>`)
+    const form = document.querySelector('form')!
+    // jsdom does not clobber; simulate what Chrome does with named controls.
+    Object.defineProperty(form, 'action', { get: () => form.querySelector('[name=action]') })
+    Object.defineProperty(form, 'method', { get: () => form.querySelector('[name=method]') })
+    const els = snap().payload.elements
+    const add = els.find((e) => e.label === 'Add to cart')!
+    expect(add.form_method).toBe('post')
+    expect(add.form_action).toBe(new URL('/cart/add', document.baseURI).href)
+  })
+
+  it('defaults match the HTML form properties (no method → get, no action → the document URL)', () => {
+    body(`<form><input name="q" aria-label="Search"></form><form method="DIALOG" action=""><button>Close</button></form>`)
+    const [q, close] = snap().payload.elements
+    expect(q.form_method).toBe('get')
+    expect(q.form_action).toBe(document.URL)
+    expect(close.form_method).toBe('dialog')
+  })
+})
