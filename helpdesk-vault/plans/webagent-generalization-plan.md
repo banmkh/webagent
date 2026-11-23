@@ -97,3 +97,8 @@ Mục tiêu của anh/chị: tối ưu cho mọi site, không cho riêng một w
   - tìm trên MDN (ô tìm kiếm mở dạng modal);
   - đếm món trong yêu cầu nhiều phần (hướng 3);
   - trần 8 bước (hướng 4).
+
+## 7. Kiểm chứng live trên AWS (`1fb26ea`, 24/11)
+- VnExpress "Thể thao" 2/2 (trước đó 0/2: header render lại).
+- IUH tuyển sinh 2/2, HN Ask 2/2.
+- **VNOI bài theo chủ đề 0/2: hết 8 bước.** Model đã tìm đúng ở mục Problems (có Enter), nhưng sau đó mở một bài rồi quay lại tìm lần nữa, thay vì trả lời bằng danh sách. Đây là lớp lỗi "duyệt thay vì trả lời" sau khi danh sách đã hiện, gặp cả trên shop. Hướng 3 (checklist mục tiêu, có tiêu chí "xong") là chỗ sửa đúng. Chặn thêm bằng guard cứng có rủi ro làm hỏng yêu cầu nhiều món.
