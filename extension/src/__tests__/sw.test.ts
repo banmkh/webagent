@@ -369,3 +369,15 @@ describe('feedback', () => {
     expect(env.fetches.filter((f) => f.path === '/v1/ext/feedback').length).toBe(sent)
   })
 })
+
+describe('fixed texts follow the request language', () => {
+  it('a Vietnamese request gets a Vietnamese refusal; English stays English', async () => {
+    await env.send({ type: 'login', username: 'an', password: 'right-password' })
+    env.replies.push({ status: 'refused', refusal_code: 'ui_level_refused' })
+    await env.send({ type: 'start', text: 'mở trang thanh toán giúp tôi', tabId: 5 })
+    expect(last().turns.at(-1)!.text).toBe('Trợ lý không được phép làm thao tác đó (thanh toán, xoá tài khoản, mật khẩu).')
+    env.replies.push({ status: 'refused', refusal_code: 'ui_level_refused' })
+    await env.send({ type: 'start', text: 'open the checkout page', tabId: 5 })
+    expect(last().turns.at(-1)!.text).toMatch(/^That action is not allowed/)
+  })
+})

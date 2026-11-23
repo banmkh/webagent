@@ -203,3 +203,4 @@ Branch feature/dom-agent-ui-steps (plan helpdesk-vault/plans/dom-agent-ui-steps.
 - 2026-11-23 plan(draft): learned workflows for the extension — save a clean run server-side (no values, per account), hint it on the same origin; W1–W4 — plans/learned-workflows-plan.md
 - 2026-11-23 fix(extension): localize every remaining fixed reply/question; extension-specific "what can I do" answer — [[extension-runtime]] [[capabilities-intent]]
 - 2026-11-23 feat(extension): per-answer 👍/👎 feedback with reason chips → `POST /v1/ext/feedback`, `ext_feedback` table, admin list, trace prefix lookup by turn — [[user-feedback]]
+- 2026-11-23 fix(extension): never click logout unless asked; post-hand-off note; nameless action → outlier (sign-up hand-off); panel stop/refusal texts localized; explicit OpenRouter base URL not local — [[extension-runtime]]

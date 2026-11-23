@@ -136,7 +136,8 @@ def _build_system_prompt(
 # A request that carries or asks for a secret: log-in / sign-in / password / card / code (EN + VI,
 # diacritics folded). Used only to turn an outlier into a hand-off on a page with a secret field.
 _SECRET_REQUEST = re.compile(
-    r"\b(log ?in|sign ?in|password|passcode|pin|otp|card|cvv|dang nhap|mat khau|the tin dung|ma xac (thuc|nhan))\b"
+    r"\b(log ?in|sign ?in|sign ?up|register|password|passcode|pin|otp|card|cvv|dang nhap|dang ky|tao tai khoan|"
+    r"mat khau|the tin dung|ma xac (thuc|nhan))\b"
 )
 
 
@@ -344,6 +345,12 @@ async def classify_node(state: CopilotState) -> CopilotState:
             "status": STATUS_DONE,
             "answer": summary.strip()[:2000],
         }
+
+    if category == "action" and not str(parsed.get("action_name") or "").strip():
+        # "action" with no action named (seen on a sign-up page with a password field): the model
+        # found no step it may take. Treat it as outlier so the hand-off / clarify rules apply
+        # instead of refusing with unknown_action.
+        category = "outlier"
 
     if category == "outlier" and snapshot is not None and ui_agent.has_sensitive_field(snapshot) \
             and _SECRET_REQUEST.search(_fold_text(msg)):

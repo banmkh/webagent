@@ -94,6 +94,17 @@ def plan_node(state: CopilotState) -> CopilotState:
             )
         except ui_agent.UiRefusal as refusal:
             return {**state, "status": STATUS_REFUSED, "refusal_code": refusal.code}
+        # Never end the user's session unless they asked: seen live right after a log-in hand-off,
+        # when the model clicked "Đăng xuất" on the page the user had just signed in to.
+        if action_name == "ui_click" and not ui_agent.asks_logout(state.get("message", "")):
+            target = snapshot["elements"].get(bound.args.get("target", ""))
+            if target is not None and ui_agent.is_logout_control(target):
+                return {
+                    **state,
+                    "category": "done",
+                    "status": STATUS_DONE,
+                    "answer": f'Stopped before clicking "{target["label"]}": you did not ask to sign out.',
+                }
         last = state.get("ui_last_step")
         if last and {k: last.get(k) for k in ("tool", "fingerprints", "args")} == {
             "tool": action_name,

@@ -63,6 +63,7 @@ _VERB_VI = {"clicked": "bấm", "filled": "điền", "selected": "chọn"}
 _STEP_DONE = re.compile(r'^That step was just completed \((clicked|filled|selected) "(.*)"\); stopping so it isn\'t repeated\.$', re.S)
 _STEP_CAP = re.compile(r"^Stopped: step limit reached \((\d+) UI steps\)\. Tell me what to do next\.$")
 _PROVIDE = re.compile(r"^Could you provide the '([^']*)' for this action\?$")
+_LOGOUT_STOP = re.compile(r'^Stopped before clicking "(.*)": you did not ask to sign out\.$', re.S)
 _NAV_DONE = re.compile(r'^Done: clicked "(.*)" and the page changed; stopping instead of clicking it again\.$', re.S)
 
 
@@ -79,6 +80,9 @@ def localize(answer: str, message: str) -> str:
     m = _NAV_DONE.match(answer)
     if m:
         return f'Xong: đã bấm "{m.group(1)}" và trang đã chuyển; tôi dừng lại thay vì bấm lần nữa.'
+    m = _LOGOUT_STOP.match(answer)
+    if m:
+        return f'Tôi dừng trước khi bấm "{m.group(1)}": bạn không yêu cầu đăng xuất.'
     m = _STEP_CAP.match(answer)
     if m:
         return f"Đã dừng: đạt giới hạn {m.group(1)} bước thao tác. Bạn muốn làm gì tiếp?"

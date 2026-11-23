@@ -4,6 +4,7 @@
 // loop's own tab) and never confirms a step on the user's behalf.
 import { ApiError, AuthError, QuotaError, RateLimited, createApi, type Api, type AgentResult, type HistoryTurn } from './api'
 import { isDeniedOrigin } from './denylist'
+import { isVietnamese, REFUSAL_TEXT_VI, STOP_TEXT_VI } from './i18n'
 import { initialState, persistable, recover, run, type Driver, type LoopEvent, type LoopState } from './loop'
 import { FEEDBACK_NOTE_MAX, type CsRequest, type CsResponse, type PanelCommand, type PanelState, type StopReason, type Turn } from './protocol'
 
@@ -165,15 +166,21 @@ const REFUSAL_TEXT: Record<string, string> = {
   ui_level_refused: 'That action is not allowed for the assistant (payment, deleting the account, passwords).',
   ui_cross_origin: 'That link leads to another website, which the assistant will not open.',
   quota_exceeded: 'You have reached today’s limit.',
+  unknown_action: 'I could not find a step for that on this page. Could you say it more precisely?',
 }
 
-function describeResult(r: AgentResult | undefined): string {
+// `vi`: the user's request was Vietnamese, so the fixed texts are too (server answers already are).
+function describeResult(r: AgentResult | undefined, vi = false): string {
   if (!r) return ''
   if (typeof r.answer === 'string' && r.answer) return r.answer
   if (typeof r.question === 'string' && r.question) return r.question
   const code = typeof r.refusal_code === 'string' ? r.refusal_code : ''
-  if (code) return REFUSAL_TEXT[code] ?? `Refused (${code}).`
+  if (code) return (vi ? REFUSAL_TEXT_VI[code] : REFUSAL_TEXT[code]) ?? (vi ? `Bị từ chối (${code}).` : `Refused (${code}).`)
   return ''
+}
+
+function stopText(stop: StopReason, vi: boolean): string {
+  return (vi ? STOP_TEXT_VI[stop] : '') || STOP_TEXT[stop]
 }
 
 function syncFromLoop(s: LoopState): void {
@@ -385,7 +392,8 @@ async function drive(event: LoopEvent): Promise<void> {
     if (r.tool_name !== 'user_handoff') say({ role: 'step', text: r.output.outcome })
   }
   if (s.phase === 'END' || s.phase === 'STOPPED' || s.phase === 'CARD' || s.phase === 'PAUSE') {
-    const text = s.phase === 'STOPPED' && s.stop && s.stop !== 'done' ? STOP_TEXT[s.stop] || describeResult(s.result) : describeResult(s.result)
+    const vi = isVietnamese(s.message || lastStart?.text || '')
+    const text = s.phase === 'STOPPED' && s.stop && s.stop !== 'done' ? stopText(s.stop, vi) || describeResult(s.result, vi) : describeResult(s.result, vi)
     if (s.phase !== 'CARD' && text) {
       const cites = Array.isArray(s.result?.citations) ? (s.result?.citations as Turn['citations']) : undefined
       say({ role: s.phase === 'STOPPED' ? 'system' : 'assistant', text, citations: cites, ...answerRef(s) })
@@ -488,7 +496,7 @@ export async function handle(cmd: PanelCommand): Promise<void> {
       // a card or handoff is shown again; a step that was in flight is reported as interrupted.
       if (loop.phase === 'IDLE' && typeof cmd.tabId === 'number' && cmd.tabId >= 0) {
         const s = await restore(cmd.tabId)
-        if (s?.phase === 'STOPPED' && s.stop === 'interrupted') say({ role: 'system', text: STOP_TEXT.interrupted })
+        if (s?.phase === 'STOPPED' && s.stop === 'interrupted') say({ role: 'system', text: stopText('interrupted', isVietnamese(s.message || '')) })
       }
       break
     case 'login':

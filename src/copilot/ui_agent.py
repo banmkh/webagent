@@ -401,6 +401,20 @@ def submit_after_fill(refs: list[str], snapshot: dict[str, Any]) -> str | None:
     return None
 
 
+_LOGOUT_PHRASES = _phrases(
+    "logout,log out,log off,sign out,signout,đăng xuất,dang xuat,thoát tài khoản,thoat tai khoan"
+)
+
+
+def is_logout_control(el: dict[str, Any]) -> bool:
+    """A control that ends the user's session on the site (label, name, id or link target)."""
+    return _first_match(_danger_text(el), _LOGOUT_PHRASES) is not None
+
+
+def asks_logout(message: str) -> bool:
+    return _first_match(_norm(message), _LOGOUT_PHRASES) is not None
+
+
 def has_sensitive_field(snapshot: dict[str, Any] | None) -> bool:
     """The page shows a password / card / code field (a hand-off candidate)."""
     return any(

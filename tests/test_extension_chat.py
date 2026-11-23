@@ -440,3 +440,62 @@ def test_outlier_question_follows_users_language(ext):
     tok = mint(ext)["token"]
     r, _ = pchat(ext, tok, message="ừm cái đó thì sao", snapshot={**snap(), "v": 2})
     assert r.json()["question"].startswith("Tôi chưa hiểu yêu cầu của bạn")
+
+
+# Never sign the user out unless asked (seen live after a log-in hand-off) ─────────────────
+
+
+def _account_snapshot():
+    return {**snap(elements=[
+        el("e1", "a", label="Đăng xuất", href=f"{SITE}/logout"),
+        el("e2", "a", label="Giỏ hàng", href=f"{SITE}/cart"),
+    ]), "v": 2}
+
+
+def test_logout_click_not_asked_for_stops_in_users_language(ext):
+    tok = mint(ext)["token"]
+    handoff = {"plan_id": "", "tool_name": "user_handoff", "args": {}, "ok": True,
+               "output": {"outcome": "the user completed a step themselves (sensitive_field)", "url": "/login"}}
+    r, m = pchat(ext, tok, message="đăng nhập giúp tôi", llm=llm_action("ui_click", {"target": "e1"}),
+                 snapshot=_account_snapshot(), tool_results=[handoff])
+    body = r.json()
+    assert body["status"] == "done" and "plan_id" not in body
+    assert body["answer"] == 'Tôi dừng trước khi bấm "Đăng xuất": bạn không yêu cầu đăng xuất.'
+    note = next(x["content"] for x in m.call_args.args[0] if x["content"].startswith("Tools ALREADY"))
+    assert "Never undo what the user just did" in note
+
+
+def test_logout_click_when_asked_is_planned(ext):
+    tok = mint(ext)["token"]
+    r, _ = pchat(ext, tok, message="đăng xuất giúp tôi", llm=llm_action("ui_click", {"target": "e1"}),
+                 snapshot=_account_snapshot())
+    assert r.json()["status"] in ("execute", "needs_confirmation")
+
+
+def test_other_clicks_unaffected_by_logout_guard(ext):
+    tok = mint(ext)["token"]
+    r, _ = pchat(ext, tok, message="mở giỏ hàng", llm=llm_action("ui_click", {"target": "e2"}), snapshot=_account_snapshot())
+    assert r.json()["status"] == "execute"
+
+
+def _signup_snapshot():
+    common = dict(in_form=True, form_method="post", form_action=f"{SITE}/register")
+    return {**snap(elements=[
+        el("e1", "input", type="email", label="Email", name="email", **common),
+        el("e2", "input", type="password", label="Mật khẩu", name="password", **common),
+        el("e3", "button", type="submit", label="Đăng ký", **common),
+    ]), "v": 2}
+
+
+def test_action_without_a_name_on_signup_page_hands_off(ext):
+    tok = mint(ext)["token"]
+    no_name = json.dumps({"category": "action", "intent": "x", "action_name": "", "action_args": {}})
+    r, _ = pchat(ext, tok, message="giúp tôi đăng ký tài khoản mới", llm=no_name, snapshot=_signup_snapshot())
+    assert r.json() == {"status": "refused", "refusal_code": "ui_sensitive_field"}
+
+
+def test_action_without_a_name_elsewhere_asks_to_clarify(ext):
+    tok = mint(ext)["token"]
+    no_name = json.dumps({"category": "action", "intent": "x", "action_name": "", "action_args": {}})
+    r, _ = pchat(ext, tok, message="làm cái kia đi", llm=no_name, snapshot={**snap(), "v": 2})
+    assert r.json()["status"] == "needs_clarification"

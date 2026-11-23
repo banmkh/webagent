@@ -111,6 +111,11 @@ def tool_results_note(results: list[dict[str, Any]], max_chars: int) -> str | No
             continue
         args = _render_output(r.get("args") or {}, 400)
         lines.append(f"[{i}] {r['tool_name']}({args}) → {status}; output: {out}")
+    if any(r.get("tool_name") == "user_handoff" for r in results):
+        lines.append(
+            "The user did the handed-off step themselves (e.g. typed the password and signed in). "
+            "If that completes the request, respond \"done\". Never undo what the user just did."
+        )
     if any(r.get("step", "").startswith("filled ") and r.get("ok", True) for r in results):
         lines.append(
             "A field filled above keeps that value: do NOT fill it again. Continue with the next "

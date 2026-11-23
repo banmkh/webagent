@@ -63,6 +63,18 @@ Live use on a test shop showed the loop stopping after every search or filter fi
 - Sweep (same day): every remaining fixed text — greeting, default "done" summary, step-limit stop, "didn't understand", missing-arg question — now has a Vietnamese form; `respond_node` also localizes clarifying questions. `tests/test_i18n.py` checks each table key still exists in `src/`.
 - "What can I do?" in the extension now answers with `capabilities.EXTENSION_REPLY` (answer from the page, operate the page with confirmation for submits/changes, hand-off for secrets/CAPTCHA) instead of the embedded "site docs / no account actions" text.
 
+## Exploration findings on ShopTest (2026-11-23)
+These came from generic requests run through the real extension (bench build, headless Chrome) against a local server on the latest code. A harness played the user's part of each hand-off.
+- **Never sign out unless asked.** After a log-in hand-off, the model clicked "Đăng xuất" on the page the user had just signed in to. `plan_node` now stops any click on a logout control (`ui_agent.is_logout_control`: logout / sign out / đăng xuất …) unless the message asks for it (`asks_logout`). The chain note also says that after a `user_handoff` the model should answer "done" if the request is complete and never undo what the user did.
+- **Action with no name.** `{"category":"action","action_name":""}` is now treated as outlier, so the hand-off and clarify rules apply (it used to be refused as `unknown_action`). Sign-up requests (`sign up`, `register`, `đăng ký`, `tạo tài khoản`) join `_SECRET_REQUEST`.
+- **Panel fixed texts** (stop reasons, refusal texts) follow the request language (`extension/src/i18n.ts`, same rule as `copilot/i18n.py`).
+- **OpenRouter base URL.** An explicit `COPILOT_LLM_BASE_URL=https://openrouter.ai/...` is no longer treated as a local backend (`llm._local_backend`). Treating it as local sent the llama.cpp thinking switch, and DeepSeek returned empty completions.
+- **Open gaps (not fixed, need a decision):**
+  - multi-step goals ("add the best seller to the cart", "open the best rated") are answered as outlier, or the agent clicks a wrong link, instead of planning the first step;
+  - "buy a cheap phone" is treated as a question, not as browse + sort;
+  - after a search with 0 results the agent says done instead of trying a filter;
+  - text in the header and footer (the hotline) is not in the page model.
+
 ## Loop (`loop.ts`)
 - Pure `nextAction(state, event) → {state, cmd}` plus a `Driver`.
 - Phases: PRECHECK → SNAPSHOT → CHAT → EXEC → SETTLE / AWAIT_LOAD, with CARD and PAUSE as stops.
