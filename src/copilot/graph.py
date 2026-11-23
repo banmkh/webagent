@@ -114,6 +114,11 @@ def _after_manager(state: CopilotState) -> str:
     return "generate" if state.get("eval_decision") == "regenerate" else "respond"
 
 
+def _after_build_plan(state: CopilotState) -> str:
+    # A v2 loop stopped on a repeat/cycle answers from the current page (plan._ui_stop).
+    return "plan_answer" if state.get("ui_page_answer") else "guard"
+
+
 def _after_guard(state: CopilotState) -> str:
     # Terminal status from plan_node (needs_clarification / refused) → respond
     existing_status = state.get("status", "")
@@ -156,7 +161,11 @@ def build_graph() -> Any:
         _after_answer_plan,
         {"build_plan": "build_plan", "generate": "generate", "respond": "respond"},
     )
-    g.add_edge("build_plan", "guard")
+    g.add_conditional_edges(
+        "build_plan",
+        _after_build_plan,
+        {"guard": "guard", "plan_answer": "plan_answer"},
+    )
     g.add_conditional_edges(
         "guard",
         _after_guard,

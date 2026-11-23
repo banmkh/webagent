@@ -204,7 +204,30 @@ function collectSections(doc: Document, visible: (el: Element) => boolean): RawS
   }
   walk(root)
   push()
-  return out.filter((s) => s.text || s.heading)
+  return mergeHeadlines(out.filter((s) => s.text || s.heading))
+}
+
+// A news front page or a listing is a run of headings with no text under them (each headline is
+// an <h3> inside a link). Kept apart, every headline costs one of the 12 section slots and the
+// model sees a handful; joined, one section carries the whole run.
+function mergeHeadlines(raw: RawSection[]): RawSection[] {
+  const out: RawSection[] = []
+  let run: string[] = []
+  const flush = (): void => {
+    if (run.length === 1) out.push({ heading: run[0], text: '' })
+    else if (run.length > 1) out.push({ heading: run[0], text: run.slice(1).join(' · ') })
+    run = []
+  }
+  for (const s of raw) {
+    if (!s.text && s.heading) {
+      run.push(s.heading)
+      continue
+    }
+    flush()
+    out.push(s)
+  }
+  flush()
+  return out
 }
 
 // Site-wide bits outside <main>: hotline, opening hours, support links live in the header or footer.
@@ -291,8 +314,12 @@ export function selectSections(raw: RawSection[], query: string): Section[] {
     if (raw.length) take(0, LEAD_MAX) // the lead (what the page is) always survives
     const ranked = raw.map((s, i) => ({ i, sc: score(s, toks) })).filter((x) => x.i !== 0)
       .sort((a, b) => b.sc - a.sc || a.i - b.i)
+    // No section shares a word with the question (it is in another language than the page, or it
+    // is about the page as a whole: "summarize this"): read the page in order, as far as the
+    // budget goes, instead of stopping after the first few sections.
+    const anyHit = ranked.some((x) => x.sc > 0)
     for (const { i, sc } of ranked) {
-      if (toks.length && sc === 0 && chosen.length > 3) break
+      if (anyHit && sc === 0 && chosen.length > 3) break
       take(i, sc > 0 ? WINDOW : 220)
     }
     chosen.sort((a, b) => a.i - b.i)

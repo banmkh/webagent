@@ -1,7 +1,7 @@
 ---
 type: concept
 tags: [extension, open-web, mv3, service-worker, content-script, loop, security, e2e]
-updated: 2026-11-23
+updated: 2026-11-24
 status: current
 sources: ["extension/public/manifest.json", "extension/src/service-worker.ts", "extension/src/loop.ts", "extension/src/content.ts", "extension/src/settle.ts", "extension/src/challenge.ts", "extension/src/denylist.ts", "extension/src/api.ts", "extension/src/panel-view.ts", "extension/src/sidepanel.ts", "extension/src/options.ts", "scripts/ext_e2e.py", "scripts/ext_e2e_stub.py"]
 ---
@@ -100,6 +100,39 @@ These came from generic requests run through the real extension (bench build, he
   - after a search with 0 results the agent says done instead of trying a filter;
   - text in the header and footer (the hotline) is not in the page model;
   - a radio or checkbox inside a POST form is L2 (`post_form`), so choosing a variant needs a confirmation, and one add-to-cart took 3–4 confirmations.
+
+## Generalization fixes from a multi-site suite (2026-11-24)
+A 20-task suite generalized from 46 real user requests (news, university, contest site, shop), plus 3 new 👎. Plan and root causes: `helpdesk-vault/plans/webagent-generalization-plan.md`.
+- **Page reading** (`extension/src/page-model.ts`):
+  - `mergeHeadlines`: a run of heading-only sections (a news front page) becomes one section instead of using up the 12 slots.
+  - When no section shares a word with the question (another language, or "summarize this page"), `selectSections` reads the page in order up to the budget instead of stopping after 4.
+- **Page answers** (`nodes/generate.py` `_build_evidence_messages`): a broad request ("news on X", "summarize / translate") is answered from what the evidence shows. `<ABSTAIN>` only when nothing relates.
+- **Task rules** (`ui_agent.ui_task_rules`, v2 only):
+  - typos are read as the closest real words;
+  - summarize / translate / "news on X" are questions about the page;
+  - an answer on another page → act first;
+  - statistics over items → open the list, then compute;
+  - check what a search box searches;
+  - several items → one at a time;
+  - do not open item after item.
+- **Loop stops** (`nodes/plan.py` `_is_cycle`, `_ui_stop`):
+  - an A→B→A click, or the same control clicked a third time without a count, stops the loop;
+  - every repeat/cycle stop on a v2 page with text is routed `build_plan → plan_answer` (`graph._after_build_plan`) and answers from the current page, given the server-described steps already done. The fixed line stays as the fallback when the answer abstains.
+  - `app._describe_ui_steps` now also returns `ui_prior_steps`.
+- **Count regex** (`asks_repetition`): only 2–99 counts; "1 bộ" and prices no longer switch the repeat guards off.
+- **Step note** (`chain.tool_results_note`): "Count so far: clicked "Add to cart" ×2".
+- **Measured locally** (deepseek-v4.1-flash, 2 reps):
+  - news topic / typo / summarize-translate: 0/6 → 5/6;
+  - "shop nào bán polo rẻ nhất": 0/2 → 1/2;
+  - contest-site problems by topic: 0/2 → 2/2;
+  - 👎 "1 bộ trang phục nam": 0/3 → 2/2;
+  - 👎 "đồng hồ và trang sức": 3/3;
+  - 👎 "Baso … tổng lượt bán": 2/2, correct sum.
+  - Shop filter controls: unchanged, 10/10.
+- **Still open:**
+  - IUH hover menu (`href="#"`, submenu hidden), plan item 2;
+  - "add 2 items then open the cart" loses count (plan item 3, goal checklist);
+  - composite "2 items + pay" exceeds the 8-step cap (plan item 4).
 
 ## Loop (`loop.ts`)
 - Pure `nextAction(state, event) → {state, cmd}` plus a `Driver`.

@@ -62,6 +62,13 @@ class CopilotState(TypedDict, total=False):
     # the stored plan (never from the client) so plan_node can refuse an identical repeat.
     # EPHEMERAL, never logged.
     ui_last_step: dict[str, Any] | None
+    # Extension (v2): {tool, route, controls} of every earlier successful step of this loop, from
+    # the stored plans, for the A→B→A cycle check. EPHEMERAL, never logged.
+    ui_prior_steps: list[dict[str, Any]]
+    # Extension (v2): a repeat/cycle stop answers from the current page instead of a fixed line;
+    # ui_stop_text is that fixed line, kept as the fallback when the page answer abstains.
+    ui_page_answer: bool
+    ui_stop_text: str
 
     # Standalone retrieval query for a follow-up ("its price" → "the price of <game>"),
     # emitted by classify (LLM standalone_query or deterministic fallback) and read by

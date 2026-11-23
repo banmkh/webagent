@@ -235,3 +235,86 @@ def test_kb_is_offered_and_used_when_the_index_has_content(ext_env, monkeypatch)
 
     out = asyncio.run(ap.answer_plan_node(state))
     assert [e["id"] for e in out["rag_results"]] == ["k1"] and out["context_kind"] == "page"
+
+
+# ── loop stops answer from the page (live 👎 2026-11-23: category ↔ item back and forth) ──────────
+
+
+def _click(client, tok, page, results, answer=""):
+    from tests.test_ui_chat import llm_action
+
+    r, m = ask(client, tok, "1 bộ trang phục nam đẹp", json.loads(llm_action("ui_click", {"target": "e1"})),
+               answer=answer, snapshot=page, tool_results=results)
+    return r.json(), m
+
+
+def _done(body, url):
+    return {"plan_id": body["plan_id"], "tool_name": "ui_click", "args": {}, "ok": True,
+            "output": {"outcome": "clicked", "url": url}}
+
+
+def _listing():
+    return contest_page(url=f"{SITE}/search", title="Search",
+                        main_text=[{"id": "s1", "heading": "Men", "text": "Shirt UrbanX 321.000₫ · Hoodie 427.000₫"}],
+                        elements=[el("e1", "a", label="Shirt UrbanX", href=f"{SITE}/p/shirt")])
+
+
+def _product():
+    return contest_page(url=f"{SITE}/p/shirt", title="Shirt",
+                        main_text=[{"id": "s1", "heading": "Shirt UrbanX", "text": "321.000₫"}],
+                        elements=[el("e1", "a", label="Men's fashion", href=f"{SITE}/search")])
+
+
+def test_back_and_forth_cycle_answers_from_the_page(ext):
+    tok = mint(ext)["token"]
+    a, _ = _click(ext, tok, _listing(), [])
+    assert a["status"] == "execute"
+    b, _ = _click(ext, tok, _product(), [_done(a, "/p/shirt")])
+    assert b["status"] == "execute"
+    c, m = _click(ext, tok, _listing(), [_done(a, "/p/shirt"), _done(b, "/search")],
+                  answer="Gợi ý: Shirt UrbanX 321.000₫ [s1]")
+    assert c["status"] == "answered" and "Shirt UrbanX" in c["answer"] and "plan_id" not in c
+    assert m.await_count == 2  # classify + one page answer, no click executed
+
+
+def test_cycle_stop_keeps_its_line_when_the_page_answer_abstains(ext):
+    tok = mint(ext)["token"]
+    a, _ = _click(ext, tok, _listing(), [])
+    b, _ = _click(ext, tok, _product(), [_done(a, "/p/shirt")])
+    c, _ = _click(ext, tok, _listing(), [_done(a, "/p/shirt"), _done(b, "/search")], answer="<ABSTAIN>")
+    assert c["status"] == "answered" and "đi qua đi lại" in c["answer"]
+
+
+def test_two_different_items_from_one_listing_is_not_a_cycle(ext):
+    tok = mint(ext)["token"]
+    a, _ = _click(ext, tok, _listing(), [])
+    b, _ = _click(ext, tok, _product(), [_done(a, "/p/shirt")])
+    other = _listing()
+    other["elements"] = [el("e1", "a", label="Hoodie", href=f"{SITE}/p/hoodie")]
+    c, _ = _click(ext, tok, other, [_done(a, "/p/shirt"), _done(b, "/search")])
+    assert c["status"] == "execute"
+
+
+def test_third_click_on_the_same_control_while_browsing_answers_from_the_page(ext):
+    """list → item A → "Men" → item B → "Men" (third) … seen live with a different item each time."""
+    tok = mint(ext)["token"]
+
+    def product(slug):
+        p = _product()
+        p["url"] = f"{SITE}/p/{slug}"
+        return p
+
+    def listing(label, slug):
+        p = _listing()
+        p["elements"] = [el("e1", "a", label=label, href=f"{SITE}/p/{slug}")]
+        return p
+
+    results = []
+    pages = [listing("Shirt", "a"), product("a"), listing("Hoodie", "b"), product("b"), listing("Coat", "c")]
+    urls = ["/p/a", "/search", "/p/b", "/search", "/p/c"]
+    for page, url in zip(pages, urls):
+        body, _ = _click(ext, tok, page, results)
+        assert body["status"] == "execute"
+        results = results + [_done(body, url)]
+    last, m = _click(ext, tok, product("c"), results, answer="Gợi ý: Shirt UrbanX 321.000₫ [s1]")
+    assert last["status"] == "answered" and m.await_count == 2

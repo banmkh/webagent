@@ -111,6 +111,15 @@ def tool_results_note(results: list[dict[str, Any]], max_chars: int) -> str | No
             continue
         args = _render_output(r.get("args") or {}, 400)
         lines.append(f"[{i}] {r['tool_name']}({args}) → {status}; output: {out}")
+    # Extension: a step done more than once ("add to cart" on two items) is easy to lose count of
+    # in a long list — seen live: "add 2 items" went on to a third. State the counts outright.
+    tally: dict[str, int] = {}
+    for r in results:
+        if r.get("step") and r.get("ok", True):
+            tally[r["step"]] = tally.get(r["step"], 0) + 1
+    repeated = [f"{step} ×{n}" for step, n in tally.items() if n > 1]
+    if repeated:
+        lines.append("Count so far: " + "; ".join(repeated) + ". Compare with what the user asked for.")
     if any(r.get("tool_name") == "user_handoff" for r in results):
         lines.append(
             "The user did the handed-off step themselves (e.g. typed the password and signed in). "

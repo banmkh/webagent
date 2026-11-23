@@ -604,3 +604,33 @@ def test_done_on_a_page_without_a_secret_field_stays_done(ext):
     signed_in = {**snap(elements=[el("e1", "a", label="Logout", href=f"{SITE}/logout")]), "v": 2}
     r, _ = pchat(ext, tok, message="Log me in as tomsmith", llm=done, snapshot=signed_in, tool_results=[filled])
     assert r.json()["status"] == "done"
+
+
+def test_task_rules_cover_typos_other_pages_search_scope_and_multi_item():
+    r = ui_agent.ui_task_rules()
+    assert "Never answer outlier because of a typo" in r
+    assert "answer once it shows the answer" in r
+    assert "Check what a search box searches" in r
+    assert "Several items in one request" in r
+    assert "Summarize / translate / explain this page" in r
+    assert "Statistics over items" in r
+
+
+def test_page_answer_prompt_answers_broad_requests_and_keeps_abstain():
+    from copilot.nodes.generate import _build_evidence_messages
+    from copilot.site_profile import DEFAULT_PROFILE
+
+    msgs = _build_evidence_messages("tóm tắt trang này", "", [{"id": "s1", "title": "News", "text": "Headline"}],
+                                profile=DEFAULT_PROFILE)
+    assert "summarized or translated" in msgs[0]["content"]
+    assert msgs[0]["content"].endswith("<ABSTAIN>")
+
+
+def test_repeated_page_steps_are_counted_in_the_note():
+    from copilot.chain import tool_results_note
+
+    add = {"tool_name": "ui_click", "ok": True, "output": {}, "step": 'clicked "Add to cart"'}
+    one = {"tool_name": "ui_click", "ok": True, "output": {}, "step": 'clicked "Shirt"'}
+    note = tool_results_note([one, add, add], 200)
+    assert 'Count so far: clicked "Add to cart" ×2.' in note
+    assert "Count so far" not in tool_results_note([one, add], 200)

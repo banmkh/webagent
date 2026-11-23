@@ -212,3 +212,4 @@ Branch feature/dom-agent-ui-steps (plan helpdesk-vault/plans/dom-agent-ui-steps.
 - 2026-11-23 fix(extension): 👎 is recorded at once (details optional) — a user's down-votes never reached the server because Send was never pressed — [[user-feedback]]
 - 2026-11-23 fix(extension): chat no longer jumps to the top on every repaint; Messenger-style stick-to-bottom + 'new messages' pill — [[extension-runtime]]
 - 2026-11-23 fix(extension): from 👎 feedback — vague shopping needs → category + price filter + picks; mid-loop outlier → steps summary; dropdown filter recovery; login 'done' with empty password → hand-off; non-shop regression 56/57 — [[extension-runtime]] [[user-feedback]]
+- 2026-11-24 fix(extension): generalization from a 20-task multi-site suite + 3 👎 — headline merge / broad page reading, broad page answers, typo/stats/search-scope rules, A→B→A cycle stop answers from the page, count regex 2–99, step counts — [[extension-runtime]]

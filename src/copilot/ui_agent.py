@@ -575,7 +575,7 @@ class BoundStep:
 # cap (live bench 2026-11-21: books/quotes "next page" 1/10). Stopping is always the safe direction.
 
 _REPEAT_ASK = re.compile(
-    r"\d|\b(all|every|each|until|till|again|more|times|twice|thrice|keep|repeat)\b"
+    r"\b([2-9]|[1-9]\d)\b|\b(all|every|each|until|till|again|more|times|twice|thrice|keep|repeat)\b"
     r"|tất cả|mọi|hết|cho đến|đến khi|tới khi|lần|nữa|liên tục",
     re.IGNORECASE,
 )
@@ -587,7 +587,9 @@ def control_key(el: dict[str, Any]) -> str:
 
 
 def asks_repetition(message: str) -> bool:
-    """The user asked for more than one of something (a count, 'all', 'until', 'again', ...)."""
+    """The user asked for more than one of something (a count of 2–99, 'all', 'until', 'again', ...).
+    "1 bộ", a price ("dưới 500000") or a year is not a count (live 👎 2026-11-23: "1 bộ trang phục"
+    switched the repeat guards off and the loop ran to the step limit)."""
     return bool(_REPEAT_ASK.search(message or ""))
 
 
@@ -690,7 +692,23 @@ def ui_task_rules() -> str:
         "category and apply its price filter. Use the search box only with short words that "
         "appear in product names (e.g. \"áo vest\", \"sơ mi\"), never the user's whole sentence.\n"
         "- When the page lists what was asked, respond \"done\" with a few concrete picks from the "
-        "page (name and price), so the user can choose.\n"
+        "page (name and price), so the user can choose. Do not open item after item and go back "
+        "each time: the list already shows enough to suggest.\n"
+        "- Misspelled words or missing accents (\"trng đông\" → \"trung đông\"): read them as "
+        "the closest real words. Never answer outlier because of a typo.\n"
+        "- \"Summarize / translate / explain this page\" and \"what's the news on X\" are "
+        "questions about the current page, never outlier.\n"
+        "- A question whose answer is not on this page but that this site can show (its search, "
+        "another section, a list sorted by price) is an action: take the first step toward that "
+        "page; answer once it shows the answer.\n"
+        "- Statistics over items (how many, total sold / bought, average, cheapest, compare) "
+        "are answered from the list once it is on screen: first open it (search the brand or "
+        "name, a category, a filter), then respond \"done\" with the figures computed from the "
+        "page. Never answer outlier because a request has several parts.\n"
+        "- Check what a search box searches (its label or placeholder). If it searches something "
+        "else (\"Search contests\" when the user wants problems), open the right section first.\n"
+        "- Several items in one request: finish one (find it, open it, add it) before starting "
+        "the next, and do not drop any item or constraint the user gave.\n"
         "- Do only what was asked. \"I want to buy / find X\" means show the matching items; "
         "add to cart, check out, sign in or place an order only when the user asked for that "
         "step. When the page shows what was asked, respond \"done\"."

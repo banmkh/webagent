@@ -210,6 +210,6 @@ async def answer_plan_node(state: CopilotState) -> CopilotState:
 
     if not evidence:
         return {**state, "answer_plan": plan, "context_kind": "page", "rag_results": [], "citations": [],
-                "status": STATUS_ANSWERED, "answer": PAGE_ABSTAIN_ANSWER}
+                "status": STATUS_ANSWERED, "answer": state.get("ui_stop_text") or PAGE_ABSTAIN_ANSWER}
     return {**state, "answer_plan": plan, "context_kind": "page", "retrieval_query": query,
             "rag_results": evidence, "citations": []}

@@ -65,6 +65,7 @@ _STEP_CAP = re.compile(r"^Stopped: step limit reached \((\d+) UI steps\)\. Tell 
 _PROVIDE = re.compile(r"^Could you provide the '([^']*)' for this action\?$")
 _DONE_SO_FAR = re.compile(r"^Done so far: (.*)\. Tell me what to do next\.$", re.S)
 _LOGOUT_STOP = re.compile(r'^Stopped before clicking "(.*)": you did not ask to sign out\.$', re.S)
+_CYCLE_STOP = re.compile(r'^Stopped before clicking "(.*)" again: I was going back and forth between the same pages\.$', re.S)
 _NAV_DONE = re.compile(r'^Done: clicked "(.*)" and the page changed; stopping instead of clicking it again\.$', re.S)
 
 
@@ -87,6 +88,9 @@ def localize(answer: str, message: str) -> str:
         for en, vi in (("filled ", "đã điền "), ("clicked ", "đã bấm "), ("selected ", "đã chọn ")):
             steps = steps.replace(en, vi)
         return f"Những gì đã làm: {steps}. Bạn muốn làm gì tiếp?"
+    m = _CYCLE_STOP.match(answer)
+    if m:
+        return f'Tôi dừng trước khi bấm lại "{m.group(1)}": tôi đang đi qua đi lại giữa cùng các trang.'
     m = _LOGOUT_STOP.match(answer)
     if m:
         return f'Tôi dừng trước khi bấm "{m.group(1)}": bạn không yêu cầu đăng xuất.'

@@ -547,10 +547,14 @@ def _stamp_verification_channel(result: AgentResult, code: str, cfg: Any) -> Non
         )
 
 
-async def _describe_ui_steps(request: Request, tool_results: list[dict[str, Any]], session_ref: str) -> None:
+async def _describe_ui_steps(
+    request: Request, tool_results: list[dict[str, Any]], session_ref: str
+) -> list[dict[str, Any]]:
     """Extension only: name each executed page step ("filled "Search" = "polo"") from the STORED
     plan (owner-checked), so the next step knows what is already done. The widget's own report is
-    never used for this. Any miss leaves the entry as it was."""
+    never used for this. Any miss leaves the entry as it was. Returns {tool, route, controls} of
+    each successful step, in order, for plan_node's cycle check."""
+    prior: list[dict[str, Any]] = []
     for item in tool_results:
         if item.get("source") != "widget" or not item.get("plan_id"):
             continue
@@ -561,6 +565,14 @@ async def _describe_ui_steps(request: Request, tool_results: list[dict[str, Any]
         step = ui_agent.describe_stored_step(plan or {})
         if step:
             item["step"] = step
+        spec = (plan or {}).get("tool_spec") or {}
+        if item.get("ok") is True and spec.get("kind") == "ui":
+            prior.append({
+                "tool": plan.get("action_name", ""),
+                "route": spec.get("page_route", ""),
+                "controls": [ui_agent.control_key(e) for e in spec.get("elements", [])],
+            })
+    return prior
 
 
 async def _last_ui_step(request: Request, tool_results: list[dict[str, Any]], session_ref: str) -> dict[str, Any] | None:
@@ -769,7 +781,7 @@ async def _chat_and_persist(
         # Untrusted page data: request-only state (never hc / logs / the persisted plan).
         state["dom_snapshot"] = snapshot
         if snapshot.get("v") == 2:
-            await _describe_ui_steps(request, state["tool_results"], session_ref)
+            state["ui_prior_steps"] = await _describe_ui_steps(request, state["tool_results"], session_ref)
         last_step = await _last_ui_step(request, state["tool_results"], session_ref)
         if last_step is not None:
             state["ui_last_step"] = last_step

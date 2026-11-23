@@ -52,3 +52,18 @@ def test_every_exact_entry_is_a_real_server_string():
     for key in i18n._EXACT_VI:
         probe = key.split("\n")[0][:40]
         assert probe in flat, probe
+
+
+def test_cycle_stop_is_localized():
+    from copilot.i18n import localize
+
+    out = localize('Stopped before clicking "Men" again: I was going back and forth between the same pages.', "áo nam đẹp")
+    assert out == 'Tôi dừng trước khi bấm lại "Men": tôi đang đi qua đi lại giữa cùng các trang.'
+
+
+def test_one_item_or_a_price_is_not_a_repetition_request():
+    from copilot.ui_agent import asks_repetition
+
+    assert not asks_repetition("1 bộ trang phục nam đẹp")
+    assert not asks_repetition("áo polo giá dưới 500000")
+    assert asks_repetition("thêm 3 váy vào giỏ") and asks_repetition("Go forward 3 pages")

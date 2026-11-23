@@ -112,6 +112,23 @@ describe('page model: main_text', () => {
     expect(rules.text).toContain('1,250,000 VND')
   })
 
+  it('a question that matches nothing (other language, "summarize") reads the page in order', () => {
+    const raw = Array.from({ length: 20 }, (_, i) => ({ heading: `Story ${i}`, text: `Body of story ${i}. `.repeat(4) }))
+    const out = selectSections(raw, 'tình hình trung đông thế nào?')
+    expect(out.length).toBe(MAX_SECTIONS)
+    expect(out.map((s) => s.heading).slice(0, 3)).toEqual(['Story 0', 'Story 1', 'Story 2'])
+  })
+
+  it('a run of bare headlines becomes one section', () => {
+    const m = model(
+      '<main><h1>World news</h1><p>Top stories today.</p>' +
+        ['Gaza ceasefire talks resume', 'Oil prices rise', 'Election in Japan', 'Storm hits coast']
+          .map((h) => `<a href="/a"><h3>${h}</h3></a>`).join('') + '</main>',
+      { query: 'what is happening?' })
+    const sec = m.main_text.find((s) => s.heading === 'Gaza ceasefire talks resume')!
+    expect(sec.text).toBe('Oil prices rise · Election in Japan · Storm hits coast')
+  })
+
   it('books listing: the question finds the book and its price', () => {
     const m = model(BOOKS, { query: 'How much does "Tipping the Velvet" cost?' })
     const sec = m.main_text.find((s) => s.heading === 'Tipping the Velvet')!

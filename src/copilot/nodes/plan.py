@@ -14,6 +14,51 @@ from copilot.ui_origin import guide_for
 from copilot.state import CopilotState
 
 
+def _is_cycle(state: CopilotState, action_name: str, spec: dict) -> bool:
+    """Extension (v2): the planned click repeats the step two back (same page, same control) with a
+    different step in between — the A→B→A→B loop seen live (category → item → category → item).
+    Consecutive repeats are the identical-step guard's job. A counted request does not lift it:
+    "open 3 items" goes list → item 1 → list → item 2, a different control each time."""
+    snapshot = state.get("dom_snapshot") or {}
+    prior = state.get("ui_prior_steps") or []
+    if snapshot.get("v") != 2 or action_name != "ui_click" or len(prior) < 2:
+        return False
+    here = {"tool": action_name, "route": spec.get("page_route", ""),
+            "controls": [ui_agent.control_key(e) for e in spec.get("elements", [])]}
+    if prior[-2] == here and prior[-1] != here:
+        return True
+    # Browsing loop with a different item each time (list → item A → "Men" → item B → "Men" …):
+    # the same control clicked twice already in this turn, now a third time, without a count.
+    if ui_agent.asks_repetition(state.get("message", "")):
+        return False
+    return sum(1 for p in prior if p["tool"] == "ui_click" and p["controls"] == here["controls"]) >= 2
+
+
+def _ui_stop(state: CopilotState, text: str) -> CopilotState:
+    """End the loop after a repeat or a cycle. On an extension (v2) page with text, answer the
+    request from what the page shows now (one generate call; the items the user asked for are
+    usually on it) and keep ``text`` as the fallback; otherwise stop with ``text``."""
+    from copilot.ui_page_model import has_page_text
+
+    snapshot = state.get("dom_snapshot") or {}
+    if snapshot.get("v") == 2 and has_page_text(snapshot):
+        msg = state.get("message", "")
+        # Server-described steps (from the stored plans), so the reply can say what was done.
+        done = "; ".join(r["step"] for r in state.get("tool_results") or [] if r.get("step") and r.get("ok", True))
+        query = f"Request: {msg[:200]}"
+        if done:
+            query = f"Say briefly what was done and what this page now shows. {query} | Done: {done}"[:500]
+        return {
+            **state,
+            "category": "question",
+            "status": "",
+            "ui_page_answer": True,
+            "ui_stop_text": text,
+            "answer_plan": {"standalone_query": query, "steps": []},
+        }
+    return {**state, "category": "done", "status": STATUS_DONE, "answer": text}
+
+
 def _ui_plan_state(state: CopilotState, action_name: str, bound) -> CopilotState:
     plan: dict = {
         "action_name": action_name,
@@ -130,20 +175,13 @@ def plan_node(state: CopilotState) -> CopilotState:
                 return _ui_plan_state(state, "ui_click", submit)
             verb = {"ui_click": "clicked", "ui_fill": "filled", "ui_select": "selected"}[action_name]
             label = bound.action.spec["elements"][0]["label"]
-            return {
-                **state,
-                "category": "done",
-                "status": STATUS_DONE,
-                "answer": f'That step was just completed ({verb} "{label}"); stopping so it isn\'t repeated.',
-            }
+            return _ui_stop(state, f'That step was just completed ({verb} "{label}"); stopping so it isn\'t repeated.')
         if ui_agent.is_navigation_repeat(last, action_name, bound.action.spec, state.get("message", "")):
             label = bound.action.spec["elements"][0]["label"]
-            return {
-                **state,
-                "category": "done",
-                "status": STATUS_DONE,
-                "answer": f'Done: clicked "{label}" and the page changed; stopping instead of clicking it again.',
-            }
+            return _ui_stop(state, f'Done: clicked "{label}" and the page changed; stopping instead of clicking it again.')
+        if _is_cycle(state, action_name, bound.action.spec):
+            label = bound.action.spec["elements"][0]["label"]
+            return _ui_stop(state, f'Stopped before clicking "{label}" again: I was going back and forth between the same pages.')
         return _ui_plan_state(state, action_name, bound)
 
     scoped_tools = state.get("tools")
