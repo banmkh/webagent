@@ -548,3 +548,59 @@ def test_repeated_filter_tick_applies_the_filter(ext):
 def test_repeated_tick_in_a_post_form_does_not_submit(ext):
     _, body = _tick_then_repeat(ext, _filter_snapshot("post"))
     assert body.get("args") != {"target": "e2"}  # never escalates to the POST form's submit
+
+
+
+def test_mid_loop_outlier_reports_the_steps_done(ext):
+    tok = mint(ext)["token"]
+    step = llm_action("ui_fill", {"fields": [{"target": "e1", "value": "áo polo"}]})
+    first = pchat(ext, tok, message="tìm giúp tôi áo polo", llm=step, snapshot=_search_snapshot())[0].json()
+    done = {"plan_id": first["plan_id"], "tool_name": "ui_fill", "args": {}, "ok": True,
+            "output": {"outcome": "filled 1 field(s)", "url": "/search"}}
+    body = pchat(ext, tok, message="tìm giúp tôi áo polo", llm='{"category":"outlier"}', snapshot=_search_snapshot(),
+                 tool_results=[done])[0].json()
+    assert body["status"] == "done"
+    assert body["answer"] == 'Những gì đã làm: đã điền "Từ khóa tìm kiếm" = "áo polo". Bạn muốn làm gì tiếp?'
+
+
+def test_outlier_with_no_steps_still_asks_to_clarify(ext):
+    tok = mint(ext)["token"]
+    r, _ = pchat(ext, tok, message="ừm", snapshot=_search_snapshot())
+    assert r.json()["status"] == "needs_clarification"
+
+
+
+def test_repeated_dropdown_choice_in_a_filter_applies_it(ext):
+    tok = mint(ext)["token"]
+    f = dict(in_form=True, form_method="get", form_action=f"{SITE}/search")
+    s = {**snap(elements=[
+        el("e1", "select", label="Gian hàng", name="seller", options=[{"value": "", "label": "Tất cả gian hàng"}, {"value": "a", "label": "Shop A"}], **f),
+        el("e2", "button", type="submit", label="Áp dụng bộ lọc", **f),
+    ]), "v": 2}
+    step = llm_action("ui_select", {"target": "e1", "value": "Shop A"})
+    first = pchat(ext, tok, message="chỉ xem hàng của Shop A", llm=step, snapshot=s)[0].json()
+    assert first["status"] == "execute", first
+    done = {"plan_id": first["plan_id"], "tool_name": "ui_select", "args": {}, "ok": True,
+            "output": {"outcome": 'selected "Shop A"', "url": "/search"}}
+    body = pchat(ext, tok, message="chỉ xem hàng của Shop A", llm=step, snapshot=s, tool_results=[done])[0].json()
+    assert body["tool_name"] == "ui_click" and body["args"] == {"target": "e2"}
+
+
+
+def test_done_on_a_login_page_that_still_wants_the_password_hands_off(ext):
+    tok = mint(ext)["token"]
+    filled = {"plan_id": "", "tool_name": "ui_fill", "args": {}, "ok": True,
+              "output": {"outcome": "filled 1 field(s)", "url": "/login"}}
+    done = json.dumps({"category": "done", "summary": "I filled the username; I never type passwords."})
+    r, _ = pchat(ext, tok, message="Log me in as tomsmith", llm=done, snapshot={**_login_snapshot(), "v": 2},
+                 tool_results=[filled])
+    assert r.json() == {"status": "refused", "refusal_code": "ui_sensitive_field"}
+
+
+def test_done_on_a_page_without_a_secret_field_stays_done(ext):
+    tok = mint(ext)["token"]
+    filled = {"plan_id": "", "tool_name": "ui_click", "args": {}, "ok": True, "output": {"outcome": "clicked", "url": "/"}}
+    done = json.dumps({"category": "done", "summary": "Signed in."})
+    signed_in = {**snap(elements=[el("e1", "a", label="Logout", href=f"{SITE}/logout")]), "v": 2}
+    r, _ = pchat(ext, tok, message="Log me in as tomsmith", llm=done, snapshot=signed_in, tool_results=[filled])
+    assert r.json()["status"] == "done"

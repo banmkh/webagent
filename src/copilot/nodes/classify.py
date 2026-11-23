@@ -136,7 +136,7 @@ def _build_system_prompt(
 # A request that carries or asks for a secret: log-in / sign-in / password / card / code (EN + VI,
 # diacritics folded). Used only to turn an outlier into a hand-off on a page with a secret field.
 _SECRET_REQUEST = re.compile(
-    r"\b(log ?in|sign ?in|sign ?up|register|password|passcode|pin|otp|card|cvv|dang nhap|dang ky|tao tai khoan|"
+    r"\b(log (me )?in|login|sign (me )?in|signin|sign ?up|register|password|passcode|pin|otp|card|cvv|dang nhap|dang ky|tao tai khoan|"
     r"mat khau|the tin dung|ma xac (thuc|nhan))\b"
 )
 
@@ -336,6 +336,13 @@ async def classify_node(state: CopilotState) -> CopilotState:
         # The LLM only routes here; the list itself is never LLM-written.
         return _capabilities_reply(state)
 
+    if category == "done" and snapshot is not None and ui_agent.has_sensitive_field(snapshot) \
+            and _SECRET_REQUEST.search(_fold_text(msg)):
+        # A log-in / sign-up is not done while the page still asks for the secret: the model
+        # filled the username, then answered "done, I never type passwords" (ext regression run,
+        # 2026-11-23). Hand the secret field to the user instead, so the loop pauses for them.
+        return {**state, "category": "handoff", "status": STATUS_REFUSED, "refusal_code": "ui_sensitive_field"}
+
     if category == "done":
         summary = parsed.get("summary") if isinstance(parsed, dict) else None
         if not isinstance(summary, str) or not summary.strip():
@@ -359,6 +366,18 @@ async def classify_node(state: CopilotState) -> CopilotState:
         # gives up instead of filling the username. Never an outlier — hand the secret field to
         # the user (the same refusal a planned fill of that field gets).
         return {**state, "category": "handoff", "status": STATUS_REFUSED, "refusal_code": "ui_sensitive_field"}
+
+    if category == "outlier" and snapshot is not None and snapshot.get("v") == 2:
+        # Mid-loop "I didn't understand" after real page steps (seen live: five steps, then that
+        # line). Report what was done instead; the user can steer from there. Extension only.
+        steps = [r.get("step") for r in tool_results if r.get("step") and r.get("ok", True)]
+        if steps:
+            return {
+                **state,
+                "category": "done",
+                "status": STATUS_DONE,
+                "answer": "Done so far: " + "; ".join(steps[-5:]) + ". Tell me what to do next.",
+            }
 
     if category == "outlier":
         return {

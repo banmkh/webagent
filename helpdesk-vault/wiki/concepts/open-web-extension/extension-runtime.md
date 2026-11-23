@@ -53,6 +53,14 @@ sources: ["extension/public/manifest.json", "extension/src/service-worker.ts", "
 - **Unexpected errors.** Any command error is logged and shown as a notice; the panel unblocks.
 - **E2E isolation.** Each e2e or bench browser loads a private copy of the build, so another `build:bench` cannot swap the extension mid-run.
 
+## From real 👎 feedback (2026-11-23)
+Two 👎 votes came from vague shopping requests ("đồ dạ hội nam, ngân sách 1 triệu", "đang ốm cần đồ bồi bổ"). They were classified as page questions and abstained with "not found on this page".
+- **Task rules:** a vague need (an occasion, a budget, "not sure what to buy") opens the matching category and its price filter; the search box is used only with short product words, never the whole sentence. When the list shows, finish with a few concrete picks (name and price).
+- A mid-loop **outlier after real steps** becomes "done" with the steps done so far ("Những gì đã làm: …"), instead of "I didn't understand".
+- **Filter recovery** now also covers a repeated dropdown choice in a GET form, which is then applied.
+- **A log-in "done" while a password field is still empty** becomes a hand-off. This was seen once in the regression run: the model answered "done, I never type passwords". `_SECRET_REQUEST` now also matches "log me in" and "sign me in".
+- **Over-fitting check.** The original 19-task set on non-shop sites (books, quotes, the-internet) scored 56/57 = 98% with the new rules, against a 94/95 baseline. There was no regression; the single miss was the log-in "done" above, now fixed.
+
 ## Chat scroll (2026-11-23)
 The panel re-renders from scratch on every state push, and that reset the chat to the top: the user had to scroll down after every reply. `sidepanel.ts` now behaves Messenger-style:
 - `scrollState` / `restoreScroll`: a reader at, or within 48 px of, the bottom stays at the bottom; a reader scrolled up keeps their offset; sending a message always jumps to the bottom. The jump is instant, because `scroll-behavior: smooth` is suspended around it.
