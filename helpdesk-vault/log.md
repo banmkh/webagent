@@ -202,3 +202,4 @@ Branch feature/dom-agent-ui-steps (plan helpdesk-vault/plans/dom-agent-ui-steps.
 - 2026-11-23 fix(extension): loop stops after a fill — stored-step note, repeat fill → submit, GET-form submit L1 (ext only), summary/legend headings, Vietnamese fixed replies — [[extension-runtime]] [[level-rules]]
 - 2026-11-23 plan(draft): learned workflows for the extension — save a clean run server-side (no values, per account), hint it on the same origin; W1–W4 — plans/learned-workflows-plan.md
 - 2026-11-23 fix(extension): localize every remaining fixed reply/question; extension-specific "what can I do" answer — [[extension-runtime]] [[capabilities-intent]]
+- 2026-11-23 feat(extension): per-answer 👍/👎 feedback with reason chips → `POST /v1/ext/feedback`, `ext_feedback` table, admin list, trace prefix lookup by turn — [[user-feedback]]

@@ -48,6 +48,7 @@ export type PanelCommand =
   | { type: 'granted'; origin: string }
   | { type: 'site'; tabId?: number }
   | { type: 'pageText'; origin: string; on: boolean }
+  | { type: 'feedback'; turnId: string; rating: Rating; reasons: FeedbackReason[]; note: string }
 
 export type StopReason =
   | 'done'
@@ -75,10 +76,21 @@ export interface CardView {
   elements: Array<{ target: string; label: string; value: string | null }>
 }
 
+export type Rating = 'up' | 'down'
+// Fixed codes (the server rejects anything else); the panel shows a label for each.
+export const FEEDBACK_REASONS = ['wrong_action', 'stopped_early', 'wrong_answer', 'language', 'slow', 'other'] as const
+export type FeedbackReason = (typeof FEEDBACK_REASONS)[number]
+export const FEEDBACK_NOTE_MAX = 300
+
 export interface Turn {
   role: 'user' | 'assistant' | 'step' | 'system'
   text: string
   citations?: Array<{ title: string; source: string }>
+  // The answer of one loop (assistant / system turns): what feedback refers to.
+  turnId?: string
+  outcome?: string
+  origin?: string
+  feedback?: Rating
 }
 
 export interface Quota {

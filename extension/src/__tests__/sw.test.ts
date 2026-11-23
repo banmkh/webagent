@@ -67,6 +67,7 @@ async function boot(opts: { granted?: string[] } = {}): Promise<Env> {
     }
     if (path === '/v1/ext/me') return json({ kind: 'account', username: 'an', quota, history: true })
     if (path === '/v1/events') return json({ accepted: 1 })
+    if (path === '/v1/ext/feedback') return body.note === 'FAIL' ? json({ error: { code: 'x' } }, 500) : new Response(null, { status: 204 })
     if (path === '/v1/chat' || path.startsWith('/v1/confirm/')) return json(replies.shift() ?? { status: 'done', answer: 'end' })
     return json({ error: { code: 'not_found' } }, 404)
   }) as typeof fetch
@@ -334,5 +335,37 @@ describe('concurrent commands', () => {
     await Promise.all([env.send({ type: 'hello', tabId: 5 }), env.send({ type: 'start', text: 'what is this?', tabId: 5 }),
       env.send({ type: 'site', tabId: 5 })])
     expect(last().turns.map((t) => t.role)).toEqual(['user', 'assistant'])
+  })
+})
+
+describe('feedback', () => {
+  it('an answer carries its loop id; feedback posts it and marks the turn', async () => {
+    await env.send({ type: 'login', username: 'an', password: 'right-password' })
+    env.replies.push({ status: 'answered', answer: 'It costs 5$.' })
+    await env.send({ type: 'start', text: 'how much?', tabId: 5 })
+    const ans = last().turns.at(-1)!
+    expect(ans.role).toBe('assistant')
+    expect(ans.turnId).toMatch(/^ext-[0-9a-f-]{36}$/)
+    expect(ans.outcome).toBe('answered')
+
+    await env.send({ type: 'feedback', turnId: ans.turnId, rating: 'down', reasons: ['wrong_answer'], note: 'sai giá' })
+    const fb = env.fetches.find((f) => f.path === '/v1/ext/feedback')!
+    expect(fb.auth).toBe('Bearer wa_pt_aaaaaaaaaaaa_tok')
+    expect(fb.body).toMatchObject({ turn_id: ans.turnId, rating: 'down', reasons: ['wrong_answer'], note: 'sai giá', outcome: 'answered' })
+    expect(String(fb.body!.origin)).toMatch(/^https?:\/\/[^/]+$/)
+    expect(last().turns.at(-1)!.feedback).toBe('down')
+  })
+
+  it('a failed send keeps the buttons and shows an error; an unknown turn sends nothing', async () => {
+    await env.send({ type: 'login', username: 'an', password: 'right-password' })
+    env.replies.push({ status: 'answered', answer: 'ok' })
+    await env.send({ type: 'start', text: 'q', tabId: 5 })
+    const id = last().turns.at(-1)!.turnId!
+    await env.send({ type: 'feedback', turnId: id, rating: 'down', reasons: [], note: 'FAIL' })
+    expect(last().error).toBe('Could not send your feedback. Please try again.')
+    expect(last().turns.at(-1)!.feedback).toBeUndefined()
+    const sent = env.fetches.filter((f) => f.path === '/v1/ext/feedback').length
+    await env.send({ type: 'feedback', turnId: 'ext-unknown', rating: 'up', reasons: [], note: '' })
+    expect(env.fetches.filter((f) => f.path === '/v1/ext/feedback').length).toBe(sent)
   })
 })

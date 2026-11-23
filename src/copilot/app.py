@@ -1294,6 +1294,7 @@ def _require_db(cid: str) -> JSONResponse | None:
 app.include_router(extension_admin.build_router(verify_admin_token))
 app.include_router(ext_routes.build_ext_router(resolve_principal_uncounted))
 app.include_router(ext_routes.build_admin_router(verify_admin_token))
+app.include_router(ext_routes.build_feedback_admin_router(verify_admin_token))
 
 
 @app.get("/dashboard", response_class=HTMLResponse)

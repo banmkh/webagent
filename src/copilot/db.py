@@ -134,6 +134,21 @@ CREATE TABLE IF NOT EXISTS ext_history (
 );
 CREATE INDEX IF NOT EXISTS ext_history_user_ts_idx ON ext_history (user_ref, ts);
 CREATE INDEX IF NOT EXISTS extension_token_user_idx ON extension_token (user_ref);
+-- Per-answer user feedback (extension). One row per (user_ref, turn_id): a later vote replaces it.
+-- Never page content: rating, fixed reason codes, a short masked note, the site origin.
+CREATE TABLE IF NOT EXISTS ext_feedback (
+    user_ref        TEXT NOT NULL,
+    turn_id         TEXT NOT NULL,
+    rating          TEXT NOT NULL,
+    reasons         JSONB NOT NULL DEFAULT '[]'::jsonb,
+    note            TEXT NOT NULL DEFAULT '',
+    origin          TEXT NOT NULL DEFAULT '',
+    outcome         TEXT NOT NULL DEFAULT '',
+    client_version  TEXT NOT NULL DEFAULT '',
+    ts              TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (user_ref, turn_id)
+);
+CREATE INDEX IF NOT EXISTS ext_feedback_ts_idx ON ext_feedback (ts);
 
 -- Observability: one row per crawl invocation. Updated live during the crawl so a
 -- monitoring dashboard can watch discovery/fetch/embed counts climb in real time.

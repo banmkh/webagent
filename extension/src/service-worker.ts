@@ -5,7 +5,7 @@
 import { ApiError, AuthError, QuotaError, RateLimited, createApi, type Api, type AgentResult, type HistoryTurn } from './api'
 import { isDeniedOrigin } from './denylist'
 import { initialState, persistable, recover, run, type Driver, type LoopEvent, type LoopState } from './loop'
-import type { CsRequest, CsResponse, PanelCommand, PanelState, StopReason, Turn } from './protocol'
+import { FEEDBACK_NOTE_MAX, type CsRequest, type CsResponse, type PanelCommand, type PanelState, type StopReason, type Turn } from './protocol'
 
 const VERSION = chrome.runtime.getManifest?.().version ?? '0'
 const LOAD_TIMEOUT_MS = 15000
@@ -354,6 +354,28 @@ function newId(): string {
   return crypto.randomUUID()
 }
 
+// What a 👍/👎 on this answer refers to: the loop (every step's cid is ext-<loopId>-s<k>), how it
+// ended, and the site origin (never a path or the page itself).
+function answerRef(s: LoopState): Pick<Turn, 'turnId' | 'outcome' | 'origin'> {
+  if (!s.loopId) return {}
+  const outcome = s.phase === 'STOPPED' ? s.stop ?? 'stopped' : String(s.result?.status ?? '')
+  return { turnId: `ext-${s.loopId}`, outcome: /^[a-z_]{0,32}$/.test(outcome) ? outcome : '', origin: s.origin }
+}
+
+async function sendFeedback(cmd: Extract<PanelCommand, { type: 'feedback' }>): Promise<void> {
+  const turn = panel.turns.find((t) => t.turnId === cmd.turnId)
+  if (!turn) return
+  try {
+    await (await api()).feedback({
+      turn_id: cmd.turnId, rating: cmd.rating, reasons: [...cmd.reasons], note: cmd.note.slice(0, FEEDBACK_NOTE_MAX),
+      origin: turn.origin ?? '', outcome: turn.outcome ?? '',
+    })
+    panel = { ...panel, turns: panel.turns.map((t) => (t.turnId === cmd.turnId ? { ...t, feedback: cmd.rating } : t)) }
+  } catch {
+    panel = { ...panel, error: 'Could not send your feedback. Please try again.' }
+  }
+}
+
 async function drive(event: LoopEvent): Promise<void> {
   const client = await api()
   const d = driverFor(loop.tabId >= 0 ? loop.tabId : (event as { tabId?: number }).tabId ?? -1, loop.nonce || (event as { nonce?: string }).nonce || '', client)
@@ -366,7 +388,7 @@ async function drive(event: LoopEvent): Promise<void> {
     const text = s.phase === 'STOPPED' && s.stop && s.stop !== 'done' ? STOP_TEXT[s.stop] || describeResult(s.result) : describeResult(s.result)
     if (s.phase !== 'CARD' && text) {
       const cites = Array.isArray(s.result?.citations) ? (s.result?.citations as Turn['citations']) : undefined
-      say({ role: s.phase === 'STOPPED' ? 'system' : 'assistant', text, citations: cites })
+      say({ role: s.phase === 'STOPPED' ? 'system' : 'assistant', text, citations: cites, ...answerRef(s) })
     }
     if (s.phase === 'END' || s.phase === 'STOPPED') await refreshQuota(client)
   }
@@ -493,6 +515,9 @@ export async function handle(cmd: PanelCommand): Promise<void> {
       } catch {
         panel = { ...panel, error: 'Could not load history.' }
       }
+      break
+    case 'feedback':
+      await sendFeedback(cmd)
       break
     case 'clearHistory':
       await (await api()).clearHistory().catch(() => undefined)

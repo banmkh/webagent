@@ -8,10 +8,12 @@ Public (only with COPILOT_EXTENSION_ENABLED; otherwise FastAPI's default 404 bef
   GET    /v1/ext/me        (personal bearer)                                 → identity + today's quota
   GET    /v1/ext/history   (account bearer)  ?limit=                         → server-side turns
   DELETE /v1/ext/history   (account bearer)                                  → erase them
+  POST   /v1/ext/feedback  (personal bearer) {turn_id, rating, reasons?, note?, origin?, outcome?} → 204
 Admin (service token):
   GET    /v1/admin/ext/accounts
   POST   /v1/admin/ext/accounts            {username, password?, daily_quota?} (generated password shown once)
   PATCH  /v1/admin/ext/accounts/{username} {daily_quota?, disabled?, password?} (disable/password → revoke tokens)
+  GET    /v1/admin/ext/feedback ?rating=down&days=7&limit=200          → newest feedback rows
 
 Abuse limits: registrations 5/IP/hour; failed logins 10 per IP and 10 per username per 15 min;
 guest tokens COPILOT_EXT_GUEST_MINTS_PER_IP_DAY per IP per UTC day (persisted). Wrong username and
@@ -23,6 +25,7 @@ from __future__ import annotations
 import datetime as _dt
 import hmac
 import json
+import re
 import secrets
 import uuid
 from typing import Any, Awaitable, Callable
@@ -46,10 +49,41 @@ from copilot.accounts import (
 from copilot.config import Config, load_config
 from copilot.principal import Principal, PrincipalError, _Window
 from copilot.token_store import MAX_LABEL
+from copilot.ui_origin import origin_of
 
 REGISTER_PER_IP_HOUR = 5
 LOGIN_FAILS_PER_15MIN = 10
 HISTORY_LIMIT_MAX = 500
+
+# Feedback: one vote per answer (turn = one loop, cid ext-<loop>-s<k> → turn_id ext-<loop>).
+FEEDBACK_REASONS = frozenset({"wrong_action", "stopped_early", "wrong_answer", "language", "slow", "other"})
+FEEDBACK_NOTE_MAX = 300
+FEEDBACK_DAILY_MAX = 200
+_TURN_ID_RE = re.compile(r"^ext-[A-Za-z0-9_-]{1,64}$")
+_OUTCOME_RE = re.compile(r"^[a-z_]{0,32}$")
+
+
+def parse_feedback(body: dict) -> dict | str:
+    """The validated feedback row (minus identity), or an error message. Unknown reason codes are
+    rejected, not stored: the reasons are a fixed list the admin view can count."""
+    turn_id, rating = body.get("turn_id"), body.get("rating")
+    if not isinstance(turn_id, str) or not _TURN_ID_RE.match(turn_id):
+        return "turn_id must look like ext-<id>"
+    if rating not in ("up", "down"):
+        return "rating must be up or down"
+    reasons = body.get("reasons", [])
+    if not isinstance(reasons, list) or len(reasons) > len(FEEDBACK_REASONS) or not set(reasons) <= FEEDBACK_REASONS:
+        return f"reasons must be a subset of {sorted(FEEDBACK_REASONS)}"
+    note = body.get("note", "")
+    if not isinstance(note, str) or len(note) > FEEDBACK_NOTE_MAX:
+        return f"note must be text of at most {FEEDBACK_NOTE_MAX} characters"
+    outcome = body.get("outcome", "")
+    if not isinstance(outcome, str) or not _OUTCOME_RE.match(outcome):
+        return "outcome must be a short status code"
+    origin = body.get("origin", "")
+    origin = (origin_of(origin) or "") if isinstance(origin, str) and origin else ""
+    return {"turn_id": turn_id, "rating": rating, "reasons": sorted(set(reasons)),
+            "note": trace.mask_text(" ".join(note.split())), "origin": origin, "outcome": outcome}
 
 
 class ExtLimits:
@@ -274,6 +308,48 @@ def build_ext_router(resolve_principal: Callable[..., Awaitable[Principal]]) -> 
         n = await request.app.state.account_store.clear_history(p.user_ref)
         trace.event("ext.history_cleared", meta={"deleted": n})
         return JSONResponse(content={"deleted": n})
+
+    @router.post("/feedback")
+    async def feedback(request: Request, p: Principal = Depends(resolve_principal)) -> Response:
+        """One vote per answer, guests included. Stored without page content; the trace gets the
+        same row (meta) so a 'down' can be followed to that turn's events by its turn_id."""
+        _personal(p)
+        body = await _json(request)
+        if body is None:
+            return _err("invalid_request", "body must be a JSON object", 400)
+        row = parse_feedback(body)
+        if isinstance(row, str):
+            return _err("invalid_request", row, 400)
+        store = request.app.state.account_store
+        day_start = _dt.datetime.now(tz=_dt.timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
+        if await store.feedback_count_since(p.user_ref, day_start) >= FEEDBACK_DAILY_MAX:
+            return _err("feedback_limit", "Too much feedback today", 429)
+        version = body.get("client_version", "")
+        version = version[:32] if isinstance(version, str) else ""
+        await store.add_feedback({**row, "user_ref": p.user_ref, "client_version": version})
+        trace.event("ext.feedback", meta={k: row[k] for k in ("turn_id", "rating", "reasons", "outcome", "origin")},
+                    content={"note": row["note"]})
+        return Response(status_code=204)
+
+    return router
+
+
+def build_feedback_admin_router(verify_admin_token: Callable[..., Awaitable[None]]) -> APIRouter:
+    async def gate(authorization: str = Header("", alias="Authorization")) -> None:
+        if not load_config().extension_enabled:
+            raise HTTPException(status_code=404)
+        await verify_admin_token(authorization)
+
+    router = APIRouter(prefix="/v1/admin/ext/feedback", dependencies=[Depends(gate)])
+
+    @router.get("")
+    async def list_feedback(request: Request, rating: str = "", days: int = 7, limit: int = 200) -> JSONResponse:
+        if rating not in ("", "up", "down"):
+            return _err("invalid_request", "rating must be up, down or empty", 400)
+        since = _dt.datetime.now(tz=_dt.timezone.utc) - _dt.timedelta(days=max(1, min(days, 90)))
+        rows = await request.app.state.account_store.list_feedback(rating, since, max(1, min(limit, 1000)))
+        counts = {"up": sum(r["rating"] == "up" for r in rows), "down": sum(r["rating"] == "down" for r in rows)}
+        return JSONResponse(content={"feedback": rows, "counts": counts}, headers={"Cache-Control": "no-store"})
 
     return router
 

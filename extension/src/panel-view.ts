@@ -3,7 +3,7 @@
 // containing HTML or a markdown image is inert. Icons are built with createElementNS from fixed path
 // data. The token is never part of PanelState, so it can never be rendered. Links are created only
 // for http(s) citation sources.
-import type { CardView, PanelState, Turn } from './protocol'
+import { FEEDBACK_NOTE_MAX, FEEDBACK_REASONS, type CardView, type FeedbackReason, type PanelState, type Rating, type Turn } from './protocol'
 import { PRESETS, secondColor, type Theme, type ThemeMode } from './theme'
 
 export const HANDOFF_TRUST_TEXT =
@@ -27,6 +27,10 @@ export interface LocalState {
   pageSite?: PageSite | null
   theme?: Theme
   showTheme?: boolean
+  // The 👎 form being filled (one at a time). Kept here so a state push never wipes the choices.
+  feedbackOpen?: string | null
+  feedbackReasons?: FeedbackReason[]
+  feedbackNote?: string
 }
 
 export interface PanelActions {
@@ -50,6 +54,8 @@ export interface PanelActions {
   setPageText(origin: string, on: boolean): void
   toggleTheme(): void
   setTheme(theme: Theme): void
+  rate(turnId: string, rating: Rating, reasons: FeedbackReason[], note: string): void
+  openFeedback(turnId: string | null): void
 }
 
 type Attrs = Record<string, string>
@@ -106,6 +112,8 @@ const ICONS = {
   lock: ['M6 11h12v9H6z', 'M8 11V8a4 4 0 018 0v3'],
   link: ['M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1', 'M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1'],
   alert: ['M12 4l9 16H3z', 'M12 10v4', 'M12 17h.01'],
+  thumbUp: ['M7 10v10H4V10z', 'M7 10l4-7c1.5 0 2.5 1 2.2 2.5L12.5 9H19a2 2 0 012 2.3l-1.2 7A2 2 0 0117.8 20H7'],
+  thumbDown: ['M7 14V4H4v10z', 'M7 14l4 7c1.5 0 2.5-1 2.2-2.5L12.5 15H19a2 2 0 002-2.3l-1.2-7A2 2 0 0017.8 4H7'],
 } as const
 export type IconName = keyof typeof ICONS
 
@@ -218,14 +226,64 @@ export function themePicker(doc: Document, local: Pick<LocalState, "theme">, a: 
   return box
 }
 
-function renderTurn(doc: Document, t: Turn): HTMLElement {
+export const REASON_LABELS: Record<FeedbackReason, string> = {
+  wrong_action: 'Did the wrong thing',
+  stopped_early: 'Stopped too early',
+  wrong_answer: 'Wrong answer',
+  language: 'Wrong language',
+  slow: 'Too slow',
+  other: 'Other',
+}
+
+function renderFeedback(doc: Document, t: Turn, local: LocalState, a: PanelActions): HTMLElement | null {
+  const id = t.turnId
+  if (!id) return null
+  if (t.feedback) {
+    return text(doc, 'p', t.feedback === 'up' ? 'Thanks for the feedback.' : 'Thanks — this helps us fix it.',
+      { class: 'feedback-done', 'data-feedback': t.feedback })
+  }
+  if (local.feedbackOpen !== id) {
+    return el(doc, 'div', { class: 'feedback', 'aria-label': 'Was this helpful?' },
+      iconButton(doc, 'thumbUp', 'Helpful', () => a.rate(id, 'up', [], ''), { class: 'icon-btn fb', 'data-action': 'rate-up' }),
+      iconButton(doc, 'thumbDown', 'Not helpful', () => a.openFeedback(id), { class: 'icon-btn fb', 'data-action': 'rate-down' }))
+  }
+  const chosen = new Set(local.feedbackReasons ?? [])
+  const chips = el(doc, 'div', { class: 'fb-reasons' })
+  for (const r of FEEDBACK_REASONS) {
+    const box = el(doc, 'input', { type: 'checkbox', 'data-reason': r })
+    box.checked = chosen.has(r)
+    box.addEventListener('change', () => {
+      const next = new Set(local.feedbackReasons ?? [])
+      if (box.checked) next.add(r)
+      else next.delete(r)
+      local.feedbackReasons = FEEDBACK_REASONS.filter((x) => next.has(x))
+    })
+    chips.append(el(doc, 'label', { class: 'fb-chip' }, box, text(doc, 'span', REASON_LABELS[r])))
+  }
+  const note = el(doc, 'textarea', { name: 'feedback-note', rows: '2', maxlength: String(FEEDBACK_NOTE_MAX),
+    placeholder: 'What went wrong? (optional)' })
+  note.value = local.feedbackNote ?? ''
+  note.addEventListener('input', () => {
+    local.feedbackNote = note.value
+  })
+  return el(doc, 'div', { class: 'feedback-form', role: 'group', 'aria-label': 'What went wrong?' },
+    text(doc, 'p', 'What went wrong?', { class: 'fb-title' }), chips, note,
+    el(doc, 'div', { class: 'row' },
+      button(doc, 'Send', () => a.rate(id, 'down', local.feedbackReasons ?? [], (local.feedbackNote ?? '').trim()),
+        { class: 'primary', 'data-action': 'feedback-send' }),
+      button(doc, 'Cancel', () => a.openFeedback(null), { class: 'ghost', 'data-action': 'feedback-cancel' })))
+}
+
+function renderTurn(doc: Document, t: Turn, local: LocalState, a: PanelActions): HTMLElement {
   if (t.role === 'step') {
     return el(doc, 'div', { class: 'turn turn-step', 'data-role': 'step' },
       el(doc, 'span', { class: 'step-dot' }, icon(doc, 'check')), text(doc, 'p', t.text, { class: 'turn-text' }))
   }
   if (t.role === 'system') {
-    return el(doc, 'div', { class: 'turn turn-system', 'data-role': 'system' },
+    const sys = el(doc, 'div', { class: 'turn turn-system', 'data-role': 'system' },
       icon(doc, 'alert'), text(doc, 'p', t.text, { class: 'turn-text' }))
+    const fb = renderFeedback(doc, t, local, a)
+    return fb ? el(doc, 'div', { class: 'turn-wrap' }, sys, fb) : sys
   }
   const bubble = el(doc, 'div', { class: 'bubble' }, text(doc, 'p', t.text, { class: 'turn-text' }))
   if (t.citations?.length) {
@@ -242,6 +300,8 @@ function renderTurn(doc: Document, t: Turn): HTMLElement {
   const box = el(doc, 'div', { class: `turn turn-${t.role}`, 'data-role': t.role })
   if (t.role === 'assistant') box.append(el(doc, 'span', { class: 'bot', 'aria-hidden': 'true' }, icon(doc, 'spark')))
   box.append(bubble)
+  const fb = t.role === 'assistant' ? renderFeedback(doc, t, local, a) : null
+  if (fb) bubble.append(fb)
   return box
 }
 
@@ -304,7 +364,8 @@ function renderHistory(doc: Document, state: PanelState, a: PanelActions): HTMLE
   const turns = state.history ?? []
   if (!turns.length) box.append(text(doc, 'p', state.history === null ? 'Loading…' : 'No saved messages yet.', { class: 'hint center' }))
   const list = el(doc, 'div', { class: 'turns' })
-  for (const t of turns) list.append(renderTurn(doc, t))
+  // Saved history is read-only: no feedback controls there.
+  for (const t of turns) list.append(renderTurn(doc, { ...t, turnId: undefined }, { authView: 'login', showHistory: true, draft: '' }, a))
   box.append(list)
   if (turns.length) box.append(button(doc, 'Delete my history', a.clearHistory, { class: 'danger', 'data-action': 'clear-history' }, 'trash'))
   return box
@@ -376,7 +437,7 @@ export function render(doc: Document, state: PanelState, local: LocalState, a: P
   const blocked = state.busy || !!state.card || !!state.handoff
   const log = el(doc, 'section', { class: 'turns', 'aria-live': 'polite' })
   if (!state.turns.length) log.append(welcome(doc, state, a, blocked))
-  for (const t of state.turns) log.append(renderTurn(doc, t))
+  for (const t of state.turns) log.append(renderTurn(doc, t, local, a))
   if (state.busy) {
     log.append(el(doc, 'div', { class: 'typing', 'aria-label': 'WebAgent is working' },
       el(doc, 'span', { class: 'bot', 'aria-hidden': 'true' }, icon(doc, 'spark')),

@@ -184,7 +184,8 @@ def _write(line: str) -> None:
 
 def read_events(*, cid: str = "", session: str = "", since: float = 0.0, kinds: str = "",
                 limit: int = 500) -> list[dict[str, Any]]:
-    """Admin read-back: newest `limit` matching events from the current log file (oldest first)."""
+    """Admin read-back: newest `limit` matching events from the current log file (oldest first).
+    A `cid` ending in `*` is a prefix: `ext-<loop>*` returns every step of one extension turn."""
     path = os.environ.get("COPILOT_TRACE_LOG", "").strip()
     if not path or not os.path.exists(path):
         return []
@@ -196,7 +197,7 @@ def read_events(*, cid: str = "", session: str = "", since: float = 0.0, kinds: 
                 ev = json.loads(raw)
             except ValueError:
                 continue
-            if cid and ev.get("cid") != cid:
+            if cid and not (str(ev.get("cid", "")).startswith(cid[:-1]) if cid.endswith("*") else ev.get("cid") == cid):
                 continue
             if session and ev.get("session") != session:
                 continue

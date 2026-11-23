@@ -73,3 +73,5 @@ The extension (PR2) will use the same endpoint with `source="extension"`.
 - On AWS the file lives on the copilot volume ([[plans/page-aware-planner-aws]] PR-D).
 
 Related: [[wiki/ops/configuration]], [[wiki/ops/testing]], [[wiki/security/guardrails]].
+
+**Turn lookup (2026-11-23):** `cid=ext-<loopId>*` (trailing `*`) returns every step of one extension turn — used from [[user-feedback]].

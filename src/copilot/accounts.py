@@ -139,6 +139,9 @@ class AccountStore(Protocol):
     async def history(self, user_ref: str, limit: int) -> list[dict]: ...
     async def clear_history(self, user_ref: str) -> int: ...
     async def prune_history(self, older_than: _dt.datetime) -> int: ...
+    async def add_feedback(self, row: dict) -> None: ...
+    async def feedback_count_since(self, user_ref: str, since: _dt.datetime) -> int: ...
+    async def list_feedback(self, rating: str, since: _dt.datetime, limit: int) -> list[dict]: ...
 
 
 class InMemoryAccountStore:
@@ -146,6 +149,7 @@ class InMemoryAccountStore:
         self._accounts: dict[str, Account] = {}
         self._usage: dict[tuple[str, str], tuple[int, float]] = {}
         self._history: list[dict] = []
+        self._feedback: dict[tuple[str, str], dict] = {}
         self._lock = asyncio.Lock()
 
     async def create(self, username: str, password: str, daily_quota: int | None = None) -> Account:
@@ -208,6 +212,28 @@ class InMemoryAccountStore:
             before = len(self._history)
             self._history = [h for h in self._history if h["ts"] >= older_than]
             return before - len(self._history)
+
+    async def add_feedback(self, row: dict) -> None:
+        async with self._lock:
+            self._feedback[(row["user_ref"], row["turn_id"])] = {**row, "ts": _now()}
+
+    async def feedback_count_since(self, user_ref: str, since: _dt.datetime) -> int:
+        async with self._lock:
+            return sum(1 for r in self._feedback.values() if r["user_ref"] == user_ref and r["ts"] >= since)
+
+    async def list_feedback(self, rating: str, since: _dt.datetime, limit: int) -> list[dict]:
+        async with self._lock:
+            rows = [r for r in self._feedback.values() if r["ts"] >= since and (not rating or r["rating"] == rating)]
+        rows.sort(key=lambda r: r["ts"], reverse=True)
+        return [_fb_public(r) for r in rows[:limit]]
+
+
+def _fb_public(r: dict) -> dict:
+    ts = r["ts"]
+    return {**{k: r[k] for k in FEEDBACK_COLS if k != "ts"}, "ts": ts.isoformat() if hasattr(ts, "isoformat") else ts}
+
+
+FEEDBACK_COLS = ("user_ref", "turn_id", "rating", "reasons", "note", "origin", "outcome", "client_version", "ts")
 
 
 def _hist_public(h: dict) -> dict:
@@ -296,3 +322,24 @@ class PgAccountStore:
 
     async def prune_history(self, older_than: _dt.datetime) -> int:
         return await self._q("DELETE FROM ext_history WHERE ts < %s", (older_than,))
+
+    async def add_feedback(self, row: dict) -> None:
+        from psycopg.types.json import Json
+
+        await self._q(
+            "INSERT INTO ext_feedback (user_ref, turn_id, rating, reasons, note, origin, outcome, client_version) "
+            "VALUES (%s, %s, %s, %s, %s, %s, %s, %s) ON CONFLICT (user_ref, turn_id) DO UPDATE SET "
+            "rating=EXCLUDED.rating, reasons=EXCLUDED.reasons, note=EXCLUDED.note, origin=EXCLUDED.origin, "
+            "outcome=EXCLUDED.outcome, client_version=EXCLUDED.client_version, ts=now()",
+            (row["user_ref"], row["turn_id"], row["rating"], Json(row["reasons"]), row["note"], row["origin"],
+             row["outcome"], row["client_version"]))
+
+    async def feedback_count_since(self, user_ref: str, since: _dt.datetime) -> int:
+        row = await self._q("SELECT count(*) FROM ext_feedback WHERE user_ref=%s AND ts >= %s", (user_ref, since), "one")
+        return int(row[0]) if row else 0
+
+    async def list_feedback(self, rating: str, since: _dt.datetime, limit: int) -> list[dict]:
+        rows = await self._q(
+            f"SELECT {', '.join(FEEDBACK_COLS)} FROM ext_feedback WHERE ts >= %s AND (%s = '' OR rating = %s) "
+            "ORDER BY ts DESC LIMIT %s", (since, rating, rating, limit), "all")
+        return [_fb_public(dict(zip(FEEDBACK_COLS, r))) for r in rows]

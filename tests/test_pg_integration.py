@@ -210,3 +210,25 @@ def test_pg_accounts_usage_history_roundtrip():
         assert await tokens.verify(plaintext) is None
 
     asyncio.run(go())
+
+
+def test_pg_feedback_upsert_count_and_list():
+    import datetime as _dt
+
+    from copilot.accounts import PgAccountStore
+
+    store = PgAccountStore(DATABASE_URL)
+    user = f"ext-guest:{uuid.uuid4().hex[:8]}"
+    row = {"user_ref": user, "turn_id": "ext-abc", "rating": "down", "reasons": ["stopped_early"], "note": "dừng",
+           "origin": "https://shop.example", "outcome": "done", "client_version": "0.1.0"}
+
+    async def go():
+        await store.add_feedback(row)
+        await store.add_feedback({**row, "rating": "up", "reasons": []})  # a later vote replaces the first
+        since = _dt.datetime.now(tz=_dt.timezone.utc) - _dt.timedelta(minutes=5)
+        assert await store.feedback_count_since(user, since) == 1
+        mine = [r for r in await store.list_feedback("", since, 1000) if r["user_ref"] == user]
+        assert len(mine) == 1 and mine[0]["rating"] == "up" and mine[0]["reasons"] == []
+        assert not [r for r in await store.list_feedback("down", since, 1000) if r["user_ref"] == user]
+
+    asyncio.run(go())

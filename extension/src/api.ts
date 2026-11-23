@@ -55,6 +55,16 @@ export interface Api {
   history(limit?: number): Promise<{ turns: Array<{ role: string; text: string }> }>
   clearHistory(): Promise<void>
   events(events: Array<{ kind: string; ts: number; data: Record<string, unknown> }>): Promise<void>
+  feedback(body: FeedbackBody): Promise<void>
+}
+
+export interface FeedbackBody {
+  turn_id: string
+  rating: 'up' | 'down'
+  reasons: string[]
+  note: string
+  origin: string
+  outcome: string
 }
 
 export interface ApiConfig {
@@ -109,6 +119,9 @@ export function createApi(cfg: ApiConfig): Api {
     history: (limit = 100) => call('GET', `/v1/ext/history?limit=${limit}`).then(json),
     clearHistory: async () => {
       await call('DELETE', '/v1/ext/history')
+    },
+    feedback: async (body) => {
+      await call('POST', '/v1/ext/feedback', { ...body, client_version: cfg.version ?? '' })
     },
     events: async (events) => {
       try {

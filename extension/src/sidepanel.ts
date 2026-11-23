@@ -101,6 +101,19 @@ export function mountPanel(doc: Document, rt: typeof chrome): { update(s: PanelS
       local.showTheme = !local.showTheme
       paint()
     },
+    rate: (turnId, rating, reasons, note) => {
+      local.feedbackOpen = null
+      local.feedbackReasons = []
+      local.feedbackNote = ''
+      post({ type: 'feedback', turnId, rating, reasons, note })
+      paint()
+    },
+    openFeedback: (turnId) => {
+      local.feedbackOpen = turnId
+      local.feedbackReasons = []
+      local.feedbackNote = ''
+      paint()
+    },
     setTheme: (t) => {
       local.theme = normalizeTheme(t)
       applyTheme(doc, local.theme)

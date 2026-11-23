@@ -13,7 +13,7 @@ const base: PanelState = {
 const local = (): LocalState => ({ authView: 'login', showHistory: false, draft: '' })
 function actions(): PanelActions & Record<string, ReturnType<typeof vi.fn>> {
   const names = ['login', 'register', 'guest', 'logout', 'setAuthView', 'send', 'stop', 'confirm', 'cancel', 'resume',
-    'grantSite', 'connectBackend', 'openHistory', 'closeHistory', 'clearHistory', 'openOptions', 'draft', 'setPageText', 'toggleTheme', 'setTheme']
+    'grantSite', 'connectBackend', 'openHistory', 'closeHistory', 'clearHistory', 'openOptions', 'draft', 'setPageText', 'toggleTheme', 'setTheme', 'rate', 'openFeedback']
   return Object.fromEntries(names.map((n) => [n, vi.fn()])) as never
 }
 const view = (s: Partial<PanelState>, a = actions(), l = local()) => render(document, { ...base, ...s }, l, a)
@@ -227,5 +227,49 @@ describe('panel: site status, colours, welcome', () => {
     const root = view({ turns: [{ role: 'assistant', text: 'x' }] })
     expect(root.querySelectorAll('svg path').length).toBeGreaterThan(3)
     expect(root.querySelector('[data-action="send"]')!.getAttribute('aria-label')).toBe('Send')
+  })
+})
+
+describe('per-answer feedback', () => {
+  const answer = { role: 'assistant' as const, text: 'Done.', turnId: 'ext-L1', outcome: 'done', origin: 'https://shop.example' }
+
+  it('thumbs up sends at once; thumbs down opens the form', () => {
+    const a = actions()
+    const root = view({ turns: [answer] }, a)
+    click(root, 'rate-up')
+    expect(a.rate).toHaveBeenCalledWith('ext-L1', 'up', [], '')
+    click(root, 'rate-down')
+    expect(a.openFeedback).toHaveBeenCalledWith('ext-L1')
+  })
+
+  it('the form sends the chosen reasons and the note', () => {
+    const a = actions()
+    const l = { ...local(), feedbackOpen: 'ext-L1' }
+    const root = view({ turns: [answer] }, a, l)
+    const box = root.querySelector('[data-reason="stopped_early"]') as HTMLInputElement
+    box.checked = true
+    box.dispatchEvent(new Event('change'))
+    const note = root.querySelector('textarea[name="feedback-note"]') as HTMLTextAreaElement
+    note.value = ' only typed, never searched '
+    note.dispatchEvent(new Event('input'))
+    click(root, 'feedback-send')
+    expect(a.rate).toHaveBeenCalledWith('ext-L1', 'down', ['stopped_early'], 'only typed, never searched')
+    click(root, 'feedback-cancel')
+    expect(a.openFeedback).toHaveBeenCalledWith(null)
+  })
+
+  it('a rated answer shows thanks; user turns, steps and saved history get no buttons', () => {
+    const root = view({ turns: [{ role: 'user', text: 'hi' }, { role: 'step', text: 'filled' }, { ...answer, feedback: 'down' }] })
+    expect(root.querySelector('[data-action="rate-up"]')).toBeNull()
+    expect(root.querySelector('.feedback-done')!.getAttribute('data-feedback')).toBe('down')
+    const hist = view({ history: [answer] }, actions(), { ...local(), showHistory: true })
+    expect(hist.querySelector('[data-action="rate-up"]')).toBeNull()
+  })
+
+  it('a stopped loop (system turn) can be rated too', () => {
+    const a = actions()
+    const root = view({ turns: [{ role: 'system', text: 'Stopped after 8 steps.', turnId: 'ext-L2', outcome: 'step_limit' }] }, a)
+    click(root, 'rate-down')
+    expect(a.openFeedback).toHaveBeenCalledWith('ext-L2')
   })
 })
