@@ -70,3 +70,4 @@ Start: [[overview]] — end-to-end synthesis · [[wiki/ops/project-status]] — 
 - `knowledge/` — seed KB corpus (doubles as the runtime KNOWLEDGE_DIR)
 - `PROGRESS_REPORT.md` — stakeholder status narrative
 - `helpdesk-vault/plans/roadmap-future.md` / `README.md` (repo root) — roadmap / quickstart
+- `helpdesk-vault/plans/learned-workflows-plan.md` — DRAFT (2026-11-23, awaiting approval): per-account learned workflows for the extension (save a successful run, hint it next time)
