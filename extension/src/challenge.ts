@@ -2,6 +2,7 @@
 // off to the user: no snapshot upload, no exec. The same phrase list runs on the server over labels
 // (copilot.ui_challenge) — keep CHALLENGE_PHRASE in sync with CHALLENGE_PHRASE_RE there.
 import type { ChallengeInfo } from './protocol'
+import { cut } from './text'
 
 export const CHALLENGE_SELECTORS = [
   '.cf-turnstile',
@@ -37,7 +38,7 @@ export function detectChallenge(doc: Document): ChallengeInfo | null {
   }
   for (const el of Array.from(doc.querySelectorAll(CLICKFIX_SCOPE))) {
     const text = (el.getAttribute('aria-label') ?? '') + ' ' + (el.textContent ?? '')
-    if (CHALLENGE_PHRASE.test(text) && visible(el)) return { reason: 'clickfix', detail: text.trim().slice(0, 80) }
+    if (CHALLENGE_PHRASE.test(text) && visible(el)) return { reason: 'clickfix', detail: cut(text.trim(), 0, 80) }
   }
   return null
 }

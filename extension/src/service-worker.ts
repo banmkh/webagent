@@ -4,6 +4,7 @@
 // loop's own tab) and never confirms a step on the user's behalf.
 import { ApiError, AuthError, QuotaError, RateLimited, createApi, type Api, type AgentResult, type HistoryTurn } from './api'
 import { isDeniedOrigin } from './denylist'
+import { cut } from './text'
 import { isVietnamese, REFUSAL_TEXT_VI, STOP_TEXT_VI } from './i18n'
 import { initialState, persistable, recover, run, type Driver, type LoopEvent, type LoopState } from './loop'
 import { FEEDBACK_NOTE_MAX, type CsRequest, type CsResponse, type PanelCommand, type PanelState, type StopReason, type Turn } from './protocol'
@@ -411,7 +412,7 @@ async function startLoop(text: string, tabId: number, runId?: string): Promise<v
   const history: HistoryTurn[] = panel.turns
     .filter((t) => t.role === 'user' || t.role === 'assistant')
     .slice(-HISTORY_TURNS)
-    .map((t) => ({ role: t.role as 'user' | 'assistant', text: t.text.slice(0, 400) }))
+    .map((t) => ({ role: t.role as 'user' | 'assistant', text: cut(t.text, 0, 400) }))
   lastStart = { text, tabId, history }
   say({ role: 'user', text })
   panel = { ...panel, error: null, grant: null }

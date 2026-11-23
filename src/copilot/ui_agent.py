@@ -522,7 +522,12 @@ def evaluate_element(
             raise UiRefusal("ui_level_refused", "forbidden_path")
     # R6 — L3-class danger
     danger = _danger_text(el)
-    hit = _first_match(danger, _REFUSE_PHRASES) or (None if is_field else _first_match(danger, _CARD_PHRASE))
+    # "card" alone is checked only on what the user SEES or where it goes (label, link/form
+    # target), not on developer naming: shops mark every product tile data-testid="product-card" /
+    # class "card", which refused opening any product (ShopTest, 2026-11-23). "Add gift card",
+    # "/account/cards" still refuse; payment words still refuse via _REFUSE_PHRASES on all fields.
+    seen = _norm(" ".join(str(el.get(k, "")) for k in ("label", "href_route", "action_route")))
+    hit = _first_match(danger, _REFUSE_PHRASES) or (None if is_field else _first_match(seen, _CARD_PHRASE))
     if hit:
         raise UiRefusal("ui_level_refused", f"danger_l3:{hit}")
     if _DELETE_TOKENS & set(danger.split()) and (" account " in danger or _ACCOUNT_PHRASE in danger):
@@ -661,6 +666,26 @@ def ui_secret_rules() -> str:
         "- A \"done\" summary states only what the step results and the current page show; never "
         "claim a log-in, payment or submission that is not visible there.\n"
         "- Write the \"summary\" in the language of the user's request."
+    )
+
+
+def ui_task_rules() -> str:
+    """Extension (Page Model v2) only: how to work toward a goal across several pages. From the
+    ShopTest exploration (2026-11-23): multi-step goals came back as outlier, shopping requests as
+    questions, and a search with no results ended as "done"."""
+    return (
+        "Working toward the user's goal:\n"
+        "- A request may need several steps (search or category → sort or filter → open an item "
+        "→ add to cart). Plan the FIRST step that moves toward it now. Never answer outlier just "
+        "because the final button is not on this page yet.\n"
+        "- \"I want to buy / find / see …\", \"show me …\" are actions on the page (search box, "
+        "category links, sort and filter controls), not questions.\n"
+        "- Cheapest / most popular / best rated / under a price / a brand / a colour: use the "
+        "page's sort links and filter controls (then its apply button), not the search box.\n"
+        "- \"The first / best item\": once the list is sorted as asked, click that item's own "
+        "link in the results, never a header, footer or help link.\n"
+        "- After a step, read the page: if it shows no results or not what was asked, try a "
+        "broader way (shorter keywords, the category, a filter) before saying \"done\"."
     )
 
 

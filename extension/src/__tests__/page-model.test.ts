@@ -205,3 +205,41 @@ describe('filter groups', () => {
   })
 })
 
+
+
+describe('header / footer contact info', () => {
+  const filler = Array.from({ length: 30 }, (_, i) => `<h2>Mục ${i}</h2><p>Sản phẩm ${i} giá 100.000₫, giao nhanh trong ngày, đổi trả dễ dàng, bảo hành chính hãng.</p>`).join('')
+  const page = `<div class="topbar">Hotline CSKH: 1900 0000 · 8:00–22:00</div><header><nav><a href="/">Trang chủ</a></nav></header>
+    <main><h1>Trang chủ</h1>${filler}</main><footer>Liên hệ: Công ty ShopTest</footer>`
+
+  it('a contact question can see the hotline in the header', () => {
+    const m = model(page, { query: 'tôi muốn liên hệ chăm sóc khách hàng thì làm sao?' })
+    const chrome = m.main_text.find((s) => s.heading === 'Header / footer')
+    expect(chrome?.text).toContain('1900 0000')
+    expect(chrome?.text).toContain('Công ty ShopTest')
+  })
+
+  it('an unrelated question on a long page does not carry the chrome section', () => {
+    const m = model(page, { query: 'sản phẩm 7 giá bao nhiêu?' })
+    expect(m.main_text.some((s) => s.heading === 'Header / footer')).toBe(false)
+  })
+})
+
+
+describe('text cuts keep emoji whole', () => {
+  it('cut() never leaves a lone surrogate', async () => {
+    const { cut } = await import('../text')
+    const s = 'ab📱cd🏠'
+    for (let i = 0; i <= s.length; i++) {
+      for (let j = i; j <= s.length; j++) expect(() => encodeURIComponent(cut(s, i, j))).not.toThrow()
+    }
+    expect(cut(s, 0, 3)).toBe('ab')
+    expect(cut(s, 3, 6)).toBe('cd')
+  })
+
+  it('a capped page full of emoji is still valid Unicode end to end', () => {
+    const cats = Array.from({ length: 200 }, (_, i) => `<li>📱 Điện thoại ${i} 🏠 Nhà cửa 🍳</li>`).join('')
+    const m = model(`<main><h1>Danh mục</h1><ul>${cats}</ul></main>`, { query: 'giảm giá' })
+    expect(() => encodeURIComponent(JSON.stringify(m))).not.toThrow()
+  })
+})

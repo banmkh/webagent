@@ -662,3 +662,16 @@ def test_post_form_submit_stays_L2_with_v2():
 def test_submit_after_fill_none_outside_a_form():
     s = snap(text_input("Name"))
     assert ui_agent.submit_after_fill(["e1"], s) is None
+
+
+
+def test_card_in_developer_naming_does_not_refuse_a_product_link():
+    tile = el("e1", "a", label="Áo polo nam UrbanX 250.000₫", href=f"{PAGE}#/p/ao-polo", data_hint="data-testid=product-card")
+    assert click(tile).action.sensitivity == 1
+    assert click(plain_button("Xem", dom_key="card-body")).action.sensitivity == 1
+
+
+def test_card_the_user_sees_or_goes_to_still_refuses():
+    assert refusal_code(lambda: click(plain_button("Add gift card"))) == "ui_level_refused"
+    assert refusal_code(lambda: click(el("e1", "a", label="Manage", href=f"{PAGE}#/account/card/edit"))) == "ui_level_refused"
+    assert refusal_code(lambda: click(plain_button("Go", data_hint="data-action=payment"))) == "ui_level_refused"

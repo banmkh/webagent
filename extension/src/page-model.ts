@@ -11,6 +11,7 @@
 // frames. All text goes through maskPii. The server treats every field as untrusted data.
 import type { DomSnapshot, Registry } from '../../widget/src/dom-snapshot'
 import { maskPii } from './pii'
+import { cut } from './text'
 
 export const MAX_SECTIONS = 12
 export const MAIN_TEXT_MAX_CHARS = 2000
@@ -54,7 +55,7 @@ export interface PageModelOptions {
 }
 
 const ws = (s: string): string => s.replace(/\s+/g, ' ').trim()
-const cap = (s: string, n: number): string => (s.length > n ? s.slice(0, n - 1).trimEnd() + '…' : s)
+const cap = (s: string, n: number): string => (s.length > n ? cut(s, 0, n - 1).trimEnd() + '…' : s)
 
 // ── visibility ───────────────────────────────────────────────────────────────
 
@@ -206,6 +207,34 @@ function collectSections(doc: Document, visible: (el: Element) => boolean): RawS
   return out.filter((s) => s.text || s.heading)
 }
 
+// Site-wide bits outside <main>: hotline, opening hours, support links live in the header or footer.
+// One capped section placed LAST: on a long page selectSections keeps it only when it matches the
+// question ("how do I contact support?"), so navigation chrome never crowds out the page itself.
+export const CHROME_HEADING = 'Header / footer'
+const CHROME_MAX = 400
+
+function collectChrome(doc: Document, visible: (el: Element) => boolean): RawSection | null {
+  const main = doc.querySelector('main, [role=main]')
+  if (!main || !doc.body) return null // no <main>: collectSections already read the whole body
+  // Every block OUTSIDE <main>, in page order: a top bar (hotline), the header, the footer.
+  const parts: string[] = []
+  const walk = (parent: Element): void => {
+    for (const el of Array.from(parent.children)) {
+      if (el === main) continue
+      if (el.contains(main)) {
+        walk(el)
+        continue
+      }
+      if (SKIP.has(el.tagName.toUpperCase()) || !visible(el)) continue
+      const txt = ws(el.textContent ?? '')
+      if (txt) parts.push(txt)
+    }
+  }
+  walk(doc.body)
+  const text = cap(parts.join(' · '), CHROME_MAX)
+  return text ? { heading: CHROME_HEADING, text } : null
+}
+
 function fold(s: string): string {
   return s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase()
 }
@@ -235,7 +264,11 @@ function windowOf(text: string, toks: string[], size: number): string {
   }
   if (at < 0) return cap(text, size)
   const start = Math.max(0, Math.min(at - Math.floor(size / 3), text.length - size))
-  return (start > 0 ? '…' : '') + text.slice(start, start + size - 2).trim() + (start + size - 2 < text.length ? '…' : '')
+  return (start > 0 ? '…' : '') + cut(text, start, start + size - 2).trim() + (start + size - 2 < text.length ? '…' : '')
+}
+
+function withChrome(raw: RawSection[], chrome: RawSection | null): RawSection[] {
+  return chrome ? [...raw, chrome] : raw
 }
 
 export function selectSections(raw: RawSection[], query: string): Section[] {
@@ -427,7 +460,7 @@ export function buildPageModel(doc: Document, payload: DomSnapshot, registry: Re
   const readText = opts.text !== false
   const facts = readText ? buildFacts(doc, visible, userTexts) : []
   const main_text = readText
-    ? selectSections(collectSections(doc, visible), opts.query ?? '').map((s) => ({
+    ? selectSections(withChrome(collectSections(doc, visible), collectChrome(doc, visible)), opts.query ?? '').map((s) => ({
         ...s,
         heading: cap(maskPii(s.heading, userTexts), 120),
         text: maskPii(s.text, userTexts),
@@ -437,7 +470,7 @@ export function buildPageModel(doc: Document, payload: DomSnapshot, registry: Re
   let total = 0
   for (const s of main_text) {
     const room = MAIN_TEXT_MAX_CHARS - total
-    if (s.text.length > room) s.text = room > 1 ? s.text.slice(0, room - 1) + '…' : ''
+    if (s.text.length > room) s.text = room > 1 ? cut(s.text, 0, room - 1) + '…' : ''
     total += s.text.length
   }
   const selRaw = readText ? ws(doc.getSelection?.()?.toString() ?? '') : ''

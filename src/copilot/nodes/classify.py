@@ -273,6 +273,7 @@ async def classify_node(state: CopilotState) -> CopilotState:
         messages.append({"role": "system", "content": render_snapshot_note(snapshot, secrets.token_hex(8))})
         if snapshot.get("v") == 2:
             messages.append({"role": "system", "content": ui_agent.ui_secret_rules()})
+            messages.append({"role": "system", "content": ui_agent.ui_task_rules()})
         if has_page_text(snapshot):
             # Answer planner (PR5′, extension + Page Model v2 only): the same call also plans how to
             # answer a question. Validated in nodes/answer_plan.py — never trusted as-is.

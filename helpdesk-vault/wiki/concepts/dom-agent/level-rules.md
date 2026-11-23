@@ -33,3 +33,5 @@ Extension policy only ([[wiki/concepts/open-web-extension]]):
 - Spec: `helpdesk-vault/plans/dom-agent-ui-steps.md` §3.
 
 Back: [[wiki/concepts/dom-agent]]
+
+**R6 card scope (2026-11-23):** the bare word "card" refuses only when it appears in the label or the href/action route, not in developer naming (`data-testid=product-card`, `card-body`). Payment phrases (`_REFUSE_PHRASES`) still match all danger fields.

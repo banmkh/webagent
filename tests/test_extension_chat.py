@@ -511,3 +511,40 @@ def test_post_handoff_note_says_judge_the_current_page():
 def test_summary_language_rule_is_v2_only():
     assert "language of the user's request" in ui_agent.ui_secret_rules()
     assert "language of the user's request" not in ui_agent.ui_rules_block()
+
+
+def test_task_rules_sent_only_with_v2_snapshot(ext):
+    tok = mint(ext)["token"]
+    _, m = pchat(ext, tok, snapshot={**snap(), "v": 2})
+    assert any(x["content"].startswith("Working toward the user's goal") for x in m.call_args.args[0])
+    _, m1 = pchat(ext, tok, snapshot=snap())
+    assert not any(x["content"].startswith("Working toward the user's goal") for x in m1.call_args.args[0])
+
+
+
+def _filter_snapshot(method="get"):
+    f = dict(in_form=True, form_method=method, form_action=f"{SITE}/search")
+    return {**snap(elements=[
+        el("e1", "input", type="checkbox", label="UrbanX 11", name="brand", **f),
+        el("e2", "button", type="submit", label="Áp dụng bộ lọc", **f),
+    ]), "v": 2}
+
+
+def _tick_then_repeat(ext, s):
+    tok = mint(ext)["token"]
+    step = llm_action("ui_click", {"target": "e1"})
+    first = pchat(ext, tok, message="chỉ xem hàng UrbanX", llm=step, snapshot=s)[0].json()
+    done = {"plan_id": first.get("plan_id", ""), "tool_name": "ui_click", "args": {}, "ok": True,
+            "output": {"outcome": 'clicked "UrbanX 11"', "url": "/search"}}
+    return first, pchat(ext, tok, message="chỉ xem hàng UrbanX", llm=step, snapshot=s, tool_results=[done])[0].json()
+
+
+def test_repeated_filter_tick_applies_the_filter(ext):
+    first, body = _tick_then_repeat(ext, _filter_snapshot("get"))
+    assert first["status"] == "execute"
+    assert body["status"] == "execute" and body["tool_name"] == "ui_click" and body["args"] == {"target": "e2"}
+
+
+def test_repeated_tick_in_a_post_form_does_not_submit(ext):
+    _, body = _tick_then_repeat(ext, _filter_snapshot("post"))
+    assert body.get("args") != {"target": "e2"}  # never escalates to the POST form's submit

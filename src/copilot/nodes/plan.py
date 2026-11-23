@@ -32,11 +32,22 @@ def _ui_plan_state(state: CopilotState, action_name: str, bound) -> CopilotState
 
 
 def _submit_instead_of_refill(action_name, bound, snapshot, policy, user_texts):
-    """A repeated ui_fill → the bound click on its form's submit control, or None (then the
-    identical-step guard stops as before). Extension (Page Model v2) only."""
-    if action_name != "ui_fill" or snapshot.get("v") != 2:
+    """A repeated ui_fill, or a repeated tick of a checkbox / radio in a GET form (a filter) →
+    the bound click on that form's submit control; else None (then the identical-step guard stops
+    as before). Toggles in POST forms are left alone: their submit (e.g. "add to cart") is a new
+    action the user may not have asked for. Extension (Page Model v2) only."""
+    if snapshot.get("v") != 2:
         return None
-    refs = [f["target"] for f in bound.args.get("fields", [])]
+    if action_name == "ui_fill":
+        refs = [f["target"] for f in bound.args.get("fields", [])]
+    elif action_name == "ui_click":
+        el = snapshot["elements"].get(bound.args.get("target", ""), {})
+        toggle = str(el.get("tag", "")).lower() == "input" and str(el.get("type", "")).lower() in ("checkbox", "radio")
+        if not (toggle and el.get("in_form") and str(el.get("form_method", "")).lower() == "get"):
+            return None
+        refs = [bound.args["target"]]
+    else:
+        return None
     ref = ui_agent.submit_after_fill(refs, snapshot)
     if ref is None:
         return None
