@@ -1,7 +1,7 @@
 ---
 type: concept
 tags: [classify, capabilities, short-circuit, host-delegated, per-request-catalog, deterministic]
-updated: 2026-08-31
+updated: 2026-11-23
 status: current
 sources: ["src/copilot/capabilities.py", "src/copilot/nodes/classify.py", "tests/test_capabilities.py"]
 ---
@@ -50,3 +50,6 @@ guest with `tools: []` → docs-only. Prompt parity tests unchanged (the Categor
 gained a line).
 
 Related: [[wiki/concepts/tool-chaining]], [[wiki/llm/failure-modes]].
+
+## Extension (2026-11-23)
+With a DOM snapshot under the extension origin policy, `_capabilities_reply` returns `capabilities.EXTENSION_REPLY` (answer from the page with citations; operate the page, confirming submits/changes; hand secrets and CAPTCHAs to the user). The host catalog does not apply to an open-web page. Fixed replies are localized in `respond_node` (`copilot/i18n.py`).
