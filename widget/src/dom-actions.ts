@@ -85,9 +85,10 @@ function resolve(ref: unknown, registry: Registry, opts: ExecuteOptions): { el: 
   const entry = registry.get(ref)
   if (!entry) throw new Abort('invalid')
   let el: Element | null | undefined = entry.el.deref()
-  if (!el) throw new Abort('page_changed')
-  if (!el.isConnected) {
-    el = opts.rebind ? rebound(el, opts) : null
+  if (!el || !el.isConnected) {
+    // Replaced by the page: by its full description while the old node is still in memory, else
+    // (garbage-collected) by the stored preimage — links only, whose preimage carries the href.
+    el = !opts.rebind ? null : el ? rebound(el, opts) : reboundLink(entry.preimage, opts)
     if (!el) throw new Abort('page_changed')
     entry.el = new WeakRef(el)
   }
@@ -118,6 +119,16 @@ function rebound(gone: Element, opts: ExecuteOptions): Element | null {
   const live = (c: Element): string => (c as HTMLAnchorElement).href
   if (same.length > 1 && was.tag === 'a' && was.href && same.every((c) => live(c) === live(same[0]))) return same[0]
   return null
+}
+
+function reboundLink(pre: string, opts: ExecuteOptions): Element | null {
+  if (!pre.startsWith('a|')) return null
+  const dopts = { redact: opts.redact === true }
+  const same = Array.from(opts.doc.querySelectorAll('a[href]')).filter(
+    (c) => c.isConnected && preimage(describe(c, opts.doc, dopts)) === pre,
+  )
+  const live = (c: Element): string => (c as HTMLAnchorElement).href
+  return same.length > 0 && same.every((c) => live(c) === live(same[0])) ? same[0] : null
 }
 
 function sameOrigin(url: string, base: string): boolean {

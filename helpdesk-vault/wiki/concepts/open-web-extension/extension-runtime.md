@@ -134,8 +134,9 @@ A 20-task suite generalized from 46 real user requests (news, university, contes
   - `tests/test_extension_chat.py::test_v2_prompts_carry_no_site_specific_words` fails if a v2 prompt names a site, a site's labels or its products.
   - Every fix is A/B-checked on held-out sites never used for tuning (VnExpress, Wikipedia vi/en, Hacker News, MDN, books/quotes.toscrape).
 - **One retry after a model mistake** (`plan._retry_after_mistake`, graph `build_plan → classify`):
-  - applies to `ui_invalid_step` / `ui_unknown_element` on v2: the model is told what was wrong ("ui_fill types into text fields …") and gets ONE more classify call;
-  - safety refusals (level, origin, sensitive field) are never retried.
+  - applies to `ui_invalid_step` / `ui_unknown_element` / `ui_cross_origin` on v2: the model is told what was wrong ("ui_fill types into text fields …", "that link leaves this website …") and gets ONE more classify call;
+  - the refused step itself is never executed;
+  - level and sensitive-field refusals are never retried.
 - **Page re-read in the page's language** (`STATUS_REREAD`, `answer_plan.reread_state`, `loop.ts` `onResult`):
   - classify's `answer_plan` carries `page_query`: 3–6 keywords in the PAGE's language, cleaned and capped at 120 chars in `validate_plan`;
   - when the page answer finds nothing (no evidence or `<ABSTAIN>`) on a v2 page, the server returns `{"status":"reread","query":…}` once per request;
@@ -155,7 +156,8 @@ A 20-task suite generalized from 46 real user requests (news, university, contes
 - **Rebind a re-rendered element** (`dom-actions.ts` `rebound`, `rebind` option, extension only):
   - when the planned element was detached (a news site re-renders its header after load), the step acts on the one connected element with the identical full description;
   - several identical links (same label, same live href) are one destination, so the first is used;
-  - buttons and fields are never guessed between two.
+  - buttons and fields are never guessed between two;
+  - when the old node was already garbage-collected (no description left), a LINK is found again by its stored preimage (tag|type|role|label|href). This was seen as a flaky "page changed" on VnExpress; after the fix the probe passed 4/4.
 - **Step limit → continue**: the step-limit stop now says the steps above are done and to type "continue" / "tiếp tục"; a v2 task rule reads that as "keep working on the earlier request from the page shown now".
 - **Echoed prompt markup** (`<EVIDENCE>`, `<QUESTION>`) is dropped from page answers.
 - **Held-out sites** (never used for tuning: VnExpress, Wikipedia vi/en, HN, MDN, books/quotes.toscrape), 12 tasks × 2: `cc94a06` 14/24 → 16/24 (rules + page reading) → 18/24 (+ re-read). Follow-up fixes:

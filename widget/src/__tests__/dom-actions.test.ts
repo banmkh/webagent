@@ -184,3 +184,17 @@ describe('rebind a re-rendered element (extension opt-in)', () => {
     expect((await run2('ui_click', { target: 'e1' }, { rebind: true })).abort).toBe('page_changed')
   })
 })
+
+describe('rebind after the old node is gone (garbage-collected)', () => {
+  it('a link is found again by its stored preimage; a button is not', async () => {
+    const { run, registry } = setup('<header><a href="/sport">Sport</a><button type="button">Delete</button></header>')
+    document.querySelector('header')!.innerHTML = '<a href="/sport">Sport</a><button type="button">Delete</button>'
+    for (const entry of registry.values()) entry.el = { deref: () => undefined } as unknown as WeakRef<Element>
+    const spy = vi.fn((e: Event) => e.preventDefault())
+    document.querySelector('header a')!.addEventListener('click', spy)
+    expect((await run('ui_click', { target: 'e1' })).abort).toBe('page_changed') // off by default
+    expect((await run('ui_click', { target: 'e1' }, { rebind: true })).ok).toBe(true)
+    expect(spy).toHaveBeenCalledTimes(1)
+    expect((await run('ui_click', { target: 'e2' }, { rebind: true })).abort).toBe('page_changed')
+  })
+})

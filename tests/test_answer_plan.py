@@ -427,3 +427,18 @@ def test_echoed_prompt_markup_is_dropped_from_a_page_answer(ext):
     r, _ = ask(ext, tok, "contest này diễn ra khi nào?", {"category": "question"},
                answer="<EVIDENCE> says it starts 10/02/2026 [s2]")
     assert r.json()["answer"].startswith("says it starts 10/02/2026")
+
+
+def test_cross_origin_link_gets_one_retry_and_is_never_planned(ext):
+    from tests.test_ui_chat import llm_action
+
+    tok = mint(ext)["token"]
+    page = _listing()
+    page["elements"] = [el("e1", "a", label="Partner", href="https://other.example/x"),
+                        el("e2", "a", label="Problems", href=f"{SITE}/problems")]
+    body = {"message": "show problems", "host_context": HC, "dom_snapshot": page}
+    with patch("copilot.nodes.classify.llm.chat_completion", new_callable=AsyncMock) as m:
+        m.side_effect = [llm_action("ui_click", {"target": "e1"}), llm_action("ui_click", {"target": "e1"})]
+        r = ext.post("/v1/chat", json=body, headers=bearer(tok)).json()
+    assert r == {"status": "refused", "refusal_code": "ui_cross_origin"} and m.await_count == 2
+    assert "leaves this website" in json.dumps(m.call_args_list[1].args[0])

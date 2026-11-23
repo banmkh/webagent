@@ -14,10 +14,13 @@ from copilot.ui_origin import guide_for
 from copilot.state import CopilotState
 
 
-# A model mistake (not a safety refusal) gets ONE more try in the same request, told what was
-# wrong — seen live on a contest site: the model "clicked" a search text field, and the whole turn
-# ended as refused. Safety refusals (level, origin, sensitive field) are never retried.
-_RETRY_CODES = {"ui_invalid_step", "ui_unknown_element"}
+# A model mistake gets ONE more try in the same request, told what was wrong — seen live on a
+# contest site: the model "clicked" a search text field, and the whole turn ended as refused.
+# Level and sensitive-field refusals are never retried; a refused step is never executed.
+# ui_cross_origin is retried too: the refused link still never opens — the model is only told it
+# leaves the site and may pick a step on this site or answer (seen live: a contest site's problem
+# page ended the turn on a refusal after the search had already worked).
+_RETRY_CODES = {"ui_invalid_step", "ui_unknown_element", "ui_cross_origin"}
 _RETRY_HINTS = {
     "disabled": "that control is disabled",
     "tool_element_mismatch": "that tool does not fit that element (ui_fill types into text fields, "
@@ -25,6 +28,8 @@ _RETRY_HINTS = {
     "option_missing": "that option is not in the dropdown",
     "R1": "that ref is not on the current page; use only refs from the latest snapshot",
     "value_too_long": "the value is too long",
+    "R3": "that link or form leaves this website, which is not allowed; use this site's own links, "
+          "or answer from what the page already shows",
 }
 
 

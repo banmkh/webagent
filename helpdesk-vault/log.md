@@ -217,3 +217,4 @@ Branch feature/dom-agent-ui-steps (plan helpdesk-vault/plans/dom-agent-ui-steps.
 - 2026-11-24 feat(extension): one read-only page re-read with keywords in the page's language when the page answer finds nothing (cross-language questions on long pages) — [[extension-runtime]]
 - 2026-11-24 feat(extension): Enter in text fields (v2), rebind of re-rendered elements, menu links in document order, same-page link marker; held-out sites 14/24 → 18/24, IUH/VNOI 0 → 2/2 — [[extension-runtime]]
 - 2026-11-24 feat(extension): step-limit stop invites 'continue'; v2 rule resumes the earlier request from the current page — [[extension-runtime]]
+- 2026-11-24 fix(extension): link rebind survives a garbage-collected node (stored preimage); a cross-origin choice gets the one retry (still never opened) — [[extension-runtime]]
