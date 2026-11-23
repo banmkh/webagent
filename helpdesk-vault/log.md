@@ -207,3 +207,4 @@ Branch feature/dom-agent-ui-steps (plan helpdesk-vault/plans/dom-agent-ui-steps.
 - 2026-11-23 fix(widget,extension): snapshot no longer throws on forms with a control named action/method (DOM clobbering); found on a ShopTest product page — [[extension-runtime]]
 - 2026-11-23 fix(extension): post-hand-off note — judge the current page, redo a step lost to the sign-in redirect (stopped a false 'added to cart'); summary in the request language — [[extension-runtime]]
 - 2026-11-23 fix(extension): v2 task rules (multi-step, shopping=action, widen on 0 results); header/footer page section; surrogate-safe text cuts (emoji → 422); R6 'card' only on visible label/target (product-card tiles); GET-filter tick → apply — [[extension-runtime]] [[level-rules]]
+- 2026-11-23 fix(extension): a quiet settle while Chrome already loads the next URL (pendingUrl) counts as navigation — fixes the nav-detect flake on slow sites; ShopTest set 15→25/30 — [[extension-runtime]]

@@ -381,3 +381,33 @@ describe('fixed texts follow the request language', () => {
     expect(last().turns.at(-1)!.text).toMatch(/^That action is not allowed/)
   })
 })
+
+describe('slow navigation', () => {
+  it('a quiet page whose tab is already loading the next URL counts as navigated, not "no visible change"', async () => {
+    await env.send({ type: 'login', username: 'an', password: 'right-password' })
+    document.body.innerHTML = '<a href="/next" id="go">Next page</a>'
+    document.getElementById('go')!.addEventListener('click', (e) => e.preventDefault()) // the old page shows nothing
+    const tabs = (globalThis as unknown as { chrome: typeof chrome }).chrome.tabs
+    const real = tabs.get
+    let execDone = false
+    let calls = 0
+    tabs.get = (async (id: number) => {
+      if (!execDone) return real(id)
+      calls += 1
+      // Chrome has started the navigation (pendingUrl) while the old document is still showing.
+      return calls < 3
+        ? { id, url: 'https://shop.example/shop', pendingUrl: 'https://shop.example/next', status: 'loading' }
+        : { id, url: 'https://shop.example/next', status: 'complete' }
+    }) as never
+    env.replies.push({ status: 'execute', tool_name: 'ui_click', args: { target: 'e1' }, plan_id: 'p1' })
+    // Flip to "navigating" once the loop is under way: the tabs.get calls after the click see it.
+    const send = env.send({ type: 'start', text: 'open the next page', tabId: 5 })
+    setTimeout(() => (execDone = true), 0)
+    env.replies.push({ status: 'done', answer: 'Opened the next page.' })
+    await send
+    const steps = last().turns.filter((t) => t.role === 'step').map((t) => t.text)
+    expect(steps.join(' ')).not.toContain('no visible change')
+    expect(last().turns.at(-1)!.text).toBe('Opened the next page.')
+    tabs.get = real
+  })
+})

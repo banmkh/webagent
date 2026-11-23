@@ -77,7 +77,8 @@ These came from generic requests run through the real extension (bench build, he
 - **Emoji cut → 422.** `.slice()` could split a surrogate pair (📱) and leave invalid Unicode. The server rejected the snapshot, and the panel said "could not reach the server". All cuts now use `extension/src/text.ts` `cut()` (page text, chat history, challenge detail).
 - **R6 "card" false positive.** Every ShopTest product tile carries `data-testid="product-card"`, so opening any product was refused as a payment card. The lone word "card" is now checked only on the label and the link or form target; payment words are still checked everywhere.
 - **Filter tick → apply.** A repeated tick of a checkbox or radio in a GET form (a filter) becomes a click on that form's submit. Toggles in POST forms are never escalated.
-- Measured on the 15-task ShopTest set: before 15/30 → 18/30 after the task rules (see the next run for these fixes).
+- Measured on the 15-task ShopTest set: 15/30 before → 18/30 with the task rules → **25/30** with the fixes above. Of the 5 misses, 2 are grader-strict ("deals" answered correctly), 2 were the slow-navigation flake, and 1 was `ui_invalid_step`.
+- **Slow navigation (the long-standing nav flake).** Over a slow server, a link click left the old page quiet for over 400 ms, so settle said "none" while Chrome was already loading the next URL. The step then read "(no visible change)" and the repeat guard stopped a working loop. Now, when settle says "none", the worker polls `chrome.tabs.get` for up to 1.5 s (`status: loading` or `pendingUrl`) and treats a started navigation as navigated.
 - **Open gaps (not fixed, need a decision):**
   - multi-step goals ("add the best seller to the cart", "open the best rated") are answered as outlier, or the agent clicks a wrong link, instead of planning the first step;
   - "buy a cheap phone" is treated as a question, not as browse + sort;

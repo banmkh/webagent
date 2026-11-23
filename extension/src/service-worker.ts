@@ -284,7 +284,9 @@ function driverFor(tabId: number, nonce: string, client: Api): Driver {
   const navigatedSince = async (before: string): Promise<string | null> => {
     for (let i = 0; i < NAV_DETECT_POLLS; i++) {
       const tab = await chrome.tabs.get(tabId)
-      if (tab.status === 'loading' || tab.url !== before) return tab.url ?? ''
+      // pendingUrl: a navigation has started but the old document is still showing (slow server).
+      const pending = (tab as chrome.tabs.Tab & { pendingUrl?: string }).pendingUrl
+      if (tab.status === 'loading' || tab.url !== before || (pending && pending !== before)) return pending || tab.url || ''
       await new Promise((r) => setTimeout(r, 100))
     }
     return null
@@ -327,6 +329,16 @@ function driverFor(tabId: number, nonce: string, client: Api): Driver {
       try {
         const r = await send(tabId, { kind: 'settle', nonce, hint })
         if (!r.ok || r.kind !== 'settle') throw new Error('settle failed')
+        if (r.effect === 'none') {
+          // The page went quiet before a slow navigation even started to replace it: the old
+          // document showed no change, yet Chrome is already loading the next page. Without this
+          // the step read "(no visible change)" and the repeat guard stopped a working loop.
+          const nav = await navigatedSince(before)
+          if (nav !== null) {
+            injected = false
+            return { navigated: nav }
+          }
+        }
         return { effect: r.effect, url: r.url }
       } catch (err) {
         const nav = await navigatedSince(before)
