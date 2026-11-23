@@ -242,6 +242,9 @@ export function waitForReady(
       try {
         const tab = await api.tabs.get(tabId)
         if (tab.status === 'complete') return done(tab)
+        // A navigation still in flight: the OLD document may answer "complete" for the old URL,
+        // and a snapshot taken now is lost when the new document replaces it ("page changed").
+        if ((tab as chrome.tabs.Tab & { pendingUrl?: string }).pendingUrl) return
         if (!tab.url || !/^https?:/.test(tab.url)) return
         const [r] = await api.scripting.executeScript({
           target: { tabId, frameIds: [0] },

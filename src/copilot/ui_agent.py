@@ -685,7 +685,10 @@ def ui_task_rules() -> str:
         "- \"The first / best item\": once the list is sorted as asked, click that item's own "
         "link in the results, never a header, footer or help link.\n"
         "- After a step, read the page: if it shows no results or not what was asked, try a "
-        "broader way (shorter keywords, the category, a filter) before saying \"done\"."
+        "broader way (shorter keywords, the category, a filter) before saying \"done\".\n"
+        "- Do only what was asked. \"I want to buy / find X\" means show the matching items; "
+        "add to cart, check out, sign in or place an order only when the user asked for that "
+        "step. When the page shows what was asked, respond \"done\"."
     )
 
 

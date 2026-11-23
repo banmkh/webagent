@@ -285,6 +285,32 @@ describe('waitForReady (fake timers)', () => {
   })
 })
 
+describe('waitForReady with a navigation in flight', () => {
+  it('the old document is not "ready" while Chrome has a pendingUrl', async () => {
+    vi.useFakeTimers()
+    const { waitForReady } = await import('../service-worker')
+    let pending = true
+    const api = {
+      tabs: {
+        get: async () => (pending
+          ? { id: 1, status: 'loading', url: 'https://shop.example/a', pendingUrl: 'https://shop.example/b' }
+          : { id: 1, status: 'loading', url: 'https://shop.example/b' }),
+        onUpdated: { addListener: () => undefined, removeListener: () => undefined },
+      },
+      // The OLD document answers complete for the OLD url (which still equals tab.url).
+      scripting: { executeScript: async () => [{ result: pending ? ['complete', 'https://shop.example/a'] : ['interactive', 'https://shop.example/b'] }] },
+    } as unknown as Pick<typeof chrome, 'tabs' | 'scripting'>
+    let got: unknown = undefined
+    void waitForReady(1, 15000, api, 400).then((t) => (got = t))
+    await vi.advanceTimersByTimeAsync(1300)
+    expect(got).toBeUndefined()
+    pending = false
+    await vi.advanceTimersByTimeAsync(450)
+    expect(got).toMatchObject({ url: 'https://shop.example/b' })
+    vi.useRealTimers()
+  })
+})
+
 describe('per-account site allow list', () => {
   it('another account on the same Chrome profile is asked again', async () => {
     await env.send({ type: 'login', username: 'an', password: 'right-password' })
