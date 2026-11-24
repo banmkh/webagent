@@ -786,7 +786,8 @@ def _consequences_for(spec: dict[str, Any]):
             return [f'Click "{labels[0]}"']
         if name == "ui_fill":
             return [f"Fill {len(labels)} field(s): {', '.join(labels)}"]
-        return [f'Select "{args.get("value", "")}" in "{labels[0]}"']
+        shown = (spec.get("elements") or [{}])[0].get("option_label") or args.get("value", "")
+        return [f'Select "{shown}" in "{labels[0]}"']
 
     return consequences
 
@@ -820,6 +821,15 @@ def _check_value_len(el: dict[str, Any], value: str) -> None:
     cap = MAX_TEXTAREA_CHARS if str(el["tag"]).lower() == "textarea" else MAX_VALUE_CHARS
     if len(value) > cap:
         raise UiRefusal("ui_invalid_step", "value_too_long")
+
+
+def _option_label(el: dict[str, Any], value: str) -> str:
+    """The visible text of the option with this (resolved) value, for confirm cards and step lines:
+    an id-valued list ("31") means nothing to the user."""
+    for o in el.get("options") or []:
+        if o["value"] == value:
+            return o["label"] or value
+    return value
 
 
 def _resolve_option(el: dict[str, Any], value: str) -> str:
@@ -880,6 +890,8 @@ def bind_step(
         spec_el = {k: el[k] for k in _SPEC_EL_KEYS}
         spec_el["level_reason"] = reason
         spec_el["fingerprint"] = el["fingerprint"]
+        if name == "ui_select" and value is not None:
+            spec_el["option_label"] = _option_label(el, value)
         spec_elements.append(spec_el)
         view_elements.append({
             "target": ref, "tag": el["tag"], "type": el["type"], "role": el["role"],
@@ -922,7 +934,8 @@ def describe_stored_step(plan: dict[str, Any]) -> str:
     if name == "ui_click":
         return f'clicked "{labels[0]}"'
     if name == "ui_select":
-        return f'selected "{normalize_label(str(args.get("value", "")), 80)}" in "{labels[0]}"'
+        shown = (spec.get("elements") or [{}])[0].get("option_label") or args.get("value", "")
+        return f'selected "{normalize_label(str(shown), 80)}" in "{labels[0]}"'
     values = [normalize_label(str(f.get("value", "")), 80) for f in args.get("fields", [])]
     return "filled " + ", ".join(f'"{lab}" = "{val}"' for lab, val in zip(labels, values))
 

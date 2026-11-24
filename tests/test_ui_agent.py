@@ -675,3 +675,15 @@ def test_card_the_user_sees_or_goes_to_still_refuses():
     assert refusal_code(lambda: click(plain_button("Add gift card"))) == "ui_level_refused"
     assert refusal_code(lambda: click(el("e1", "a", label="Manage", href=f"{PAGE}#/account/card/edit"))) == "ui_level_refused"
     assert refusal_code(lambda: click(plain_button("Go", data_hint="data-action=payment"))) == "ui_level_refused"
+
+
+def test_select_with_id_values_shows_the_option_text_to_the_user():
+    from copilot.ui_agent import describe_stored_step
+
+    sel = el("e1", "select", label="Filter by type", options=[{"value": "9", "label": "Balanced BST"},
+                                                              {"value": "31", "label": "Binary search"}])
+    b = bind_step("ui_select", {"target": "e1", "value": "Binary search"}, snap(sel), None, ["binary search"])
+    assert b.args["value"] == "31"  # the executor still sets the real value
+    assert b.consequences == ['Select "Binary search" in "Filter by type"']
+    plan = {"tool_spec": b.action.spec, "action_args": b.args}
+    assert describe_stored_step(plan) == 'selected "Binary search" in "Filter by type"'

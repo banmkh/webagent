@@ -181,6 +181,7 @@ A 20-task suite generalized from 46 real user requests (news, university, contes
   - "A topic" was removed from the vague-need rule, which had sent topics into the search box.
 - **After a select.** `chain.tool_results_note` now says: the option stays selected, do not select it again, and apply it with the form's button or Enter.
 - **Retry hint.** For `option_missing`, the hint now names the value the model tried and asks for an option exactly as listed, or another control or section.
+- **Option text shown to the user.** For id-valued lists, the bound step keeps the option's text as `option_label` in the frozen spec. Confirm cards (`Select "Binary search" in …`) and step lines (`describe_stored_step`) show that text instead of `31`. The executor still sets the real value. Found in the live AWS check.
 - **Data tables** (`page-model.ts` `dataTableHeading`).
   - A table with a caption or header cells becomes its own section, named by the caption or `Table: col | col`. Layout tables are not affected.
   - Before, a results table with no heading above it was read as part of the sidebar's "Hot problems" section.
@@ -191,6 +192,8 @@ A 20-task suite generalized from 46 real user requests (news, university, contes
 - the same request starting from the contests page: 0 → 4/6. That start remains flaky: the model sometimes uses that page's contest-tag filter.
 - Shop filter tasks: 8/8.
 - Held-out sites: 10/12 (the known MDN modal and news typo failures).
+
+**Live on AWS** (`12b6a1d`): the user's own request 2/2, answering with the filtered table's problems; the same request from the contests page 1/2. In the failed run the model proposed "Virtual join". That step was L2 `submit_control`, so a real user gets a confirm card; the bench auto-confirms.
 
 ## Loop (`loop.ts`)
 - Pure `nextAction(state, event) → {state, cmd}` plus a `Driver`.
