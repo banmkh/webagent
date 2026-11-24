@@ -198,3 +198,31 @@ describe('rebind after the old node is gone (garbage-collected)', () => {
     expect((await run('ui_click', { target: 'e2' }, { rebind: true })).abort).toBe('page_changed')
   })
 })
+
+describe('widget-hidden selects and script links (extension widgets option)', () => {
+  it('ui_select sets the hidden native select of a widget (option 60 of 67) and fires change', async () => {
+    const opts = Array.from({ length: 67 }, (_, i) => `<option value="${i}">Topic ${i}</option>`).join('')
+    document.body.innerHTML = `<div><select id="t" name="type" multiple aria-hidden="true">${opts}</select><span class="select2">w</span></div>`
+    const { registry } = takeSnapshot(document, { widgets: true })
+    const spy = vi.fn()
+    document.getElementById('t')!.addEventListener('change', spy)
+    const out = await executeUiStep('ui_select', { target: 'e1', value: '60' }, registry, {
+      doc: document, win: window as Window & typeof globalThis, expectedOrigin: location.origin, settleMs: 0,
+    })
+    expect(out).toEqual({ ok: true, outcome: 'selected "Topic 60"' })
+    expect((document.getElementById('t') as HTMLSelectElement).selectedOptions[0].value).toBe('60')
+    expect(spy).toHaveBeenCalledOnce()
+  })
+
+  it('a script link is clicked like a button', async () => {
+    document.body.innerHTML = '<a id="go" style="cursor:pointer">Go</a>'
+    const { registry } = takeSnapshot(document, { widgets: true })
+    const spy = vi.fn()
+    document.getElementById('go')!.addEventListener('click', spy)
+    const out = await executeUiStep('ui_click', { target: 'e1' }, registry, {
+      doc: document, win: window as Window & typeof globalThis, expectedOrigin: location.origin, settleMs: 0,
+    })
+    expect(out).toEqual({ ok: true, outcome: 'clicked "Go"' })
+    expect(spy).toHaveBeenCalledOnce()
+  })
+})

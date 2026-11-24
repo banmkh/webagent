@@ -71,6 +71,43 @@ describe('page model: structure', () => {
 })
 
 describe('page model: main_text', () => {
+  it('a data table is its own section named by its headers; a layout table is not', () => {
+    const rows = ['Alpha|Graphs|1.2', 'Beta|Strings|0.8', 'Gamma|Graphs|2.0'].map((r) => `<tr><td>${r.split('|').join('</td><td>')}</td></tr>`).join('')
+    const m = model(`<main>
+      <h2>Hot problems</h2><ul><li>Sidebar item one</li><li>Sidebar item two</li></ul>
+      <table><thead><tr><th>Problem</th><th>Category</th><th>Points</th></tr></thead><tbody>${rows}</tbody></table>
+      <p>Showing 3 results</p>
+      <table><tr><td>layout cell</td></tr></table>
+    </main>`)
+    const secs = m.main_text.map((s) => [s.heading, s.text])
+    const hot = secs.find(([h]) => h === 'Hot problems')!
+    expect(hot[1]).toContain('Sidebar item two')
+    expect(hot[1]).not.toContain('Alpha')
+    const table = secs.find(([h]) => h === 'Table: Problem | Category | Points')!
+    expect(table[1]).toContain('Alpha')
+    expect(table[1]).toContain('Gamma')
+    expect(table[1]).not.toContain('Showing 3 results')
+    expect(JSON.stringify(secs)).toContain('layout cell')
+    expect(secs.some(([h]) => h.startsWith('Table:') && h !== 'Table: Problem | Category | Points')).toBe(false)
+  })
+
+  it('a long table is read from its first row even when the question matches a late row', () => {
+    const raw = [
+      { heading: 'Intro', text: 'x '.repeat(400) },
+      { heading: 'Table: Problem | Points', text: Array.from({ length: 80 }, (_, i) => `Row${i} 1.${i}`).join(' ') + ' frog' },
+      ...Array.from({ length: 12 }, (_, i) => ({ heading: `Other ${i}`, text: 'y '.repeat(200) })),
+    ]
+    const secs = selectSections(raw, 'frog')
+    const t = secs.find((s) => s.heading.startsWith('Table:'))!
+    expect(t.text.startsWith('Row0 ')).toBe(true)
+    expect(t.text.length).toBeGreaterThan(520)
+  })
+
+  it('a table caption names its section', () => {
+    const m = model('<main><h2>Schedule</h2><table><caption>Exam dates</caption><tr><th>Day</th></tr><tr><td>Mon</td></tr></table></main>')
+    expect(m.main_text.map((s) => s.heading)).toContain('Exam dates')
+  })
+
   it('main_text excludes nav/hidden/script/form controls/visually hidden', () => {
     const m = model(`
       <nav>MENU-TEXT</nav>

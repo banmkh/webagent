@@ -208,7 +208,8 @@ def render_v2(snapshot: dict[str, Any], nonce: str) -> str:
         )
     reserved = sum(len(x) + 1 for x in text_lines) + len(region_line) + 1
     base = render_snapshot_note({**snapshot, "v": None}, nonce, max_chars=max(2000, SNAPSHOT_RENDER_MAX_CHARS - reserved),
-                                element_suffix=lambda el: _element_suffix(el, snapshot))
+                                element_suffix=lambda el: _element_suffix(el, snapshot),
+                                options_text=_options_text)
     head, body = base.split("\n", 1)
     if snapshot.get("page_type"):
         head += f" — page type {snapshot['page_type']}"
@@ -222,6 +223,27 @@ def render_v2(snapshot: dict[str, Any], nonce: str) -> str:
     lines.extend(text_lines)
     lines.append(f"{nonce}>>>")
     return "\n".join(lines)
+
+
+OPTIONS_TEXT_MAX_CHARS = 2400
+
+
+def _options_text(el: dict[str, Any]) -> str:
+    """v2: a select's options by their visible text (what the user names), all of them up to a
+    budget. v1 lists the first 20 values, which for id-valued lists ("31") says nothing."""
+    out: list[str] = []
+    used = 0
+    opts = el.get("options") or []
+    for i, o in enumerate(opts):
+        name = o["label"] or o["value"]
+        if not name:
+            continue
+        if used + len(name) + 5 > OPTIONS_TEXT_MAX_CHARS:
+            out.append(f"… +{len(opts) - i} more")
+            break
+        out.append(f'"{name}"')
+        used += len(name) + 5
+    return "options: " + " | ".join(out)
 
 
 def _element_suffix(el: dict[str, Any], snapshot: dict[str, Any] | None = None) -> str:

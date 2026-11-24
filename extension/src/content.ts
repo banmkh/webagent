@@ -42,7 +42,7 @@ export function createHandler(deps: ContentDeps): (msg: CsRequest, sender: chrom
 
     if (msg.kind === 'snapshot') {
       const challenge = detectChallenge(deps.doc)
-      const snap = takeSnapshot(deps.doc, { deep: true, redact: true, menus: true })
+      const snap = takeSnapshot(deps.doc, { deep: true, redact: true, menus: true, widgets: true })
       registry = snap.registry
       origin = deps.win.location.origin
       // Page Model v2: page text/facts/selection unless the user turned reading off for this site.

@@ -133,6 +133,13 @@ def tool_results_note(results: list[dict[str, Any]], max_chars: int) -> str | No
             "A field filled above keeps that value: do NOT fill it again. Continue with the next "
             "part of the request — usually submitting that form (its search / apply button)."
         )
+    if any(r.get("step", "").startswith("selected ") and r.get("ok", True) for r in results):
+        # Live: a topic was chosen in a filter, nothing reloaded, and the model chose it again.
+        lines.append(
+            "An option selected above stays selected: do NOT select it again. A filter choice "
+            "usually shows nothing until it is applied — next press that form's apply / search / "
+            "go button (or Enter in its search box)."
+        )
     lines.append(
         "Decide the NEXT step of the user's request. If every part of the request is now "
         "fulfilled by the executed tools, respond with category \"done\" and a one-paragraph "

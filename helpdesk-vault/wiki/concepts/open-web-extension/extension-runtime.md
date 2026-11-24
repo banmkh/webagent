@@ -168,6 +168,30 @@ A 20-task suite generalized from 46 real user requests (news, university, contes
   - "add 2 items then open the cart" loses count (plan item 3, goal checklist);
   - composite "2 items + pay" exceeds the 8-step cap (plan item 4).
 
+## Topic filters behind select widgets (2026-11-24, from a real 👎)
+**Case.** A user asked for "problems on binary search" on a contest site. The agent typed the topic into the problem *name* search and opened the one problem whose title contained it. The page did have a problem-type filter, but the model never saw it. These are general causes, and the fixes are not tied to that site:
+- **Widget-hidden selects.** select2, chosen, tom-select and choices hide the native `<select>` (with `aria-hidden="true"` or `display:none`) and draw a widget next to it. The snapshot skipped those selects as hidden. The new extension opt-in `widgets` (`dom-snapshot.ts` `isWidgetSelect`) lists such a select when its parent and the next sibling (the widget) are visible.
+  - Its label falls back to the widget's placeholder or text.
+  - It keeps up to `OPTIONS_MAX_WIDE` = 120 options; the widget default stays 50, and the server model now accepts 120.
+  - `ui_select` sets the native value and fires `change`, which select-widget libraries listen to.
+- **Script links.** An `<a>` with no `href` but `cursor:pointer` ("Go", "Apply") is now listed under `widgets`. The server levels it L1 `script_link` for v2, when it is outside a form or in a GET form; a POST form stays L2 `post_form`.
+- **Option labels in the prompt.** v1 listed the first 20 option *values* (`31`), which mean nothing to the model. v2 (`ui_page_model._options_text`) lists every option's visible text within a 2400-character budget. Embedded v1 is unchanged.
+- **Rules.**
+  - New: a topic, category or type is a filter. Choose it in the page's filter select or filter links, then apply. A name search box is not a topic search. If this page's filters are for other things, open the right section first.
+  - "A topic" was removed from the vague-need rule, which had sent topics into the search box.
+- **After a select.** `chain.tool_results_note` now says: the option stays selected, do not select it again, and apply it with the form's button or Enter.
+- **Retry hint.** For `option_missing`, the hint now names the value the model tried and asks for an option exactly as listed, or another control or section.
+- **Data tables** (`page-model.ts` `dataTableHeading`).
+  - A table with a caption or header cells becomes its own section, named by the caption or `Table: col | col`. Layout tables are not affected.
+  - Before, a results table with no heading above it was read as part of the sidebar's "Hot problems" section.
+  - Table text is read from the first row with up to 1000 characters (`TABLE_WINDOW`), not a window around a matching word.
+
+**Measured locally** (`deepseek-v4.1-flash`):
+- the user's own request: 0 → 6/6 runs (one more run had a correct path but the site returned a network error);
+- the same request starting from the contests page: 0 → 4/6. That start remains flaky: the model sometimes uses that page's contest-tag filter.
+- Shop filter tasks: 8/8.
+- Held-out sites: 10/12 (the known MDN modal and news typo failures).
+
 ## Loop (`loop.ts`)
 - Pure `nextAction(state, event) → {state, cmd}` plus a `Driver`.
 - Phases: PRECHECK → SNAPSHOT → CHAT → EXEC → SETTLE / AWAIT_LOAD, with CARD and PAUSE as stops.

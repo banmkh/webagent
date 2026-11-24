@@ -25,7 +25,9 @@ _RETRY_HINTS = {
     "disabled": "that control is disabled",
     "tool_element_mismatch": "that tool does not fit that element (ui_fill types into text fields, "
                              "ui_click presses buttons and links, ui_select picks a dropdown option)",
-    "option_missing": "that option is not in the dropdown",
+    "option_missing": "that dropdown has no option with that text; pick an option exactly as the snapshot "
+                      "lists it, or, if none means what the user wants, use another control or open the "
+                      "section that lists those items",
     "R1": "that ref is not on the current page; use only refs from the latest snapshot",
     "value_too_long": "the value is too long",
     "R3": "that link or form leaves this website, which is not allowed; use this site's own links, "
@@ -39,6 +41,9 @@ def _retry_after_mistake(state: CopilotState, action_name: str, action_args: obj
         return None
     hint = _RETRY_HINTS.get(refusal.reason, "the step was malformed")
     target = action_args.get("target", "") if isinstance(action_args, dict) else ""
+    if refusal.reason == "option_missing" and isinstance(action_args, dict):
+        tried = " ".join(str(action_args.get("value", "")).split())[:60].replace('"', "'")
+        hint = f'"{tried}" is not an option there: ' + hint.split("; ", 1)[1]
     failed = {
         "plan_id": "", "tool_name": action_name, "args": {}, "ok": False, "source": "server",
         "step": f"{action_name} {target}".strip() + f" was NOT executed: {hint}. Pick a different step",

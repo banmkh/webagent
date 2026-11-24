@@ -166,6 +166,24 @@ interface RawSection {
   text: string
 }
 
+// A data table (it has a caption or header cells; layout tables have neither) is its own section,
+// named by its caption or its column headers. Without this a results table with no heading above
+// it was read as part of whatever heading came before it in the page (live: a filtered problem
+// list read as the sidebar's "Hot problems").
+const TABLE_HEADING_MAX = 120
+function dataTableHeading(table: Element): string {
+  const caption = table.querySelector(':scope > caption')
+  if (caption && ws(caption.textContent ?? '')) return ws(caption.textContent ?? '').slice(0, TABLE_HEADING_MAX)
+  const head = table.querySelector(':scope > thead > tr, :scope > tbody > tr:first-child, :scope > tr:first-child')
+  const cells = head ? Array.from(head.children).filter((c) => c.tagName.toUpperCase() === 'TH') : []
+  const names = cells.map((c) => ws(c.textContent ?? '')).filter(Boolean)
+  return names.length ? (TABLE_PREFIX + names.join(' | ')).slice(0, TABLE_HEADING_MAX) : ''
+}
+const TABLE_PREFIX = 'Table: '
+// A table's rows are read from the top (the first results are the ones the page ranks first), with
+// more room than a text window: a window around a matching word dropped the first rows.
+const TABLE_WINDOW = 1000
+
 function collectSections(doc: Document, visible: (el: Element) => boolean): RawSection[] {
   const root = doc.querySelector('main, [role=main]') ?? doc.body
   if (!root) return []
@@ -196,6 +214,18 @@ function collectSections(doc: Document, visible: (el: Element) => boolean): RawS
       push()
       cur = { heading: ws(el.textContent ?? ''), text: '' }
       return
+    }
+    if (el.tagName.toUpperCase() === 'TABLE') {
+      const name = dataTableHeading(el)
+      if (name) {
+        const before = cur.heading
+        push()
+        cur = { heading: name, text: '' }
+        for (const c of Array.from(el.childNodes)) walk(c)
+        push()
+        cur = { heading: before, text: '' } // text after the table belongs to the heading above it
+        return
+      }
     }
     const block = BLOCK.test(el.tagName.toUpperCase())
     if (block) cur.text += ' '
@@ -307,7 +337,9 @@ export function selectSections(raw: RawSection[], query: string): Section[] {
       if (chosen.length >= MAX_SECTIONS || chosen.some((c) => c.i === i)) return
       const room = MAIN_TEXT_MAX_CHARS - used
       if (room < 40) return
-      const text = windowOf(raw[i].text, toks, Math.min(size, room))
+      const text = raw[i].heading.startsWith(TABLE_PREFIX)
+        ? cap(raw[i].text, Math.min(Math.max(size, TABLE_WINDOW), room))
+        : windowOf(raw[i].text, toks, Math.min(size, room))
       chosen.push({ i, heading: raw[i].heading, text })
       used += text.length
     }

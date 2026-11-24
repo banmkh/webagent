@@ -66,9 +66,17 @@ export interface SnapshotOptions {
   //          display:none), in document order next to their menu item, at most MENU_LINKS_MAX.
   //          Clicking such a link activates its href.
   menus?: boolean
+  // widgets — also list (a) a native <select> the page hid behind a select widget (select2, chosen,
+  //           tom-select, choices…: aria-hidden or display:none, the widget drawn right after it),
+  //           so ui_select can set it, with up to OPTIONS_MAX_WIDE options; (b) script links, an
+  //           <a> with no href that the page styles as clickable ("Go", "Apply").
+  widgets?: boolean
 }
 
 export const MENU_LINKS_MAX = 80
+export const OPTIONS_MAX = 50
+export const OPTIONS_MAX_WIDE = 120
+const SELECT_WIDGET = /select|choice|chosen|combo|picker|dropdown|ts-wrapper|multiselect/i
 const MENU_SCOPE = 'nav, header, [role=navigation], [role=menu], [role=menubar]'
 
 // A real link (not "#", not javascript:) inside site navigation, hidden only because its submenu
@@ -81,6 +89,26 @@ function isMenuLink(el: Element): boolean {
 
 export interface DescribeOptions {
   redact?: boolean
+  maxOptions?: number
+}
+
+// A native select replaced on screen by a widget (see SnapshotOptions.widgets). Its own box is
+// hidden or aria-hidden; its parent is shown; the next sibling is the widget the user sees.
+export function isWidgetSelect(el: Element, win: Window, cache: WeakMap<Element, boolean>, deep = false): boolean {
+  if (el.tagName !== 'SELECT' || el.closest('[hidden]')) return false
+  const parent = el.parentElement
+  const sib = el.nextElementSibling
+  if (!parent || !sib || isHidden(parent, win, cache, deep) || isHidden(sib, win, cache, deep)) return false
+  const cs = (el.ownerDocument.defaultView ?? win).getComputedStyle(el)
+  const styled = cs.display === 'none' || cs.visibility === 'hidden'
+  if (!styled) return el.getAttribute('aria-hidden') === 'true'
+  return /combobox|listbox/.test(sib.getAttribute('role') ?? '') || SELECT_WIDGET.test(sib.className || '')
+}
+
+// A link with no href the page draws as clickable: a script control.
+function isScriptLink(el: Element, win: Window): boolean {
+  if (el.tagName !== 'A' || el.hasAttribute('href')) return false
+  return (el.ownerDocument.defaultView ?? win).getComputedStyle(el).cursor === 'pointer'
 }
 
 // ── Redaction (extension only; parity with plan §3.4) ─────────────────────────
@@ -211,6 +239,14 @@ function computeLabel(el: Element, doc: Document): string {
     () => el.getAttribute('placeholder') ?? '',
     () => el.getAttribute('title') ?? '',
     () => el.querySelector('img[alt]')?.getAttribute('alt') ?? '',
+    // A select hidden behind a widget: the widget shows its name (placeholder or current text).
+    () => {
+      if (tag !== 'select' || !(el.getAttribute('aria-hidden') === 'true' || (el as HTMLElement).style?.display === 'none')) return ''
+      const sib = el.nextElementSibling
+      if (!sib) return ''
+      const box = sib.querySelector('input[placeholder]')
+      return box?.getAttribute('placeholder') || (sib.textContent ?? '')
+    },
   ]
   for (const get of candidates) {
     const label = normalizeLabel(get(), 80)
@@ -300,7 +336,7 @@ export function describe(el: Element, doc: Document, opts: DescribeOptions = {})
     options:
       tag === 'select'
         ? Array.from((el as HTMLSelectElement).options)
-            .slice(0, 50)
+            .slice(0, opts.maxOptions ?? OPTIONS_MAX)
             .map((o) => ({ value: normalizeLabel(o.value, 80), label: normalizeLabel(o.text, 80) }))
         : [],
   }
@@ -403,14 +439,19 @@ export function takeSnapshot(
 
   const deep = opts.deep === true
   const menus = opts.menus === true
+  const widgets = opts.widgets === true
   let menuLinks = 0
-  const dopts: DescribeOptions = { redact: opts.redact === true }
+  const dopts: DescribeOptions = { redact: opts.redact === true, ...(widgets ? { maxOptions: OPTIONS_MAX_WIDE } : {}) }
+  const selector = widgets ? CANDIDATES + ', a:not([href])' : CANDIDATES
   const list: Scope[] = deep ? scopes(doc) : [{ root: doc, doc, frame: 0, inShadow: false }]
   outer: for (const scope of list) {
-    for (const el of Array.from(scope.root.querySelectorAll(CANDIDATES))) {
+    for (const el of Array.from(scope.root.querySelectorAll(selector))) {
       if (roots.some((r) => r.contains(el) || (deep && excludedHost(el, r)))) continue
       if (el.closest(`[${OVERLAY_ATTR}]`)) continue
-      if (isHidden(el, win, cache, deep)) {
+      if (el.tagName === 'A' && !el.hasAttribute('href') && !isScriptLink(el, win)) continue
+      if (widgets && isWidgetSelect(el, win, cache, deep)) {
+        // listed: the page hides it only because a widget draws it
+      } else if (isHidden(el, win, cache, deep)) {
         // A closed submenu's links stay in document order, next to the menu item that opens them,
         // so a capped render never cuts them off at the end of a long page.
         if (!(menus && menuLinks < MENU_LINKS_MAX && isMenuLink(el))) continue

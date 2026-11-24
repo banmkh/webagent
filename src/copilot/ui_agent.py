@@ -111,7 +111,9 @@ class DomElementModel(BaseModel):
     sensitive: bool = False
     disabled: bool = False
     has_value: bool = False  # widget-reported, untrusted: the field is non-empty (never its value)
-    options: list[DomOptionModel] = Field(default_factory=list, max_length=50)
+    # 50 from the embedded widget; the extension sends up to OPTIONS_MAX_WIDE (long tag / category
+    # lists behind select widgets, e.g. 67 problem types).
+    options: list[DomOptionModel] = Field(default_factory=list, max_length=120)
 
 
 _EL_STR_FIELDS = (
@@ -478,6 +480,10 @@ def _structural_click_level(el: dict[str, Any], snapshot: dict[str, Any]) -> tup
         return 1, "link_same_origin"
     if not in_form and ((tag == "button" and typ == "button") or (tag == "input" and typ == "button")):
         return 1, "plain_button"
+    # Extension (v2) only: a link with no href is a script control ("Go", "Apply" written as <a>);
+    # outside a form or in a GET form (a POST form returned L2 above) it is a plain button.
+    if snapshot.get("v") == 2 and tag == "a" and not el.get("href"):
+        return 1, "script_link"
     if not in_form and role in CLICK_ROLES:
         return 1, "plain_button"
     return 2, "unknown_role"
@@ -707,11 +713,17 @@ def ui_task_rules() -> str:
         "- Constraints (cheapest, newest, most popular, best rated, a price or date range, a "
         "brand, a level, a tag): use the page's sort links and filter controls (then its apply "
         "button) rather than typing the constraint into the search box.\n"
+        "- A topic, category or type (\"items about X\", \"X-type items\") is a filter too: when "
+        "the page has a category / tag / type select or filter links, choose the option that "
+        "names it (ui_select), then apply. A search box usually matches item NAMES, so an item "
+        "whose name contains the topic word is not the list of items on that topic. If this "
+        "page's filters are for other things (events while the user wants articles), open the "
+        "section that lists the wanted items first.\n"
         "- \"The first / best / latest item\": once the list is ordered as asked, click that "
         "item's own link in the results, never a header, footer or help link.\n"
         "- After a step, read the page: if it shows no results or not what was asked, try a "
         "broader way (shorter keywords, the section, a filter) before saying \"done\".\n"
-        "- A vague need (an occasion, a budget, a topic, \"not sure what to pick\"): open the "
+        "- A vague need (an occasion, a budget, \"not sure what to pick\"): open the "
         "section that matches it and narrow it with the constraints the user gave. Type into a "
         "search box only short words that appear in the site's own item names or headings, "
         "never the user's whole sentence.\n"
@@ -995,6 +1007,7 @@ def render_snapshot_note(
     *,
     max_chars: int = SNAPSHOT_RENDER_MAX_CHARS,
     element_suffix: "Callable[[dict[str, Any]], str] | None" = None,
+    options_text: "Callable[[dict[str, Any]], str] | None" = None,
 ) -> str:
     """ONE labeled, nonce-fenced system note carrying the page snapshot as untrusted DATA.
 
@@ -1033,7 +1046,10 @@ def render_snapshot_note(
         if el["sensitive"]:
             parts.append("SENSITIVE")
         if el["options"]:
-            parts.append("options: " + ", ".join(o["value"] or o["label"] for o in el["options"][:20]))
+            if options_text is not None:
+                parts.append(options_text(el))
+            else:
+                parts.append("options: " + ", ".join(o["value"] or o["label"] for o in el["options"][:20]))
         line = " ".join(parts)
         if element_suffix is not None:
             line += element_suffix(el)

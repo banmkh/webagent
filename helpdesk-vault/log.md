@@ -220,3 +220,4 @@ Branch feature/dom-agent-ui-steps (plan helpdesk-vault/plans/dom-agent-ui-steps.
 - 2026-11-24 fix(extension): link rebind survives a garbage-collected node (stored preimage); a cross-origin choice gets the one retry (still never opened) — [[extension-runtime]]
 - 2026-11-24 docs(plan): live AWS check of 1fb26ea — news re-render fixed 2/2; contest-site 'browse instead of answer' left for the goal checklist — [[extension-runtime]]
 - 2026-11-24 feat(feedback): 👎 keeps a feedback case — each step's request, result and full masked events plus the page at vote time; consent box on by default; admin route + replay script — [[user-feedback]]
+- 2026-11-24 fix(extension): topic filters — widget-hidden selects + script links in the snapshot, option labels in v2 prompts, topic-is-a-filter rule, apply-after-select note, data tables as their own sections — [[extension-runtime]]

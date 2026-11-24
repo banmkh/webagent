@@ -442,3 +442,82 @@ def test_cross_origin_link_gets_one_retry_and_is_never_planned(ext):
         r = ext.post("/v1/chat", json=body, headers=bearer(tok)).json()
     assert r == {"status": "refused", "refusal_code": "ui_cross_origin"} and m.await_count == 2
     assert "leaves this website" in json.dumps(m.call_args_list[1].args[0])
+
+
+# ── topic filters behind select widgets (live 👎: a topic was typed into the name search) ──────
+
+
+def _types_select(n=67):
+    opts = [{"value": str(i), "label": f"Topic {i:02d}"} for i in range(n - 1)] + [{"value": "31x", "label": "Binary search"}]
+    return el("e2", "select", name="type", label="Filter by type...", in_form=True, form_method="get",
+              form_action=f"{SITE}/problems/", options=opts)
+
+
+def test_v2_lists_option_labels_beyond_twenty_v1_keeps_values():
+    from copilot.config import load_config
+    from copilot.ui_agent import parse_snapshot, render_snapshot_note
+    from copilot.ui_page_model import render_v2
+
+    page = contest_page(elements=[_types_select()])
+    note = render_v2(parse_snapshot(page, load_config()), "n0nce")
+    line = next(x for x in note.splitlines() if x.startswith("e2 "))
+    assert '"Binary search"' in line and '"Topic 00"' in line  # label text, the 67th option included
+    v1 = {k: v for k, v in page.items() if k not in ("v", "page_type", "regions", "main_text", "facts", "selection")}
+    v1_line = next(x for x in render_snapshot_note(parse_snapshot(v1, load_config()), "n0nce").splitlines()
+                   if x.startswith("e2 "))
+    assert "options: 0, 1, 2" in v1_line and "Binary search" not in v1_line  # embedded v1 unchanged
+
+
+def test_long_option_lists_are_budgeted():
+    from copilot.ui_page_model import OPTIONS_TEXT_MAX_CHARS, _options_text
+
+    text = _options_text({"options": [{"value": str(i), "label": "x" * 79} for i in range(120)]})
+    assert len(text) <= OPTIONS_TEXT_MAX_CHARS + 40 and "more" in text
+
+
+def test_script_link_is_l1_in_v2_only_and_never_in_a_post_form():
+    from copilot import ui_agent
+
+    v2 = {"v": 2, "origin": SITE, "route": "/"}
+    go = {"tag": "a", "type": "", "role": "", "href": "", "in_form": True, "form_method": "get", "form_action": f"{SITE}/p"}
+    assert ui_agent._structural_click_level(go, v2) == (1, "script_link")
+    assert ui_agent._structural_click_level({**go, "in_form": False}, v2) == (1, "script_link")
+    assert ui_agent._structural_click_level({**go, "form_method": "post"}, v2) == (2, "post_form")
+    assert ui_agent._structural_click_level(go, {**v2, "v": None})[0] == 2  # embedded v1 unchanged
+
+
+def test_missing_option_retry_names_the_value(ext):
+    from tests.test_ui_chat import llm_action
+
+    tok = mint(ext)["token"]
+    page = _listing()
+    page["elements"] = [_types_select(5)]
+    replies = [llm_action("ui_select", {"target": "e2", "value": "Binary Search Trees"}),
+               llm_action("ui_select", {"target": "e2", "value": "Binary search"})]
+    body = {"message": "problems about binary search", "host_context": HC, "dom_snapshot": page}
+    with patch("copilot.nodes.classify.llm.chat_completion", new_callable=AsyncMock) as m:
+        m.side_effect = replies
+        r = ext.post("/v1/chat", json=body, headers=bearer(tok)).json()
+    assert r["status"] == "execute" and r["tool_name"] == "ui_select", r
+    second = json.dumps(m.call_args_list[1].args[0], ensure_ascii=False)
+    assert "Binary Search Trees" in second and "is not an option there" in second
+
+
+def test_topic_rule_present_and_vague_rule_no_longer_sends_topics_to_search():
+    from copilot.ui_agent import ui_task_rules
+
+    rules = ui_task_rules()
+    assert "A topic, category or type" in rules and "ui_select" in rules
+    vague = next(x for x in rules.split("\n") if x.startswith("- A vague need"))
+    assert "a topic" not in vague
+
+
+def test_a_selected_option_note_says_apply_do_not_reselect():
+    from copilot.chain import tool_results_note
+
+    note = tool_results_note([{"plan_id": "", "tool_name": "ui_select", "args": {}, "ok": True,
+                               "step": 'selected "Binary search" (no visible change)', "output": {}}], 4000)
+    assert "do NOT select it again" in note and "apply" in note
+    plain = tool_results_note([{"plan_id": "", "tool_name": "ui_click", "args": {}, "ok": True,
+                                "step": 'clicked "Problems"', "output": {}}], 4000)
+    assert "select it again" not in plain

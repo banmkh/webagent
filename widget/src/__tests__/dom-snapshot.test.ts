@@ -207,3 +207,40 @@ describe('collapsed navigation menus (extension opt-in)', () => {
     expect(labels.indexOf('Admission info')).toBeLessThan(labels.indexOf('Search'))
   })
 })
+
+describe('widgets option (extension): selects behind a select widget, script links', () => {
+  const many = Array.from({ length: 67 }, (_, i) => `<option value="${i}">Topic ${i}</option>`).join('')
+  beforeEach(() => {
+    body(`<form method="get" action="/problems/">
+      <select id="types" name="type" multiple aria-hidden="true" tabindex="-1" class="select2-hidden-accessible">${many}</select>
+      <span class="select2 select2-container"><input type="search" placeholder="Filter by type..."></span>
+      <select id="cat" name="cat" style="display:none"><option value="a">A</option></select>
+      <div class="chosen-container">A</div>
+      <select id="dead" name="dead" style="display:none"><option value="z">Z</option></select>
+      <p>plain sibling</p>
+      <div style="display:none"><select id="gone" aria-hidden="true"><option>x</option></select><span>w</span></div>
+      <a id="go" style="cursor:pointer">Go</a>
+      <a name="anchor">Section anchor</a>
+    </form>`)
+  })
+
+  it('off (the widget default): none of them are listed — payload unchanged', () => {
+    const els = takeSnapshot(document).payload.elements
+    expect(els.some((e) => e.tag === 'select')).toBe(false)
+    expect(els.some((e) => e.label === 'Go')).toBe(false)
+  })
+
+  it('on: the widget-hidden selects with all options, the script link; never truly hidden ones', () => {
+    const els = takeSnapshot(document, { widgets: true }).payload.elements
+    const types = els.find((e) => e.name === 'type')!
+    expect(types.label).toBe('Filter by type...')
+    expect(types.options).toHaveLength(67)
+    expect(els.find((e) => e.name === 'cat')).toBeTruthy() // display:none + chosen-like widget after it
+    expect(els.find((e) => e.name === 'dead')).toBeUndefined() // display:none, no widget
+    expect(els.find((e) => e.dom_key === 'gone')).toBeUndefined() // its container is hidden
+    const go = els.find((e) => e.label === 'Go')!
+    expect(go.tag).toBe('a')
+    expect(go.href).toBe('')
+    expect(els.find((e) => e.label === 'Section anchor')).toBeUndefined() // not styled clickable
+  })
+})
