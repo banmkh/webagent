@@ -259,9 +259,22 @@ describe('per-answer feedback', () => {
     note.value = ' only typed, never searched '
     note.dispatchEvent(new Event('input'))
     click(root, 'feedback-send')
-    expect(a.rate).toHaveBeenCalledWith('ext-L1', 'down', ['stopped_early'], 'only typed, never searched')
+    expect(a.rate).toHaveBeenCalledWith('ext-L1', 'down', ['stopped_early'], 'only typed, never searched', true)
     click(root, 'feedback-cancel')
     expect(a.openFeedback).toHaveBeenCalledWith(null)
+  })
+
+  it('the page-context box is ticked by default and can be unticked before Send', () => {
+    const a = actions()
+    const l = { ...local(), feedbackOpen: 'ext-L1' }
+    const root = view({ turns: [answer] }, a, l)
+    const box = root.querySelector('input[name="feedback-context"]') as HTMLInputElement
+    expect(box.checked).toBe(true)
+    expect(box.closest('label')!.textContent).toMatch(/page context/i)
+    box.checked = false
+    box.dispatchEvent(new Event('change'))
+    click(root, 'feedback-send')
+    expect(a.rate).toHaveBeenCalledWith('ext-L1', 'down', [], '', false)
   })
 
   it('a rated answer shows thanks; user turns, steps and saved history get no buttons', () => {

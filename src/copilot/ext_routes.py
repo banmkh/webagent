@@ -8,12 +8,15 @@ Public (only with COPILOT_EXTENSION_ENABLED; otherwise FastAPI's default 404 bef
   GET    /v1/ext/me        (personal bearer)                                 → identity + today's quota
   GET    /v1/ext/history   (account bearer)  ?limit=                         → server-side turns
   DELETE /v1/ext/history   (account bearer)                                  → erase them
-  POST   /v1/ext/feedback  (personal bearer) {turn_id, rating, reasons?, note?, origin?, outcome?} → 204
+  POST   /v1/ext/feedback  (personal bearer) {turn_id, rating, reasons?, note?, origin?, outcome?,
+                                              context?, final_page?} → 204
+         (👎 + context:true keeps that turn's case — copilot.feedback_cases)
 Admin (service token):
   GET    /v1/admin/ext/accounts
   POST   /v1/admin/ext/accounts            {username, password?, daily_quota?} (generated password shown once)
   PATCH  /v1/admin/ext/accounts/{username} {daily_quota?, disabled?, password?} (disable/password → revoke tokens)
-  GET    /v1/admin/ext/feedback ?rating=down&days=7&limit=200          → newest feedback rows
+  GET    /v1/admin/ext/feedback ?rating=down&days=7&limit=200          → newest feedback rows (+has_case)
+  GET    /v1/admin/ext/feedback/case ?user_ref=&turn_id=               → the stored 👎 case
 
 Abuse limits: registrations 5/IP/hour; failed logins 10 per IP and 10 per username per 15 min;
 guest tokens COPILOT_EXT_GUEST_MINTS_PER_IP_DAY per IP per UTC day (persisted). Wrong username and
@@ -33,7 +36,7 @@ from typing import Any, Awaitable, Callable
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from fastapi.responses import JSONResponse, Response
 
-from copilot import trace
+from copilot import feedback_cases, trace
 from copilot.accounts import (
     ACCOUNT_PREFIX,
     GLOBAL_GUEST_KEY,
@@ -306,6 +309,7 @@ def build_ext_router(resolve_principal: Callable[..., Awaitable[Principal]]) -> 
         if not p.user_ref.startswith(ACCOUNT_PREFIX):
             return _err("history_requires_account", "Guests have no server history", 403)
         n = await request.app.state.account_store.clear_history(p.user_ref)
+        await request.app.state.account_store.delete_cases(p.user_ref)
         trace.event("ext.history_cleared", meta={"deleted": n})
         return JSONResponse(content={"deleted": n})
 
@@ -326,10 +330,35 @@ def build_ext_router(resolve_principal: Callable[..., Awaitable[Principal]]) -> 
             return _err("feedback_limit", "Too much feedback today", 429)
         version = body.get("client_version", "")
         version = version[:32] if isinstance(version, str) else ""
+        final_page = feedback_cases.parse_final_page(body.get("final_page"))
+        if isinstance(final_page, str):
+            return _err("invalid_request", final_page, 400)
         await store.add_feedback({**row, "user_ref": p.user_ref, "client_version": version})
-        trace.event("ext.feedback", meta={k: row[k] for k in ("turn_id", "rating", "reasons", "outcome", "origin")},
+        n_steps = await _keep_case(request, p, {**row, "client_version": version},
+                                   body.get("context") is True, final_page)
+        trace.event("ext.feedback", meta={**{k: row[k] for k in ("turn_id", "rating", "reasons", "outcome", "origin")},
+                                          "case_steps": n_steps},
                     content={"note": row["note"]})
         return Response(status_code=204)
+
+    async def _keep_case(request: Request, p: Principal, row: dict, context: bool, final_page: dict | None) -> int | None:
+        """Store (👎 + context) or drop (anything else) this turn's case; the stored step count."""
+        store = request.app.state.account_store
+        try:
+            if row["rating"] != "down" or not context:
+                await store.delete_case(p.user_ref, row["turn_id"])
+                return None
+            buf = getattr(request.app.state, "case_buffer", None)
+            steps = buf.get(p.user_ref, row["turn_id"]) if buf is not None else []
+            prior = await store.get_case(p.user_ref, row["turn_id"])
+            case = feedback_cases.build_case(row, steps, final_page, prior)
+            await store.put_case(p.user_ref, row["turn_id"], case)
+            days = load_config().feedback_case_days
+            await store.prune_cases(_dt.datetime.now(tz=_dt.timezone.utc) - _dt.timedelta(days=days))
+            return len(case["steps"])
+        except Exception as exc:  # the vote itself is already stored
+            trace.event("ext.feedback_case_failed", meta={"error": type(exc).__name__})
+            return None
 
     return router
 
@@ -350,6 +379,15 @@ def build_feedback_admin_router(verify_admin_token: Callable[..., Awaitable[None
         rows = await request.app.state.account_store.list_feedback(rating, since, max(1, min(limit, 1000)))
         counts = {"up": sum(r["rating"] == "up" for r in rows), "down": sum(r["rating"] == "down" for r in rows)}
         return JSONResponse(content={"feedback": rows, "counts": counts}, headers={"Cache-Control": "no-store"})
+
+    @router.get("/case")
+    async def get_case(request: Request, user_ref: str = "", turn_id: str = "") -> JSONResponse:
+        if not user_ref or not _TURN_ID_RE.match(turn_id):
+            return _err("invalid_request", "user_ref and turn_id are required", 400)
+        case = await request.app.state.account_store.get_case(user_ref, turn_id)
+        if case is None:
+            return _err("not_found", "No stored case for this vote", 404)
+        return JSONResponse(content=case, headers={"Cache-Control": "no-store"})
 
     return router
 

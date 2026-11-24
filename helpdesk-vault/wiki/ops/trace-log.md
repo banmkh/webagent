@@ -30,6 +30,8 @@ Prices and order numbers are kept. Strings are capped at 200, 4000 or 20000 char
 
 Trace lines go **only** to the trace file, and to stdout when `COPILOT_TRACE_STDOUT=true`. They never go to the Python app logger, so the "no content in app logs" tests hold at every level: the full suite also passes under `COPILOT_TRACE=full`.
 
+**Feedback-case collector (2026-11-24).** `trace.case_start()` / `case_end()` set a per-request list. While it is set, each `event()` is also appended at FULL detail with secrets masked, regardless of the file level, and `enabled()` returns true. Only extension chat steps use it, and the result stays in memory unless the user votes 👎 with consent. See [[user-feedback#Feedback cases (2026-11-24)]].
+
 ## Events
 
 | event | where | meta (examples) |

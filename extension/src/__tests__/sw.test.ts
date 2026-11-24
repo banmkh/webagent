@@ -382,6 +382,38 @@ describe('feedback', () => {
     expect(last().turns.at(-1)!.feedback).toBe('down')
   })
 
+  it('a 👎 with context sends the page as it is now, once; unticked or 👍 sends no page', async () => {
+    await env.send({ type: 'login', username: 'an', password: 'right-password' })
+    env.replies.push({ status: 'answered', answer: 'ok' })
+    await env.send({ type: 'start', text: 'q', tabId: 5 })
+    const id = last().turns.at(-1)!.turnId!
+    const fbs = () => env.fetches.filter((f) => f.path === '/v1/ext/feedback').map((f) => f.body!)
+    await env.send({ type: 'feedback', turnId: id, rating: 'down', reasons: [], note: '', context: true })
+    expect(fbs()[0]).toMatchObject({ rating: 'down', context: true })
+    expect((fbs()[0].final_page as { url: string }).url).toMatch(/^https?:\/\//)
+    await env.send({ type: 'feedback', turnId: id, rating: 'down', reasons: ['slow'], note: '', context: true })
+    expect(fbs()[1]).toMatchObject({ context: true })
+    expect(fbs()[1].final_page).toBeUndefined() // the form's Send: page already captured
+    await env.send({ type: 'feedback', turnId: id, rating: 'down', reasons: [], note: '', context: false })
+    expect(fbs()[2]).toMatchObject({ context: false })
+    expect(fbs()[2].final_page).toBeUndefined()
+    await env.send({ type: 'feedback', turnId: id, rating: 'up', reasons: [], note: '' })
+    expect('context' in fbs()[3]).toBe(false)
+    expect(fbs()[3].final_page).toBeUndefined()
+  })
+
+  it('no page is sent when the open tab is another site', async () => {
+    await env.send({ type: 'login', username: 'an', password: 'right-password' })
+    env.replies.push({ status: 'answered', answer: 'ok' })
+    await env.send({ type: 'start', text: 'q', tabId: 5 })
+    const turn = last().turns.at(-1)!
+    ;(chrome.tabs as unknown as { get: (id: number) => Promise<unknown> }).get = async (i: number) => ({ id: i, url: 'https://other.example/x', status: 'complete' })
+    await env.send({ type: 'feedback', turnId: turn.turnId!, rating: 'down', reasons: [], note: '', context: true })
+    const fb = env.fetches.filter((f) => f.path === '/v1/ext/feedback').at(-1)!.body!
+    expect(fb.context).toBe(true)
+    expect(fb.final_page).toBeUndefined()
+  })
+
   it('a failed send keeps the buttons and shows an error; an unknown turn sends nothing', async () => {
     await env.send({ type: 'login', username: 'an', password: 'right-password' })
     env.replies.push({ status: 'answered', answer: 'ok' })

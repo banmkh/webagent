@@ -31,6 +31,8 @@ export interface LocalState {
   feedbackOpen?: string | null
   feedbackReasons?: FeedbackReason[]
   feedbackNote?: string
+  // "Send page context" in the 👎 form; ticked unless the user unticks it.
+  feedbackContext?: boolean
 }
 
 export interface PanelActions {
@@ -54,7 +56,7 @@ export interface PanelActions {
   setPageText(origin: string, on: boolean): void
   toggleTheme(): void
   setTheme(theme: Theme): void
-  rate(turnId: string, rating: Rating, reasons: FeedbackReason[], note: string): void
+  rate(turnId: string, rating: Rating, reasons: FeedbackReason[], note: string, context?: boolean): void
   openFeedback(turnId: string | null): void
   downvote(turnId: string): void
 }
@@ -268,10 +270,18 @@ function renderFeedback(doc: Document, t: Turn, local: LocalState, a: PanelActio
   note.addEventListener('input', () => {
     local.feedbackNote = note.value
   })
+  const ctx = el(doc, 'input', { type: 'checkbox', name: 'feedback-context' })
+  ctx.checked = local.feedbackContext !== false
+  ctx.addEventListener('change', () => {
+    local.feedbackContext = ctx.checked
+  })
+  const ctxLabel = el(doc, 'label', { class: 'fb-chip fb-context' }, ctx,
+    text(doc, 'span', 'Send page context to help fix it (sensitive fields are masked)'))
   return el(doc, 'div', { class: 'feedback-form', role: 'group', 'aria-label': 'What went wrong?' },
-    text(doc, 'p', 'Noted 👎 — what went wrong? (optional)', { class: 'fb-title' }), chips, note,
+    text(doc, 'p', 'Noted 👎 — what went wrong? (optional)', { class: 'fb-title' }), chips, note, ctxLabel,
     el(doc, 'div', { class: 'row' },
-      button(doc, 'Send', () => a.rate(id, 'down', local.feedbackReasons ?? [], (local.feedbackNote ?? '').trim()),
+      button(doc, 'Send', () => a.rate(id, 'down', local.feedbackReasons ?? [], (local.feedbackNote ?? '').trim(),
+        local.feedbackContext !== false),
         { class: 'primary', 'data-action': 'feedback-send' }),
       button(doc, 'Close', () => a.openFeedback(null), { class: 'ghost', 'data-action': 'feedback-cancel' })))
 }

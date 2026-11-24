@@ -13,6 +13,7 @@ const VERSION = chrome.runtime.getManifest?.().version ?? '0'
 const LOAD_TIMEOUT_MS = 15000
 const NAV_DETECT_POLLS = 15 // × 100 ms
 const HISTORY_TURNS = 6
+const FINAL_PAGE_TIMEOUT_MS = 4000
 
 // ── storage helpers ───────────────────────────────────────────────────────────
 
@@ -386,14 +387,39 @@ function answerRef(s: LoopState): Pick<Turn, 'turnId' | 'outcome' | 'origin'> {
   return { turnId: `ext-${s.loopId}`, outcome: /^[a-z_]{0,32}$/.test(outcome) ? outcome : '', origin: s.origin }
 }
 
+// Turns whose page-at-vote-time was already sent with a 👎 (the form's Send re-votes without it).
+const pageSentFor = new Set<string>()
+
+// The page as the user sees it while voting 👎: the same masked page model a chat step sends,
+// only from the turn's own site, only where the agent may read (granted, not denied), else none.
+async function finalPage(client: Api, turn: Turn): Promise<unknown> {
+  try {
+    // The tab the panel is showing; before the panel reports one, the tab the loop ran in.
+    const tabId = siteTab ?? (loop.tabId >= 0 ? loop.tabId : undefined)
+    const st = await siteStatus(tabId)
+    if (!st || !st.granted || st.denied || !turn.origin || st.origin !== turn.origin || tabId === undefined) return undefined
+    const d = driverFor(tabId, newId(), client)
+    const snap = await Promise.race([d.snapshot(''), new Promise<null>((r) => setTimeout(() => r(null), FINAL_PAGE_TIMEOUT_MS))])
+    return snap?.payload
+  } catch {
+    return undefined
+  }
+}
+
 async function sendFeedback(cmd: Extract<PanelCommand, { type: 'feedback' }>): Promise<void> {
   const turn = panel.turns.find((t) => t.turnId === cmd.turnId)
   if (!turn) return
   try {
-    await (await api()).feedback({
+    const client = await api()
+    const context = cmd.rating === 'down' && cmd.context === true
+    const page = context && !pageSentFor.has(cmd.turnId) ? await finalPage(client, turn) : undefined
+    await client.feedback({
       turn_id: cmd.turnId, rating: cmd.rating, reasons: [...cmd.reasons], note: cmd.note.slice(0, FEEDBACK_NOTE_MAX),
       origin: turn.origin ?? '', outcome: turn.outcome ?? '',
+      ...(cmd.rating === 'down' ? { context } : {}),
+      ...(page !== undefined ? { final_page: page } : {}),
     })
+    if (page !== undefined) pageSentFor.add(cmd.turnId)
     panel = { ...panel, turns: panel.turns.map((t) => (t.turnId === cmd.turnId ? { ...t, feedback: cmd.rating } : t)) }
   } catch {
     panel = { ...panel, error: 'Could not send your feedback. Please try again.' }

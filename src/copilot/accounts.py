@@ -142,6 +142,12 @@ class AccountStore(Protocol):
     async def add_feedback(self, row: dict) -> None: ...
     async def feedback_count_since(self, user_ref: str, since: _dt.datetime) -> int: ...
     async def list_feedback(self, rating: str, since: _dt.datetime, limit: int) -> list[dict]: ...
+    # 👎 context cases (copilot.feedback_cases)
+    async def put_case(self, user_ref: str, turn_id: str, data: dict) -> None: ...
+    async def get_case(self, user_ref: str, turn_id: str) -> dict | None: ...
+    async def delete_case(self, user_ref: str, turn_id: str) -> int: ...
+    async def delete_cases(self, user_ref: str) -> int: ...
+    async def prune_cases(self, older_than: _dt.datetime) -> int: ...
 
 
 class InMemoryAccountStore:
@@ -150,6 +156,7 @@ class InMemoryAccountStore:
         self._usage: dict[tuple[str, str], tuple[int, float]] = {}
         self._history: list[dict] = []
         self._feedback: dict[tuple[str, str], dict] = {}
+        self._cases: dict[tuple[str, str], dict] = {}
         self._lock = asyncio.Lock()
 
     async def create(self, username: str, password: str, daily_quota: int | None = None) -> Account:
@@ -224,8 +231,35 @@ class InMemoryAccountStore:
     async def list_feedback(self, rating: str, since: _dt.datetime, limit: int) -> list[dict]:
         async with self._lock:
             rows = [r for r in self._feedback.values() if r["ts"] >= since and (not rating or r["rating"] == rating)]
-        rows.sort(key=lambda r: r["ts"], reverse=True)
-        return [_fb_public(r) for r in rows[:limit]]
+            rows.sort(key=lambda r: r["ts"], reverse=True)
+            return [{**_fb_public(r), "has_case": (r["user_ref"], r["turn_id"]) in self._cases} for r in rows[:limit]]
+
+    async def put_case(self, user_ref: str, turn_id: str, data: dict) -> None:
+        async with self._lock:
+            self._cases[(user_ref, turn_id)] = {"data": data, "ts": _now()}
+
+    async def get_case(self, user_ref: str, turn_id: str) -> dict | None:
+        async with self._lock:
+            c = self._cases.get((user_ref, turn_id))
+            return {**c["data"], "ts": c["ts"].isoformat()} if c else None
+
+    async def delete_case(self, user_ref: str, turn_id: str) -> int:
+        async with self._lock:
+            return 1 if self._cases.pop((user_ref, turn_id), None) else 0
+
+    async def delete_cases(self, user_ref: str) -> int:
+        async with self._lock:
+            keys = [k for k in self._cases if k[0] == user_ref]
+            for k in keys:
+                del self._cases[k]
+            return len(keys)
+
+    async def prune_cases(self, older_than: _dt.datetime) -> int:
+        async with self._lock:
+            keys = [k for k, c in self._cases.items() if c["ts"] < older_than]
+            for k in keys:
+                del self._cases[k]
+            return len(keys)
 
 
 def _fb_public(r: dict) -> dict:
@@ -339,7 +373,32 @@ class PgAccountStore:
         return int(row[0]) if row else 0
 
     async def list_feedback(self, rating: str, since: _dt.datetime, limit: int) -> list[dict]:
+        cols = ", ".join("f." + c for c in FEEDBACK_COLS)
         rows = await self._q(
-            f"SELECT {', '.join(FEEDBACK_COLS)} FROM ext_feedback WHERE ts >= %s AND (%s = '' OR rating = %s) "
-            "ORDER BY ts DESC LIMIT %s", (since, rating, rating, limit), "all")
-        return [_fb_public(dict(zip(FEEDBACK_COLS, r))) for r in rows]
+            f"SELECT {cols}, (c.turn_id IS NOT NULL) FROM ext_feedback f LEFT JOIN ext_feedback_case c "
+            "ON c.user_ref = f.user_ref AND c.turn_id = f.turn_id "
+            "WHERE f.ts >= %s AND (%s = '' OR f.rating = %s) ORDER BY f.ts DESC LIMIT %s",
+            (since, rating, rating, limit), "all")
+        return [{**_fb_public(dict(zip(FEEDBACK_COLS, r))), "has_case": bool(r[-1])} for r in rows]
+
+    async def put_case(self, user_ref: str, turn_id: str, data: dict) -> None:
+        from psycopg.types.json import Json
+
+        await self._q(
+            "INSERT INTO ext_feedback_case (user_ref, turn_id, data) VALUES (%s, %s, %s) "
+            "ON CONFLICT (user_ref, turn_id) DO UPDATE SET data=EXCLUDED.data, ts=now()",
+            (user_ref, turn_id, Json(data)))
+
+    async def get_case(self, user_ref: str, turn_id: str) -> dict | None:
+        row = await self._q("SELECT data, ts FROM ext_feedback_case WHERE user_ref=%s AND turn_id=%s",
+                            (user_ref, turn_id), "one")
+        return {**row[0], "ts": row[1].isoformat()} if row else None
+
+    async def delete_case(self, user_ref: str, turn_id: str) -> int:
+        return await self._q("DELETE FROM ext_feedback_case WHERE user_ref=%s AND turn_id=%s", (user_ref, turn_id))
+
+    async def delete_cases(self, user_ref: str) -> int:
+        return await self._q("DELETE FROM ext_feedback_case WHERE user_ref=%s", (user_ref,))
+
+    async def prune_cases(self, older_than: _dt.datetime) -> int:
+        return await self._q("DELETE FROM ext_feedback_case WHERE ts < %s", (older_than,))

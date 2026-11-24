@@ -25,7 +25,7 @@ from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, field_validator,
 
 from copilot import llm, observability, trace
 from copilot.trace_http import TraceMiddleware
-from copilot import ext_routes, extension_admin, ui_agent, ui_page_model
+from copilot import ext_routes, extension_admin, feedback_cases, ui_agent, ui_page_model
 from copilot.principal import (
     Principal,
     PrincipalError,
@@ -148,6 +148,7 @@ async def lifespan(app: FastAPI):
 
     app.state.account_store = PgAccountStore(cfg.database_url) if cfg.database_url else InMemoryAccountStore()
     app.state.ext_limits = ext_routes.ExtLimits()
+    app.state.case_buffer = feedback_cases.CaseBuffer()
     try:
         active = await app.state.profile_store.get_active()
         if active is not None:
@@ -626,14 +627,35 @@ async def _run_chat_and_persist(
     """`_chat_and_persist` wrapped in per-request LLM usage accounting (llm.start_usage)."""
     token = llm.start_usage()
     result: AgentResult | None = None
+    # Extension steps are kept in memory for a while so a later 👎 can store what the agent saw.
+    turn = feedback_cases.turn_of(cid) if principal is not None and principal.kind == "personal" else None
+    case_token = trace.case_start() if turn else None
     try:
         result, challenge_code = await _chat_and_persist(req, request, cid, issue_challenge, principal)
         return result, challenge_code
     finally:
+        if case_token is not None:
+            _buffer_case_step(request, principal, cid, turn[0], req, result, trace.case_end(case_token))
         _log_chat_usage(req, cid, result)
         if principal is not None and principal.kind == "personal":
             await _record_personal(request, principal, req, result)
         llm.end_usage(token)
+
+
+def _buffer_case_step(request: Request, p: Principal, cid: str, turn_id: str, req: ChatRequest,
+                      result: "AgentResult | None", events: list[dict]) -> None:
+    """Never fails a chat."""
+    try:
+        buf = getattr(request.app.state, "case_buffer", None)
+        if buf is None:
+            return
+        body = req.model_dump(mode="json", exclude_none=True)
+        if req._dom_snapshot_raw is not None:
+            body["dom_snapshot"] = req._dom_snapshot_raw
+        step = feedback_cases.build_step(cid, body, result.to_dict() if result is not None else None, events)
+        buf.add(p.user_ref, turn_id, step)
+    except Exception as exc:
+        logger.warning("feedback case buffering failed (%s)", type(exc).__name__)
 
 
 def _is_new_message(req: ChatRequest) -> bool:

@@ -232,3 +232,32 @@ def test_pg_feedback_upsert_count_and_list():
         assert not [r for r in await store.list_feedback("down", since, 1000) if r["user_ref"] == user]
 
     asyncio.run(go())
+
+
+def test_pg_feedback_case_put_get_flag_delete_prune():
+    import datetime as _dt
+
+    from copilot.accounts import PgAccountStore
+
+    store = PgAccountStore(DATABASE_URL)
+    user = f"ext-guest:{uuid.uuid4().hex[:8]}"
+    row = {"user_ref": user, "turn_id": "ext-case1", "rating": "down", "reasons": [], "note": "",
+           "origin": "https://shop.example", "outcome": "done", "client_version": "0.1.0"}
+
+    async def go():
+        since = _dt.datetime.now(tz=_dt.timezone.utc) - _dt.timedelta(minutes=5)
+        await store.add_feedback(row)
+        mine = lambda rows: [r for r in rows if r["user_ref"] == user]  # noqa: E731
+        assert mine(await store.list_feedback("down", since, 1000))[0]["has_case"] is False
+        await store.put_case(user, "ext-case1", {"steps": [{"cid": "ext-case1-s1"}], "final_page": {"title": "Giỏ"}})
+        await store.put_case(user, "ext-case1", {"steps": [{"cid": "ext-case1-s1"}], "final_page": {"title": "Cart"}})
+        assert mine(await store.list_feedback("down", since, 1000))[0]["has_case"] is True
+        case = await store.get_case(user, "ext-case1")
+        assert case["final_page"]["title"] == "Cart" and case["ts"]
+        assert await store.delete_case(user, "ext-case1") == 1 and await store.get_case(user, "ext-case1") is None
+        await store.put_case(user, "ext-case2", {"steps": []})
+        assert await store.prune_cases(_dt.datetime.now(tz=_dt.timezone.utc) - _dt.timedelta(days=1)) >= 0
+        assert await store.get_case(user, "ext-case2") is not None
+        assert await store.delete_cases(user) == 1
+
+    asyncio.run(go())

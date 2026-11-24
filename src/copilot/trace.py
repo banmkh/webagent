@@ -35,6 +35,11 @@ META, CONTENT, FULL = 1, 2, 3
 _LOGGER = logging.getLogger("copilot.trace")
 _LOCK = threading.Lock()
 _CTX: ContextVar[dict[str, Any] | None] = ContextVar("copilot_trace", default=None)
+# Feedback-case collector: while set, every event is ALSO appended here at FULL detail (whatever
+# COPILOT_TRACE says), so a later 👎 can keep exactly what the model saw. Memory only; see
+# copilot.feedback_cases for how long it lives and when it is persisted.
+_CASE: ContextVar[list[dict[str, Any]] | None] = ContextVar("copilot_trace_case", default=None)
+CASE_EVENTS_MAX = 60
 
 # Keys whose values are never written, at any level (matched case-insensitively, exact or
 # as a suffix after "_" / "-", e.g. "auth_token", "x-copilot-challenge").
@@ -114,7 +119,19 @@ def level() -> int:
 
 
 def enabled(min_level: int = META) -> bool:
-    return level() >= min_level
+    return level() >= min_level or _CASE.get() is not None
+
+
+def case_start() -> Token:
+    """Start collecting this request's events (full detail, secrets masked) for a feedback case."""
+    return _CASE.set([])
+
+
+def case_end(token: Token) -> list[dict[str, Any]]:
+    """Stop collecting; the events gathered since case_start."""
+    events = _CASE.get() or []
+    _CASE.reset(token)
+    return events
 
 
 def begin(**fields: Any) -> Token:
@@ -141,6 +158,16 @@ def event(kind: str, *, meta: dict | None = None, content: dict | None = None, f
     """Write one trace line. `meta` fields at level ≥ meta, `content` ≥ content, `full` ≥ full.
     Never raises (tracing must not break a request)."""
     lv = level()
+    case = _CASE.get()
+    if case is not None and len(case) < CASE_EVENTS_MAX:
+        try:
+            rec: dict[str, Any] = {"ts": round(time.time(), 3), "event": kind}
+            for fields in (meta, content, full):
+                if fields:
+                    rec.update({k: v for k, v in redact(fields, FULL).items() if k not in _RESERVED})
+            case.append(rec)
+        except Exception as exc:  # pragma: no cover - defensive
+            _LOGGER.warning("case event dropped (%s)", type(exc).__name__)
     if lv < META:
         return
     try:

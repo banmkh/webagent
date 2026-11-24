@@ -48,7 +48,7 @@ export type PanelCommand =
   | { type: 'granted'; origin: string }
   | { type: 'site'; tabId?: number }
   | { type: 'pageText'; origin: string; on: boolean }
-  | { type: 'feedback'; turnId: string; rating: Rating; reasons: FeedbackReason[]; note: string }
+  | { type: 'feedback'; turnId: string; rating: Rating; reasons: FeedbackReason[]; note: string; context?: boolean }
 
 export type StopReason =
   | 'done'

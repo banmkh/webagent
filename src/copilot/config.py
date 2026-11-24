@@ -115,6 +115,7 @@ class Config:
     ext_guest_mints_per_ip_day: int = 5           # guest tokens one IP may obtain per UTC day
     ext_guest_token_ttl_days: int = 7
     ext_history_days: int = 30                    # server-side account history retention
+    feedback_case_days: int = 60                  # 👎 context cases (what the agent saw) retention
 
 
 ORIGIN_RE = re.compile(r"^https?://[^/?#\s]+$", re.IGNORECASE)
@@ -241,6 +242,7 @@ def load_config() -> Config:
         ext_guest_mints_per_ip_day=_clamped("COPILOT_EXT_GUEST_MINTS_PER_IP_DAY", 5, 1, 1000),
         ext_guest_token_ttl_days=_clamped("COPILOT_EXT_GUEST_TOKEN_TTL_DAYS", 7, 1, 90),
         ext_history_days=_clamped("COPILOT_EXT_HISTORY_DAYS", 30, 1, 3650),
+        feedback_case_days=_clamped("COPILOT_FEEDBACK_CASE_DAYS", 60, 1, 365),
     )
 
 

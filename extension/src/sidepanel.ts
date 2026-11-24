@@ -157,18 +157,21 @@ export function mountPanel(doc: Document, rt: typeof chrome): { update(s: PanelS
       local.showTheme = !local.showTheme
       paint()
     },
-    rate: (turnId, rating, reasons, note) => {
+    rate: (turnId, rating, reasons, note, context) => {
       local.feedbackOpen = null
       local.feedbackReasons = []
       local.feedbackNote = ''
-      post({ type: 'feedback', turnId, rating, reasons, note })
+      local.feedbackContext = true
+      post({ type: 'feedback', turnId, rating, reasons, note, context: rating === 'down' && context !== false })
       paint()
     },
     downvote: (turnId) => {
-      post({ type: 'feedback', turnId, rating: 'down', reasons: [], note: '' })
+      // Page context is on by default; the form shows the box so it can be unticked before Send.
+      post({ type: 'feedback', turnId, rating: 'down', reasons: [], note: '', context: true })
       local.feedbackOpen = turnId
       local.feedbackReasons = []
       local.feedbackNote = ''
+      local.feedbackContext = true
       paint()
     },
     openFeedback: (turnId) => {

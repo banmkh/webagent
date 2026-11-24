@@ -57,7 +57,7 @@ Start: [[overview]] — end-to-end synthesis · [[wiki/ops/project-status]] — 
 - [[wiki/ops/testing|Testing]] — offline-first suite layout
 - [[wiki/ops/project-status|Project Status]] — where the project is, the local branch stack, AWS state, ordered next tasks
 - [[wiki/ops/deploy-aws|Deploy on AWS]] — one EC2, Docker Compose, Caddy auto-HTTPS, `KB_BACKEND=memory`
-- [[wiki/ops/user-feedback|User Feedback]] — per-answer 👍/👎 in the extension → `ext_feedback`; admin list + trace by turn id (`ext-<loop>*`)
+- [[wiki/ops/user-feedback|User Feedback]] — per-answer 👍/👎 in the extension → `ext_feedback`; admin list + trace by turn id (`ext-<loop>*`); 👎 feedback cases (what the agent saw + page at vote, consent on by default) → `ext_feedback_case`, `scripts/replay_case.py`
 - [[wiki/ops/trace-log|Trace Log]] — experiment trace: every request, node, LLM call and client event as JSONL (`COPILOT_TRACE`)
 
 ## History & Rules

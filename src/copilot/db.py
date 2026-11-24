@@ -149,6 +149,17 @@ CREATE TABLE IF NOT EXISTS ext_feedback (
     PRIMARY KEY (user_ref, turn_id)
 );
 CREATE INDEX IF NOT EXISTS ext_feedback_ts_idx ON ext_feedback (ts);
+-- A 👎 with "send page context" ticked: the turn's steps as the agent saw them (request, result,
+-- masked trace events) + the page when the user voted. Admin-only; pruned after
+-- COPILOT_FEEDBACK_CASE_DAYS; deleted on 👍 / unticked box / account history clear.
+CREATE TABLE IF NOT EXISTS ext_feedback_case (
+    user_ref   TEXT NOT NULL,
+    turn_id    TEXT NOT NULL,
+    data       JSONB NOT NULL,
+    ts         TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (user_ref, turn_id)
+);
+CREATE INDEX IF NOT EXISTS ext_feedback_case_ts_idx ON ext_feedback_case (ts);
 
 -- Observability: one row per crawl invocation. Updated live during the crawl so a
 -- monitoring dashboard can watch discovery/fetch/embed counts climb in real time.

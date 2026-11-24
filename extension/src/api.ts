@@ -65,6 +65,9 @@ export interface FeedbackBody {
   note: string
   origin: string
   outcome: string
+  // 👎 only: keep what the agent saw on this turn (server side) + the page now (final_page).
+  context?: boolean
+  final_page?: unknown
 }
 
 export interface ApiConfig {
