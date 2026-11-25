@@ -95,12 +95,13 @@ export interface DescribeOptions {
 // A native select replaced on screen by a widget (see SnapshotOptions.widgets). Its own box is
 // hidden or aria-hidden; its parent is shown; the next sibling is the widget the user sees.
 export function isWidgetSelect(el: Element, win: Window, cache: WeakMap<Element, boolean>, deep = false): boolean {
-  if (el.tagName !== 'SELECT' || el.closest('[hidden]')) return false
+  // choices.js marks the select itself [hidden]; a hidden ANCESTOR still means "not shown".
+  if (el.tagName !== 'SELECT' || el.parentElement?.closest('[hidden]')) return false
   const parent = el.parentElement
   const sib = el.nextElementSibling
   if (!parent || !sib || isHidden(parent, win, cache, deep) || isHidden(sib, win, cache, deep)) return false
   const cs = (el.ownerDocument.defaultView ?? win).getComputedStyle(el)
-  const styled = cs.display === 'none' || cs.visibility === 'hidden'
+  const styled = cs.display === 'none' || cs.visibility === 'hidden' || el.hasAttribute('hidden')
   if (!styled) return el.getAttribute('aria-hidden') === 'true'
   return /combobox|listbox/.test(sib.getAttribute('role') ?? '') || SELECT_WIDGET.test(sib.className || '')
 }
@@ -241,7 +242,12 @@ function computeLabel(el: Element, doc: Document): string {
     () => el.querySelector('img[alt]')?.getAttribute('alt') ?? '',
     // A select hidden behind a widget: the widget shows its name (placeholder or current text).
     () => {
-      if (tag !== 'select' || !(el.getAttribute('aria-hidden') === 'true' || (el as HTMLElement).style?.display === 'none')) return ''
+      if (tag !== 'select') return ''
+      const hidden = el.getAttribute('aria-hidden') === 'true' || el.hasAttribute('hidden') || (el as HTMLElement).style?.display === 'none'
+      if (!hidden) return ''
+      // select2 / chosen read the widget's prompt from data-placeholder.
+      const ph = el.getAttribute('data-placeholder')
+      if (ph) return ph
       const sib = el.nextElementSibling
       if (!sib) return ''
       const box = sib.querySelector('input[placeholder]')

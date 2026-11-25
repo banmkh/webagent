@@ -244,3 +244,18 @@ describe('widgets option (extension): selects behind a select widget, script lin
     expect(els.find((e) => e.label === 'Section anchor')).toBeUndefined() // not styled clickable
   })
 })
+
+describe('widgets option: choices.js and data-placeholder', () => {
+  it('lists a select choices.js hid with [hidden] inside its widget; reads data-placeholder', () => {
+    body(`<div class="choices"><div class="choices__inner">
+        <select id="c" name="city" hidden tabindex="-1" class="choices__input"><option value="1">Hanoi</option><option value="2">Hue</option></select>
+        <div class="choices__list choices__list--single"><div>Hanoi</div></div></div></div>
+      <select name="team" style="display:none" data-placeholder="Your favorite team"><option>A</option></select>
+      <div class="chosen-container"><a><span>A</span></a></div>
+      <div hidden><select name="never"><option>x</option></select><div class="choices__list">x</div></div>`)
+    const els = takeSnapshot(document, { widgets: true }).payload.elements
+    expect(els.find((e) => e.name === 'city')?.options.map((o) => o.label)).toEqual(['Hanoi', 'Hue'])
+    expect(els.find((e) => e.name === 'team')?.label).toBe('Your favorite team')
+    expect(els.find((e) => e.name === 'never')).toBeUndefined()
+  })
+})

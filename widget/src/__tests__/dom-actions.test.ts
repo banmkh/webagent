@@ -226,3 +226,52 @@ describe('widget-hidden selects and script links (extension widgets option)', ()
     expect(spy).toHaveBeenCalledOnce()
   })
 })
+
+describe('ui_select syncs the select widget that draws the select (widgets option)', () => {
+  const run = (registry: ReturnType<typeof takeSnapshot>['registry'], value: string, widgets = true) =>
+    executeUiStep('ui_select', { target: 'e1', value }, registry, {
+      doc: document, win: window as Window & typeof globalThis, expectedOrigin: location.origin, settleMs: 0, widgets,
+    })
+  const opts = '<option value="1">Alpha</option><option value="2">Beta</option>'
+
+  it('chosen-style: the update event redraws the widget, no clicks needed', async () => {
+    document.body.innerHTML = `<div><select id="s" style="display:none">${opts}</select><div class="chosen-container"><span>Alpha</span></div></div>`
+    const sel = document.getElementById('s') as HTMLSelectElement
+    sel.addEventListener('chosen:updated', () => (sel.nextElementSibling!.querySelector('span')!.textContent = sel.selectedOptions[0].text))
+    const clicks = vi.fn()
+    sel.nextElementSibling!.addEventListener('mousedown', clicks)
+    const { registry } = takeSnapshot(document, { widgets: true })
+    expect(await run(registry, '2')).toEqual({ ok: true, outcome: 'selected "Beta"' })
+    expect(sel.nextElementSibling!.textContent).toBe('Beta')
+    expect(clicks).not.toHaveBeenCalled()
+  })
+
+  it('choices-style: opens the widget and picks the item with the same text', async () => {
+    document.body.innerHTML = `<div class="choices__inner"><select id="s" hidden>${opts}</select><div class="choices__list" id="w">Alpha</div></div>`
+    const sel = document.getElementById('s') as HTMLSelectElement
+    const w = document.getElementById('w')!
+    w.addEventListener('mousedown', () => {
+      for (const t of ['Alpha', 'Beta']) {
+        const it = document.createElement('div')
+        it.setAttribute('role', 'option')
+        it.textContent = t
+        it.getClientRects = () => [{}] as unknown as DOMRectList
+        it.addEventListener('mousedown', () => (w.textContent = t))
+        document.body.append(it)
+      }
+    })
+    const { registry } = takeSnapshot(document, { widgets: true })
+    expect(await run(registry, '2')).toEqual({ ok: true, outcome: 'selected "Beta"' })
+    expect(w.textContent).toBe('Beta')
+    expect(sel.value).toBe('2')
+  })
+
+  it('widgets off (embedded widget): only the native change, no widget events', async () => {
+    document.body.innerHTML = `<div><select id="s" aria-label="Pick">${opts}</select><div class="chosen-container" id="w">Alpha</div></div>`
+    const spy = vi.fn()
+    document.getElementById('s')!.addEventListener('chosen:updated', spy)
+    const { registry } = takeSnapshot(document)
+    await run(registry, '2', false)
+    expect(spy).not.toHaveBeenCalled()
+  })
+})

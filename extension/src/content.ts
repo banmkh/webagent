@@ -79,6 +79,7 @@ export function createHandler(deps: ContentDeps): (msg: CsRequest, sender: chrom
         deep: true,
         redact: true,
         rebind: true,
+        widgets: true,
         allowCrossOriginTo: msg.allowCrossOriginTo,
         overlayMark,
       })

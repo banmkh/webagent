@@ -174,6 +174,15 @@ A 20-task suite generalized from 46 real user requests (news, university, contes
   - Its label falls back to the widget's placeholder or text.
   - It keeps up to `OPTIONS_MAX_WIDE` = 120 options; the widget default stays 50, and the server model now accepts 120.
   - `ui_select` sets the native value and fires `change`, which select-widget libraries listen to.
+- **Checked on other sites (2026-11-25):** the official demo pages of four select-widget libraries.
+  - Snapshot:
+    - select2 (`aria-hidden`): all listed.
+    - chosen (`display:none`): 16/16 listed.
+    - tom-select (clip only): already listed before this change.
+    - choices.js: **0/22** at first. It marks the `<select>` itself `[hidden]`. Fixed: only a hidden *ancestor* excludes the select; `data-placeholder` is used as its label.
+  - Execution: setting the native value updated only select2 and tom-select on screen. With the executor option `widgets` (extension only), `dom-actions.ts` `syncWidget` now does two things: it fires chosen's `chosen:updated`, and when the widget still does not show the choice, it opens the widget and clicks the dropdown entry whose text matches (`[role=option]`, `[role=treeitem]`, `[data-choice-selectable]`, `li.active-result`). The native value is then re-asserted to the approved option.
+  - Result: agent tasks on the four demos went 1/4 → 7/8. The miss was an ambiguous "first box" that picked a plain select above the select2 one.
+  - DMOJ, a real filter site, sits behind a Cloudflare challenge, so it was not used.
 - **Script links.** An `<a>` with no `href` but `cursor:pointer` ("Go", "Apply") is now listed under `widgets`. The server levels it L1 `script_link` for v2, when it is outside a form or in a GET form; a POST form stays L2 `post_form`.
 - **Option labels in the prompt.** v1 listed the first 20 option *values* (`31`), which mean nothing to the model. v2 (`ui_page_model._options_text`) lists every option's visible text within a 2400-character budget. Embedded v1 is unchanged.
 - **Rules.**

@@ -222,3 +222,4 @@ Branch feature/dom-agent-ui-steps (plan helpdesk-vault/plans/dom-agent-ui-steps.
 - 2026-11-24 feat(feedback): 👎 keeps a feedback case — each step's request, result and full masked events plus the page at vote time; consent box on by default; admin route + replay script — [[user-feedback]]
 - 2026-11-24 fix(extension): topic filters — widget-hidden selects + script links in the snapshot, option labels in v2 prompts, topic-is-a-filter rule, apply-after-select note, data tables as their own sections — [[extension-runtime]]
 - 2026-11-24 fix(ui-agent): confirm cards and step lines show a select option's text, not its id value — [[extension-runtime]]
+- 2026-11-25 fix(extension): select widgets checked on 4 libraries' demos — choices.js [hidden] selects listed, data-placeholder labels, widget display synced after ui_select (1/4 → 7/8) — [[extension-runtime]]

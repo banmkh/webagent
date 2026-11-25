@@ -50,6 +50,45 @@ export interface ExecuteOptions {
   // Extension: when the planned element was replaced by the page (a re-render swaps a header for an
   // identical copy), act on the ONE connected element whose full description is identical.
   rebind?: boolean
+  // Extension: after setting a select that a widget (select2, chosen, choices…) draws, make the
+  // widget show the choice too: chosen's update event, else pick the same option in the widget.
+  widgets?: boolean
+}
+
+// Option-like entries of select widgets' dropdowns (ARIA roles first; choices.js marks its items
+// data-choice-selectable, chosen its results li.active-result). Library conventions, never a site's.
+const WIDGET_OPTION = '[role=option], [role=treeitem], [data-choice-selectable], li.active-result'
+
+function widgetParts(sel: Element): Element[] {
+  return Array.from(sel.parentElement?.children ?? []).filter((c) => c !== sel && c.tagName !== 'SELECT')
+}
+
+function widgetShows(sel: Element, text: string): boolean {
+  return widgetParts(sel).some((c) => (c.textContent ?? '').includes(text))
+}
+
+function firePointer(el: Element, win: Window & typeof globalThis): void {
+  for (const t of ['mousedown', 'mouseup', 'click']) el.dispatchEvent(new win.MouseEvent(t, { bubbles: true, cancelable: true }))
+}
+
+async function syncWidget(sel: HTMLSelectElement, text: string, win: Window & typeof globalThis): Promise<void> {
+  const ewin = (sel.ownerDocument.defaultView ?? win) as Window & typeof globalThis
+  sel.dispatchEvent(new ewin.CustomEvent('chosen:updated', { bubbles: true }))
+  await settle(50)
+  if (widgetShows(sel, text)) return
+  const opener = sel.nextElementSibling ?? sel.parentElement
+  if (!opener) return
+  firePointer(opener, ewin)
+  await settle(150)
+  const want = text.trim()
+  const item = Array.from(sel.ownerDocument.querySelectorAll(WIDGET_OPTION)).find((e) => {
+    if (e.closest('select') || !(e as HTMLElement).getClientRects().length) return false
+    const own = (e.getAttribute('data-value') ?? '') === sel.value
+    const label = normalizeLabel(e.textContent ?? '', 120).replace(/\s*Press to select$/i, '')
+    return own || label === want
+  })
+  if (item) firePointer(item, ewin)
+  await settle(100)
 }
 
 const FILL_INPUT_TYPES = new Set([
@@ -248,6 +287,15 @@ export async function executeUiStep(
       ;(el as HTMLSelectElement).value = option.value
       const ewin = (el.ownerDocument.defaultView ?? win) as Window & typeof globalThis
       el.dispatchEvent(new ewin.Event('change', { bubbles: true }))
+      if (opts.widgets && (el.getAttribute('aria-hidden') === 'true' || el.hasAttribute('hidden') ||
+          ewin.getComputedStyle(el).display === 'none')) {
+        await syncWidget(el as HTMLSelectElement, normalizeLabel(option.text, 80), win)
+        // The widget's own pick may have changed the native value; ours is what was approved.
+        if ((el as HTMLSelectElement).value !== option.value) {
+          ;(el as HTMLSelectElement).value = option.value
+          el.dispatchEvent(new ewin.Event('change', { bubbles: true }))
+        }
+      }
       await settle(settleMs)
       return { ok: true, outcome: `selected "${normalizeLabel(option.text, 80)}"` }
     }
