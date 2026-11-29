@@ -46,7 +46,7 @@ export interface TokenResponse {
 
 export interface Api {
   chat(body: ChatBody, correlationId: string): Promise<AgentResult>
-  confirm(planId: string, correlationId: string): Promise<AgentResult>
+  confirm(planId: string, correlationId: string, code?: string): Promise<AgentResult>
   login(username: string, password: string): Promise<TokenResponse>
   register(username: string, password: string, inviteCode: string): Promise<TokenResponse>
   guest(): Promise<TokenResponse>
@@ -109,8 +109,13 @@ export function createApi(cfg: ApiConfig): Api {
 
   return {
     chat: (body, cid) => call('POST', '/v1/chat', body, { 'X-Correlation-ID': cid }).then(json),
-    confirm: (planId, cid) =>
-      call('POST', `/v1/confirm/${encodeURIComponent(planId)}`, { host_context: EMPTY_HOST_CONTEXT }, { 'X-Correlation-ID': cid }).then(json),
+    confirm: (planId, cid, code) =>
+      call(
+        'POST',
+        `/v1/confirm/${encodeURIComponent(planId)}`,
+        code === undefined ? { host_context: EMPTY_HOST_CONTEXT } : { host_context: EMPTY_HOST_CONTEXT, code },
+        { 'X-Correlation-ID': cid },
+      ).then(json),
     login: (username, password) => call('POST', '/v1/ext/login', { username, password, device_label: 'chrome-extension' }, {}, false).then(json),
     register: (username, password, inviteCode) =>
       call('POST', '/v1/ext/register', { username, password, invite_code: inviteCode, device_label: 'chrome-extension' }, {}, false).then(json),

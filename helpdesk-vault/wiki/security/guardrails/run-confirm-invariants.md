@@ -1,7 +1,7 @@
 ---
 type: security
 tags: [run-confirm, invariants, verification, single-use, non-downgrade]
-updated: 2026-08-26
+updated: 2026-11-29
 status: current
 sources: ["src/copilot/graph.py"]
 ---
@@ -12,7 +12,7 @@ sources: ["src/copilot/graph.py"]
 
 1. **Ownership check** — `get_plan(plan_id, session_ref)`; `PlanNotFound` → `refused`/`plan_not_found`.
 2. **Action lookup** — `get_action(name)`; `None` → `refused`/`unknown_action`.
-3. **L3 verify before claim** — if L3 and **not** `dev_mode`, hard-refuse `blocked`/`verification_unavailable`. In `dev_mode`, build a `DevStubVerifier` and `enforce_verification`; a `VerificationError` → `blocked`/`verification_failed` **without claiming** (retryable).
+3. **L3 verify before claim** — an L3 **page** step (`action.adapter == "ui"`, since 2026-11-29) needs the fixed code `000000` (`FixedCodeVerifier(UI_L3_CODE)`) in every mode; a wrong code counts toward `COPILOT_VERIFY_MAX_ATTEMPTS` (`verification_failed`, then `verification_locked` and the plan is burnt). Otherwise, if L3 and **not** `dev_mode`, hard-refuse `blocked`/`verification_unavailable`. In `dev_mode`, build a `DevStubVerifier` and `enforce_verification`; a `VerificationError` → `blocked`/`verification_failed` **without claiming** (retryable).
 4. **Atomic single-use claim** — `claim_plan`; `PlanNotFound`→`plan_not_found`, `PlanConflict`→`plan_not_pending`.
 5. **Re-derive and dispatch** — build `ActionBuildCtx(session_ref, user_ref)`; `action.build` (`ActionError`→`refused`/`action_build_error`); `get_adapter("api").execute` (exception→`refused`/`execution_failed`); wrap `StepResult` into `AgentResult(EXECUTED)`.
 

@@ -62,7 +62,7 @@ function roots(deps: UiAgentDeps, doc: Document): Array<Element | null | undefin
   return [...(Array.isArray(w) ? w : [w]), doc.querySelector(HOST_ROOT_SELECTOR)]
 }
 
-function frozenFrom(result: Extract<AgentResult, { status: 'needs_confirmation' }>): Map<string, string> {
+function frozenFrom(result: Extract<AgentResult, { status: 'needs_confirmation' | 'needs_verification' }>): Map<string, string> {
   const frozen = new Map<string, string>()
   for (const e of result.plan.ui?.elements ?? []) frozen.set(e.target, preimage(e))
   return frozen
@@ -95,7 +95,8 @@ async function drive(
       })
     }
 
-    if (result.status === 'needs_confirmation' && result.plan.ui) {
+    // L2 card, or an L3 page step (needs_verification: the user types the fixed code 000000).
+    if ((result.status === 'needs_confirmation' || result.status === 'needs_verification') && result.plan.ui) {
       return { result, ctx: { ...ctx, pendingPlan: { planId: result.plan.plan_id, frozen: frozenFrom(result) } } }
     }
     if (result.status !== 'execute' || !result.tool_name.startsWith('ui_')) {

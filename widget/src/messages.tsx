@@ -273,6 +273,9 @@ function VerifyHint({ channel }: { channel?: string }): JSX.Element | null {
   if (channel === 'host_delivered') {
     return <div className="cp-chainnote">We sent a one-time code to you through this site (check your messages). Enter it to continue.</div>
   }
+  if (channel === 'ui_fixed_code') {
+    return <div className="cp-chainnote">This step can move money or change your account. Type 000000 to confirm.</div>
+  }
   if (channel === 'unavailable') {
     return <div className="cp-chainnote">Verification is not available right now — this action can't be completed here.</div>
   }
@@ -301,7 +304,19 @@ function NeedsVerification({ result, pending, code, onCodeChange, onVerify, onRe
         Verify action: {plan.action_name}
         <span className="cp-lv">verify</span>
       </div>
-      <PlanArgList plan={plan} />
+      {plan.ui ? (
+        // An L3 page step: the server's FROZEN view of the target, like the L2 page-step card.
+        <ul className="cp-conseq">
+          {plan.ui.elements.map((e) => (
+            <li key={e.target}>
+              <span className="cp-argname">{e.label}</span>
+              {e.value != null && <>: {e.value}</>}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <PlanArgList plan={plan} />
+      )}
       <ChainNote chain={result.chain} />
       {plan.consequences && plan.consequences.length > 0 && (
         <ul className="cp-conseq">
@@ -328,9 +343,11 @@ function NeedsVerification({ result, pending, code, onCodeChange, onVerify, onRe
         <button className="cp-btn cp-primary" disabled={pending} onClick={() => onVerify(plan.plan_id, code)}>
           Verify
         </button>
-        <button className="cp-btn cp-ghost" disabled={pending} onClick={() => setEditing(true)}>
-          Edit
-        </button>
+        {!plan.ui && (
+          <button className="cp-btn cp-ghost" disabled={pending} onClick={() => setEditing(true)}>
+            Edit
+          </button>
+        )}
         <button className="cp-btn cp-ghost" disabled={pending} onClick={onCancel}>
           Cancel
         </button>

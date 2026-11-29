@@ -242,8 +242,14 @@ export function CopilotWidget({ api, hostContext, accent, position, title, uiAge
     emit('verify_submit', { plan_id: planId, code_chars: code.length })
     dispatch({ type: 'confirmSent' })
     setVerifyCode('')
+    const uiCtx = uiCtxRef.current
     try {
       const result = await api.confirm(planId, hostContext, code)
+      if (uiCtx?.pendingPlan?.planId === planId && !(result.status === 'blocked' && result.refusal_code === 'verification_failed')) {
+        // An L3 page step: the confirm returns the frozen ui_* step; the loop runs it and goes on.
+        await finishUiLoop(Promise.resolve(result).then((r) => resumeAfterConfirm(uiCtx, r, uiDeps())))
+        return
+      }
       if (result.status === 'blocked' && result.refusal_code === 'verification_failed') {
         // A wrong code leaves the plan pending server-side (verify-before-claim, below
         // the attempt cap) — keep the Verify card live so the user can retry instead of

@@ -170,8 +170,8 @@ def test_extension_level_parity_shop_snapshot(monkeypatch):
             b = _bind(name, args, extension, ["do it"])
             assert a == b, (ref, a, b)
             seen[e["label"]] = a
-    assert seen["Pay now"][0] == "refused"
-    assert seen["Delete account"][0] == "refused"
+    # Since 2026-11-29 an L3-class page step is L3 (fixed confirm code), the same on both paths.
+    assert seen["Pay now"][0] == 3 and seen["Delete account"][0] == 3
     assert seen["New password"][0] == "refused"
 
 
@@ -655,3 +655,30 @@ def test_v2_prompts_carry_no_site_specific_words():
     for t in texts:
         low = t.lower()
         assert not [w for w in _SITE_SPECIFIC if w in low], [w for w in _SITE_SPECIFIC if w in low]
+
+
+# ── L3 page step with a personal token: fixed confirm code (owner decision 2026-11-29) ──
+
+
+@pytest.mark.parametrize("dev_mode", ["true", "false"])
+def test_extension_L3_step_confirms_with_000000(ext, ext_env, dev_mode):
+    ext_env.setenv("COPILOT_DEV_MODE", dev_mode)
+    tok = mint(ext)["token"]
+    body = pchat(ext, tok, message="pay for my order", llm=llm_action("ui_click", {"target": "e7"}), snapshot=snap())[0].json()
+    assert body["status"] == "needs_verification" and body["plan"]["verification_channel"] == "ui_fixed_code"
+    assert body["plan"]["ui"]["elements"][0]["label"] == "Pay now"
+    plan_id = body["plan"]["plan_id"]
+    url = f"/v1/confirm/{plan_id}"
+    assert ext.post(url, json={"host_context": HC}, headers=bearer(tok)).json()["refusal_code"] == "verification_failed"
+    other = mint(ext, user_ref="someone-else")["token"]
+    assert ext.post(url, json={"host_context": HC, "code": "000000"}, headers=bearer(other)).json()["refusal_code"] == "plan_not_found"
+    ok = ext.post(url, json={"host_context": HC, "code": "000000"}, headers=bearer(tok)).json()
+    assert ok == {"status": "execute", "tool_name": "ui_click", "args": {"target": "e7"}, "plan_id": plan_id, "chain": False}
+
+
+def test_extension_L3_step_on_denied_origin_still_refused_before_code(ext, ext_env):
+    tok = mint(ext)["token"]
+    plan_id = pchat(ext, tok, llm=llm_action("ui_click", {"target": "e7"}), snapshot=snap())[0].json()["plan"]["plan_id"]
+    ext_env.setenv("COPILOT_EXTENSION_DENY_HOSTS", "shop.example")
+    r = ext.post(f"/v1/confirm/{plan_id}", json={"host_context": HC, "code": "000000"}, headers=bearer(tok)).json()
+    assert r == {"status": "refused", "refusal_code": "ui_origin_denied"}

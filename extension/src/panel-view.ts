@@ -43,7 +43,7 @@ export interface PanelActions {
   setAuthView(v: AuthView): void
   send(text: string): void
   stop(): void
-  confirm(): void
+  confirm(code?: string): void
   cancel(): void
   resume(): void
   grantSite(origin: string): void
@@ -318,8 +318,9 @@ function renderTurn(doc: Document, t: Turn, local: LocalState, a: PanelActions):
 }
 
 function renderCard(doc: Document, card: CardView, a: PanelActions): HTMLElement {
-  const box = el(doc, 'section', { class: 'card', 'aria-label': 'Confirm this step' })
-  box.append(el(doc, 'div', { class: 'card-head' }, el(doc, 'span', { class: 'card-ico' }, icon(doc, 'shield')), text(doc, 'h2', 'Confirm this step')))
+  const title = card.verify ? 'Critical step (L3)' : 'Confirm this step'
+  const box = el(doc, 'section', { class: card.verify ? 'card card-l3' : 'card', 'aria-label': title })
+  box.append(el(doc, 'div', { class: 'card-head' }, el(doc, 'span', { class: 'card-ico' }, icon(doc, 'shield')), text(doc, 'h2', title)))
   if (card.reason) box.append(text(doc, 'p', card.reason, { class: 'card-reason' }))
   if (card.page) box.append(text(doc, 'p', `On: ${card.page}`, { class: 'card-page' }))
   const dl = el(doc, 'dl', { class: 'card-elements' })
@@ -329,8 +330,29 @@ function renderCard(doc: Document, card: CardView, a: PanelActions): HTMLElement
     dl.append(text(doc, 'dd', e.value === null ? '(click)' : e.value))
   }
   box.append(dl)
+  if (!card.verify) {
+    box.append(el(doc, 'div', { class: 'row' },
+      button(doc, 'Confirm', () => a.confirm(), { class: 'primary', 'data-action': 'confirm' }, 'check'),
+      button(doc, 'Cancel', a.cancel, { class: 'ghost', 'data-action': 'cancel' })))
+    return box
+  }
+  // L3: payment, account deletion or password change. The server accepts only the fixed code.
+  box.append(text(doc, 'p', 'This step can move money or change your account. Type 000000 to confirm.', { class: 'card-l3-hint' }))
+  if (card.error) box.append(text(doc, 'p', card.error, { class: 'card-error', role: 'alert' }))
+  const code = el(doc, 'input', {
+    type: 'text', inputmode: 'numeric', maxlength: '16', autocomplete: 'off', placeholder: '000000',
+    'aria-label': 'Confirmation code', 'data-field': 'l3-code', class: 'card-code',
+  }) as HTMLInputElement
+  const submit = (): void => a.confirm(code.value)
+  code.addEventListener('keydown', (ev) => {
+    if ((ev as KeyboardEvent).key === 'Enter') {
+      ev.preventDefault()
+      submit()
+    }
+  })
+  box.append(code)
   box.append(el(doc, 'div', { class: 'row' },
-    button(doc, 'Confirm', a.confirm, { class: 'primary', 'data-action': 'confirm' }, 'check'),
+    button(doc, 'Confirm', submit, { class: 'primary', 'data-action': 'confirm' }, 'check'),
     button(doc, 'Cancel', a.cancel, { class: 'ghost', 'data-action': 'cancel' })))
   return box
 }

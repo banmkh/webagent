@@ -56,6 +56,16 @@ class Stub:
                     "editable_args": [], "ui": {"tool": "ui_click", "page": "/ext-fixtures.html", "reason": "e2e confirm",
                                                 "elements": [_card_element(el)]}}}
             return done("Confirmed step completed.")
+        if scenario == "l3":
+            # An L3 page step: the server asks for the fixed UI code (guardrails.UI_L3_CODE).
+            if k == 0 and (el := _ref(snap, "Add to cart")):
+                self.pending["l3"] = {"tool_name": "ui_click", "args": {"target": el["ref"]}, "code": "000000"}
+                return {"status": "needs_verification", "chain": False, "plan": {
+                    "plan_id": "l3", "action_name": "ui_click", "action_args": {"target": el["ref"]}, "sensitivity": 3,
+                    "verification_required": True, "verification_channel": "ui_fixed_code", "consequences": ["Click"],
+                    "editable_args": [], "ui": {"tool": "ui_click", "page": "/ext-fixtures.html", "reason": "danger_l3:e2e",
+                                                "elements": [_card_element(el)]}}}
+            return done("L3 step completed.")
         if scenario == "react":
             if k == 0 and (el := _ref(snap, "Your name")):
                 return {"status": "execute", "tool_name": "ui_fill", "args": {"fields": [{"target": el["ref"], "value": "Lan"}]}, "plan_id": "r0"}
@@ -73,11 +83,14 @@ class Stub:
             return done(f"outcome: {outcome}")
         return done("ok")
 
-    def confirm(self, plan_id: str) -> dict:
-        step = self.pending.pop(plan_id, None)
+    def confirm(self, plan_id: str, code: str = "") -> dict:
+        step = self.pending.get(plan_id)
         if not step:
             return {"status": "refused", "refusal_code": "plan_not_found"}
-        return {"status": "execute", "plan_id": plan_id, **step}
+        if "code" in step and code != step["code"]:
+            return {"status": "blocked", "refusal_code": "verification_failed"}  # plan stays pending
+        self.pending.pop(plan_id)
+        return {"status": "execute", "plan_id": plan_id, "tool_name": step["tool_name"], "args": step["args"]}
 
 
 def make_handler(stub: Stub) -> type[BaseHTTPRequestHandler]:
@@ -109,6 +122,7 @@ def make_handler(stub: Stub) -> type[BaseHTTPRequestHandler]:
                     "body_has_token": "wa_pt_" in json.dumps(body),
                     "message": body.get("message", ""), "tool_results": len(body.get("tool_results") or []),
                     "url": (body.get("dom_snapshot") or {}).get("url", ""),
+                    "code": body.get("code"),
                 })
             return auth == f"Bearer {GOOD_TOKEN}"
 
@@ -140,7 +154,7 @@ def make_handler(stub: Stub) -> type[BaseHTTPRequestHandler]:
             if self.path == "/v1/chat":
                 return self._send(200, stub.reply(body))
             if self.path.startswith("/v1/confirm/"):
-                return self._send(200, stub.confirm(self.path.rsplit("/", 1)[1]))
+                return self._send(200, stub.confirm(self.path.rsplit("/", 1)[1], str(body.get("code") or "")))
             self._send(404, {"error": {"code": "not_found", "message": self.path}})
 
         def do_DELETE(self) -> None:  # noqa: N802

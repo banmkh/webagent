@@ -301,3 +301,63 @@ describe('loop: page re-read', () => {
     expect(d.calls.snapshot).toBe(1)
   })
 })
+
+describe('loop: L3 page step (fixed confirm code)', () => {
+  const l3card = {
+    status: 'needs_verification',
+    plan: { plan_id: 'P3', action_name: 'ui_click', sensitivity: 3, verification_channel: 'ui_fixed_code',
+      ui: { tool: 'ui_click', page: '/checkout', reason: 'danger_l3:pay',
+        elements: [{ target: 'e7', tag: 'button', type: 'button', role: '', label: 'Pay now', href: '', value: null }] } },
+  }
+
+  it('shows a verify card and never confirms by itself', async () => {
+    const d = new FakeDriver({ replies: [l3card] })
+    const s = await go(d, 'pay')
+    expect(s.phase).toBe('CARD')
+    expect(s.card?.verify).toBe(true)
+    expect(d.calls.confirm).toBe(0)
+    expect(d.calls.exec).toBe(0)
+  })
+
+  it('sends the typed code once and runs the frozen step', async () => {
+    const d = new FakeDriver({ replies: [l3card, done('Paid.')], confirmReplies: [execute('ui_click', { target: 'e7' }, 'P3')] })
+    let s = await go(d, 'pay')
+    s = await run(s, { type: 'confirm', code: '000000' }, d)
+    expect(d.codes).toEqual(['000000'])
+    expect(d.execs[0].frozen).toEqual([['e7', expect.any(String)]])
+    expect(s.phase).toBe('END')
+    // the code is never written to storage
+    expect(JSON.stringify(d.persisted)).not.toContain('000000')
+  })
+
+  it('a wrong code keeps the card live with an error; a retry can pass', async () => {
+    const d = new FakeDriver({
+      replies: [l3card, done('Paid.')],
+      confirmReplies: [{ status: 'blocked', refusal_code: 'verification_failed' }, execute('ui_click', { target: 'e7' }, 'P3')],
+    })
+    let s = await go(d, 'pay')
+    s = await run(s, { type: 'confirm', code: '123' }, d)
+    expect(s.phase).toBe('CARD')
+    expect(s.card?.error).toMatch(/000000/)
+    s = await run(s, { type: 'confirm', code: '000000' }, d)
+    expect(d.codes).toEqual(['123', '000000'])
+    expect(s.phase).toBe('END')
+  })
+
+  it('a lock-out ends the turn', async () => {
+    const d = new FakeDriver({ replies: [l3card], confirmReplies: [{ status: 'blocked', refusal_code: 'verification_locked' }] })
+    let s = await go(d, 'pay')
+    s = await run(s, { type: 'confirm', code: '1' }, d)
+    expect(s.phase).toBe('END')
+    expect(d.calls.exec).toBe(0)
+  })
+
+  it('an L2 card sends no code', async () => {
+    const card = { ...l3card, status: 'needs_confirmation' }
+    const d = new FakeDriver({ replies: [card, done()], confirmReplies: [execute('ui_click', { target: 'e7' }, 'P3')] })
+    let s = await go(d)
+    expect(s.card?.verify).toBeUndefined()
+    s = await run(s, { type: 'confirm', code: '000000' }, d)
+    expect(d.codes).toEqual([undefined])
+  })
+})

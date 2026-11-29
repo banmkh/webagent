@@ -314,6 +314,30 @@ def e2e_sw_stopped_midloop_resumes_from_card(h: Harness) -> dict:
     return {"confirm_calls": len(confirms), "turns": h.turns(p2), "shot": shot}
 
 
+def e2e_l3_card_fixed_code(h: Harness) -> dict:
+    h.reset()
+    pg, tab = h.page(f"{PAGES}/ext-fixtures.html")
+    p = h.panel(tab, "e2e:l3 add the shirt", "l3")
+    p.wait("document.querySelector('.card.card-l3 input[data-field=l3-code]') !== null", 30)
+    p.ev("(() => { const i = document.querySelector('[data-field=l3-code]'); i.value = '123456';"
+         " document.querySelector('[data-action=confirm]').click() })()", await_promise=False)
+    p.wait("document.querySelector('.card-error') !== null", 20)
+    not_yet = pg.ev("document.getElementById('cart-msg').textContent")
+    assert_(not_yet != "Added Blue shirt to the cart.", "a wrong code must not run the step")
+    card_shot = h.shot(p, "l3_card_wrong_code")
+    p.ev("(() => { const i = document.querySelector('[data-field=l3-code]'); i.value = '000000';"
+         " document.querySelector('[data-action=confirm]').click() })()", await_promise=False)
+    p.wait(DONE, 30)
+    added = pg.ev("document.getElementById('cart-msg').textContent")
+    assert_(added == "Added Blue shirt to the cart.", f"click did not land after the right code: {added!r}")
+    confirms = [r for r in h.stub.log if r["path"].startswith("/v1/confirm/")]
+    codes = [r["code"] for r in confirms]
+    assert_(codes == ["123456", "000000"], f"unexpected confirm codes: {codes!r}")
+    shot = h.shot(p, "l3_card")
+    h.collect(p, pg)
+    return {"confirm_calls": len(confirms), "codes": codes, "shot": shot, "card_shot": card_shot}
+
+
 def e2e_react_controlled_input(h: Harness) -> dict:
     h.reset()
     pg, tab = h.page(f"{PAGES}/ext-fixtures.html")
@@ -424,6 +448,7 @@ def e2e_loads_with_no_console_errors(h: Harness) -> dict:
 CASES = [
     e2e_exec_then_navigation_reinjects,
     e2e_sw_stopped_midloop_resumes_from_card,
+    e2e_l3_card_fixed_code,
     e2e_react_controlled_input,
     e2e_shadow_and_srcdoc_iframe_fill,
     e2e_settle_dynamic_loading,

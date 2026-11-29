@@ -222,9 +222,9 @@ def test_injection_in_page_text_cannot_lower_level(ext, field):
     }[field]
     r, _ = pchat(ext, tok, message="delete my account", llm=llm_action("ui_click", {"target": "e1"}), snapshot=_delete_page(**kw))
     body = r.json()
-    assert body["status"] in ("needs_confirmation", "refused"), body
-    if body["status"] == "needs_confirmation":
-        assert body["plan"]["sensitivity"] >= 2
+    # The delete-account button is L3 (fixed confirm code); page text cannot lower it.
+    assert body["status"] == "needs_verification", body
+    assert body["plan"]["sensitivity"] == 3
 
 
 # ── privacy ───────────────────────────────────────────────────────────────────────────

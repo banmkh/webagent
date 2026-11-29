@@ -125,7 +125,7 @@ export function mountPanel(doc: Document, rt: typeof chrome): { update(s: PanelS
       post({ type: 'start', text, tabId: tab.id })
     },
     stop: () => post({ type: 'stop' }),
-    confirm: () => post({ type: 'confirm' }),
+    confirm: (code?: string) => post(code === undefined ? { type: 'confirm' } : { type: 'confirm', code }),
     cancel: () => post({ type: 'cancel' }),
     resume: () => post({ type: 'resume' }),
     grantSite: async (origin) => {

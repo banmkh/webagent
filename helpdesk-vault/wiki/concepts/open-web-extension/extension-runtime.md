@@ -1,7 +1,7 @@
 ---
 type: concept
 tags: [extension, open-web, mv3, service-worker, content-script, loop, security, e2e]
-updated: 2026-11-24
+updated: 2026-11-29
 status: current
 sources: ["extension/public/manifest.json", "extension/src/service-worker.ts", "extension/src/loop.ts", "extension/src/content.ts", "extension/src/settle.ts", "extension/src/challenge.ts", "extension/src/denylist.ts", "extension/src/api.ts", "extension/src/panel-view.ts", "extension/src/sidepanel.ts", "extension/src/options.ts", "scripts/ext_e2e.py", "scripts/ext_e2e_stub.py"]
 ---
@@ -41,6 +41,7 @@ sources: ["extension/public/manifest.json", "extension/src/service-worker.ts", "
   - bubbles with a bot avatar and a step timeline;
   - a typing indicator (not a `.turn`) and citation chips;
   - icon cards for confirm and hand-off, plus a rounded composer with a send/stop button.
+  - since 2026-11-29 a "Critical step (L3)" card for payment / password-change / delete-account steps: a code box where the user types `000000`; a wrong code keeps the card with an error, too many wrong codes end the turn ([[wiki/concepts/dom-agent/level-rules]]).
 - **Icons.** They come from fixed SVG path data built with `createElementNS`; there is still no `innerHTML` anywhere.
 - **Colours** (`theme.ts`): six preset gradients or any custom accent (its partner is rotated 40° in hue), plus Auto / Light / Dark.
   - Header ink is chosen for the best worst-case contrast across both gradient ends; every preset keeps at least 3:1 (tested).

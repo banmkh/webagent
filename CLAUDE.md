@@ -32,6 +32,9 @@ can never set or downgrade it:
 - **L1 autonomous** — executes immediately (info Q&A, navigation, search).
 - **L2 sensitive** — pauses for explicit confirmation (profile/data edits).
 - **L3 critical** — consequence breakdown + locked two-step verification (checkout, payment, deletion).
+  On the **page (UI) path** an L3 step is confirmed by typing the **fixed code `000000`** in every
+  environment (owner decision 2026-11-29, `guardrails.UI_L3_CODE`) — a typed confirmation, not a second
+  factor. The host-delivered one-time code stays the only real second factor (API path).
 
 ## 4. Host Communication & MCP
 How the co-pilot reaches the host website — decided, and what is explicitly out of scope.
@@ -40,8 +43,9 @@ How the co-pilot reaches the host website — decided, and what is explicitly ou
   calls to the host's own API at `HOST_API_BASE_URL` (`src/copilot/actions.py`). Primary path for any
   host action that maps to a native API.
 - **DOM-agent UI steps (built, opt-in, 2026-10-29):** for actions with no API the widget sends a page
-  `dom_snapshot`; the **server plans** one `ui_click`/`ui_fill`/`ui_select` (level L1/L2/refuse from element
-  structure, never L3) and the **widget executes** it in the user's session (`adapter="ui"`, zero server
+  `dom_snapshot`; the **server plans** one `ui_click`/`ui_fill`/`ui_select` (level L1/L2/L3/refuse from element
+  structure; L3 = payment / password change / account deletion, confirmed with the fixed code `000000`;
+  secret fields and forbidden guide entries still refuse) and the **widget executes** it in the user's session (`adapter="ui"`, zero server
   HTTP). Needs `COPILOT_UI_AGENT_ENABLED` + `data-ui-agent`. Optional tighten-only Host UI Guide. See
   `helpdesk-vault/wiki/concepts/dom-agent.md`, `helpdesk-vault/wiki/concepts/dom-agent/host-ui-guide.md`.
 - **Open-web extension (in progress, local stack, 2026-11-20):** a Chrome MV3 extension brings the DOM agent to
@@ -67,6 +71,9 @@ How the co-pilot reaches the host website — decided, and what is explicitly ou
 - **Security invariants** (see `helpdesk-vault/plans/slice-1-reviews/security_review.md`): level non-downgrade;
   IDOR/scope-widening arg rejection (identifiers only from `ActionBuildCtx`, never LLM args); fresh-context
   re-derive on confirm; single-use plan claim; L3 second-factor lock. Do not weaken these.
+  Owner-approved exception (2026-11-29): an L3 **page** step (adapter `ui`) is unlocked by the fixed code
+  `000000` in every environment instead of being refused; it keeps verify-before-claim, the attempt cap,
+  single-use claim and the confirm-time level re-derive.
 - **Never trust caller-supplied identity without the auth gate.** `session_ref`/`user_ref` are only trusted
   behind the `COPILOT_SERVICE_TOKEN` gate or an upstream auth proxy — or come from a personal `wa_pt_` token
   resolved by `principal.py` (extension; the token, never the body, decides session and user).

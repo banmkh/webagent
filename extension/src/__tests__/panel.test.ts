@@ -36,6 +36,31 @@ describe('panel view', () => {
     expect((root.querySelector('textarea[name="message"]') as HTMLTextAreaElement).disabled).toBe(true)
   })
 
+  it('L3 card asks for the fixed code and sends what was typed', () => {
+    const a = actions()
+    const root = view({
+      card: { planId: 'P3', tool: 'ui_click', page: '/checkout', reason: 'danger_l3:pay', verify: true,
+        elements: [{ target: 'e7', label: 'Pay now', value: null }] },
+    }, a)
+    const card = root.querySelector('.card.card-l3')!
+    expect(card.textContent).toContain('000000')
+    const input = card.querySelector('input[data-field="l3-code"]') as HTMLInputElement
+    input.value = '000000'
+    click(root, 'confirm')
+    expect(a.confirm).toHaveBeenCalledWith('000000')
+    input.value = '111111'
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }))
+    expect(a.confirm).toHaveBeenLastCalledWith('111111')
+  })
+
+  it('L3 card shows a wrong-code error', () => {
+    const root = view({
+      card: { planId: 'P3', tool: 'ui_click', page: '/checkout', reason: 'r', verify: true, error: 'Wrong code. Type 000000 to confirm.',
+        elements: [{ target: 'e7', label: 'Pay now', value: null }] },
+    })
+    expect(root.querySelector('.card-error')!.textContent).toMatch(/Wrong code/)
+  })
+
   it('panel renders answer as text (html and markdown image inert)', () => {
     const evil = '<img src=x onerror="alert(1)"> ![t](https://evil.example/p.png) <script>x()</script>'
     const root = view({ turns: [{ role: 'assistant', text: evil, citations: [{ title: '<b>T</b>', source: 'javascript:alert(1)' }] }] })

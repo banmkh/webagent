@@ -5,8 +5,10 @@ answer with `ui_click` / `ui_fill` / `ui_select` on an element ref from THAT sna
 bound to a frozen per-step `Action` (adapter="ui") whose level is decided here from the element's
 STRUCTURE (tag / type / form / href), never from what the LLM or the page claims:
 
-* a label can only RAISE a level or refuse (danger / sensitive phrases);
+* a label can only RAISE a level or refuse (danger phrases → L3, sensitive fields → refuse);
 * an operator UiGuide can only RAISE a level or refuse (never lower);
+* an L3 step (payment, password change, account deletion) is planned, and its confirm needs the
+  fixed UI code `guardrails.UI_L3_CODE` (2026-11-29; before that it was refused);
 * nothing in the snapshot can produce a level below the structural base (S1).
 
 The snapshot and every label in it is untrusted page data. It is EPHEMERAL (request-only state,
@@ -285,7 +287,7 @@ SENSITIVE_TOKENS = frozenset(
     "card cardnumber ccnumber cc cvc cvv csc iban ssn otp pin password passwd pwd passcode".split()
 )
 _SENSITIVE_PHRASES = _phrases("mật khẩu,security code,one time code")
-_REFUSE_PHRASES = _phrases(
+_REFUSE_PHRASES = _phrases(  # L3-class phrases (named before 2026-11-29, when they refused)
     "pay,payment,pay now,thanh toán,change password,đổi mật khẩu,delete account,remove account,"
     "close account,xóa tài khoản,xoá tài khoản"
 )
@@ -511,7 +513,7 @@ def evaluate_element(
     guide: Any,
     user_texts: list[str] | None,
 ) -> tuple[int, str]:
-    """Decide one element's level (1 or 2) or raise UiRefusal. §3 of the plan.
+    """Decide one element's level (1, 2 or 3) or raise UiRefusal. §3 of the plan.
 
     `value` / `user_texts` None skips S3 (the confirm-time re-derive has no user turn).
     Precedence: the first refusal wins; otherwise level = max of every applicable row.
@@ -549,18 +551,25 @@ def evaluate_element(
     # "card" alone is checked only on what the user SEES or where it goes (label, link/form
     # target), not on developer naming: shops mark every product tile data-testid="product-card" /
     # class "card", which refused opening any product (ShopTest, 2026-11-23). "Add gift card",
-    # "/account/cards" still refuse; payment words still refuse via _REFUSE_PHRASES on all fields.
+    # "/account/cards" are still L3; payment words are L3 via _REFUSE_PHRASES on all fields.
     seen = _norm(" ".join(str(el.get(k, "")) for k in ("label", "href_route", "action_route")))
+    # Since 2026-11-29 an L3-class step is no longer refused: it becomes L3 and its confirm needs
+    # the fixed UI code (guardrails.UI_L3_CODE). Recorded here, applied after the refusals below.
+    l3_reason = ""
     hit = _first_match(danger, _REFUSE_PHRASES) or (None if is_field else _first_match(seen, _CARD_PHRASE))
     if hit:
-        raise UiRefusal("ui_level_refused", f"danger_l3:{hit}")
-    if _DELETE_TOKENS & set(danger.split()) and (" account " in danger or _ACCOUNT_PHRASE in danger):
-        raise UiRefusal("ui_level_refused", "danger_l3:delete_account")
-    # R7 — guide L3 / forbidden elements
+        l3_reason = f"danger_l3:{hit}"
+    elif _DELETE_TOKENS & set(danger.split()) and (" account " in danger or _ACCOUNT_PHRASE in danger):
+        l3_reason = "danger_l3:delete_account"
+    # R7 — guide forbidden elements refuse; guide L3 elements are L3
     guide_entries = getattr(guide, "sensitive_elements", ()) or ()
     for entry in guide_entries:
-        if entry.level in ("L3", "forbidden") and _guide_match(entry, el, page_route):
-            raise UiRefusal("ui_level_refused", f"guide:{entry.level}")
+        if not _guide_match(entry, el, page_route):
+            continue
+        if entry.level == "forbidden":
+            raise UiRefusal("ui_level_refused", "guide:forbidden")
+        if entry.level == "L3" and not l3_reason:
+            l3_reason = "guide:L3"
 
     # Levels: S1 structural base, then rows that can only raise.
     level, reason = _structural_click_level(el, snapshot) if tool == "ui_click" else (1, "select" if tool == "ui_select" else "field_fill")
@@ -570,6 +579,8 @@ def evaluate_element(
         if new > level:
             level, reason = new, why
 
+    if l3_reason:
+        raise_to(3, l3_reason)
     phrase = _first_match(danger, _L2_PHRASES)
     if phrase:
         raise_to(2, f"danger_pattern:{phrase}")
@@ -952,7 +963,7 @@ def action_from_ui_snapshot(spec: dict[str, Any], guide: Any) -> Action:
         stored = int(spec["level"])
         origin = str(spec["origin"])
         route = str(spec.get("page_route", ""))
-        if spec.get("kind") != "ui" or name not in UI_TOOL_NAMES or not elements or stored not in (1, 2):
+        if spec.get("kind") != "ui" or name not in UI_TOOL_NAMES or not elements or stored not in (1, 2, 3):
             raise KeyError("malformed ui spec")
     except (KeyError, TypeError, ValueError) as exc:
         raise UiRefusal("unknown_action", "malformed_spec") from exc

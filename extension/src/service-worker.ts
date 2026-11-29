@@ -165,7 +165,9 @@ const REFUSAL_TEXT: Record<string, string> = {
   ui_origin_denied: 'WebAgent does not work on this site.',
   ui_challenge_page: 'This page asks for human verification. Please complete it yourself.',
   ui_sensitive_field: 'This field needs you (password, card or code).',
-  ui_level_refused: 'That action is not allowed for the assistant (payment, deleting the account, passwords).',
+  ui_level_refused: 'That action is blocked for the assistant on this site.',
+  verification_failed: 'Wrong confirmation code.',
+  verification_locked: 'Too many wrong codes — the step was cancelled. Please ask again.',
   ui_cross_origin: 'That link leads to another website, which the assistant will not open.',
   quota_exceeded: 'You have reached today’s limit.',
   unknown_action: 'I could not find a step for that on this page. Could you say it more precisely?',
@@ -360,7 +362,7 @@ function driverFor(tabId: number, nonce: string, client: Api): Driver {
       return { origin: originOf(tab.url), url: tab.url ?? '' }
     },
     chat: (body, cid) => client.chat(body, cid),
-    confirm: (planId, cid) => client.confirm(planId, cid),
+    confirm: (planId, cid, code) => client.confirm(planId, cid, code),
     async persist(s) {
       await chrome.storage.session.set({ [`loop:${tabId}`]: persistable(s) })
     },
@@ -608,7 +610,7 @@ export async function handle(cmd: PanelCommand): Promise<void> {
       break
     case 'confirm':
       ;(await api()).events([{ kind: 'confirm_click', ts: Date.now(), data: {} }])
-      await drive({ type: 'confirm' })
+      await drive({ type: 'confirm', code: typeof cmd.code === 'string' ? cmd.code.slice(0, 16) : undefined })
       return
     case 'cancel':
       await drive({ type: 'cancel' })

@@ -35,7 +35,7 @@ export type CsResponse =
 export type PanelCommand =
   | { type: 'hello'; tabId?: number }
   | { type: 'start'; text: string; tabId: number; runId?: string }
-  | { type: 'confirm' }
+  | { type: 'confirm'; code?: string }
   | { type: 'cancel' }
   | { type: 'resume' }
   | { type: 'stop' }
@@ -74,6 +74,10 @@ export interface CardView {
   page: string
   reason: string
   elements: Array<{ target: string; label: string; value: string | null }>
+  // L3 page step (payment, account deletion, password change): the confirm needs the fixed
+  // code the server accepts (UI_L3_CODE, "000000"). `error` is set after a wrong code.
+  verify?: boolean
+  error?: string
 }
 
 export type Rating = 'up' | 'down'

@@ -35,8 +35,10 @@ from copilot.actions import (
 )
 from copilot.config import load_config
 from copilot.guardrails import (
+    UI_L3_CODE,
     ChallengeVerifier,
     DevStubVerifier,
+    FixedCodeVerifier,
     VerificationError,
     enforce_verification,
 )
@@ -319,6 +321,7 @@ async def run_confirm(
        — never the stored method/path/body.
     4. Level non-downgrade — sensitivity read from registry, not the stored int.
     5. Dev mode gate — outside dev_mode, L3 hard-refuses instead of using stub verifier.
+       Exception: an L3 PAGE step (adapter="ui") needs the fixed code UI_L3_CODE in every mode.
     """
     cfg = load_config()  # Single load; reused throughout.
     session_ref = host_context.get("session_ref", "")
@@ -355,7 +358,23 @@ async def run_confirm(
     # retry with the correct code on the same plan_id.
     if registered_sensitivity == SensitivityLevel.L3_CRITICAL:
         verify_hash = str(plan_dict.get("verify_hash") or "")
-        if verify_hash:
+        if action.adapter == "ui":
+            # L3 PAGE step (owner decision 2026-11-29): confirmed by typing the fixed code
+            # UI_L3_CODE in every environment — no host delivers a code on this path. Same
+            # verify-before-claim order and attempt cap as a real challenge.
+            if not FixedCodeVerifier(UI_L3_CODE).verify(code or ""):
+                try:
+                    attempts = await store.record_verify_failure(plan_id, session_ref)
+                except PlanNotFound:
+                    return AgentResult(status=STATUS_REFUSED, refusal_code="plan_not_found")
+                if attempts >= cfg.verify_max_attempts:
+                    try:
+                        await store.claim_plan(plan_id, session_ref)  # burn: single-use consumed
+                    except (PlanNotFound, PlanConflict):
+                        pass
+                    return AgentResult(status=STATUS_BLOCKED, refusal_code="verification_locked")
+                return AgentResult(status=STATUS_BLOCKED, refusal_code="verification_failed")
+        elif verify_hash:
             # REAL second factor: a one-time challenge was minted for this plan and
             # delivered out-of-band by the host (app.py X-Copilot-Challenge). Compare
             # against the stored digest; count failures; burn the plan at the cap so

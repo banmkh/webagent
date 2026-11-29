@@ -3,12 +3,14 @@
 evaluate(action) → GuardDecision
 enforce_verification(level, code, verifier) → None | raises VerificationError
 
-SecondFactorVerifier is a Protocol with two implementations:
+SecondFactorVerifier is a Protocol with three implementations:
 - ChallengeVerifier — the REAL second factor: a random one-time code minted per L3
   plan, stored only as an HMAC on the plan row, delivered to the user out-of-band
   by the trusted host backend (see app.py X-Copilot-Challenge), attempt-limited.
 - DevStubVerifier — DEV-ONLY static code from config (local testing without a
   delivery channel; ignored outside dev mode).
+- FixedCodeVerifier(UI_L3_CODE) — L3 PAGE steps (adapter="ui"), every environment: a typed
+  confirmation with the fixed code "000000", not a second factor.
 """
 
 import hashlib
@@ -69,6 +71,26 @@ def hash_challenge(code: str, session_ref: str, pepper: str) -> str:
     stopped by the attempt limit."""
     msg = f"{session_ref}:{code}".encode()
     return hmac.new((pepper or "dev-pepper").encode(), msg, hashlib.sha256).hexdigest()
+
+
+# L3 steps on the PAGE path (DOM agent / extension, adapter="ui") have no host to deliver a
+# one-time code, so since 2026-11-29 (owner decision) they are confirmed by typing this FIXED code,
+# in every environment. It is a typed confirmation that anyone can know, not a second factor; the
+# host-delivered challenge above stays the only real second factor (API path).
+UI_L3_CODE = "000000"
+
+
+class FixedCodeVerifier:
+    """Accepts exactly one fixed code (constant-time compare; whitespace inside is ignored)."""
+
+    def __init__(self, expected: str) -> None:
+        self._expected = expected
+
+    def verify(self, code: str) -> bool:
+        if not code or not self._expected:
+            return False
+        normalized = "".join(code.split())
+        return hmac.compare_digest(normalized.encode(), self._expected.encode())
 
 
 class ChallengeVerifier:

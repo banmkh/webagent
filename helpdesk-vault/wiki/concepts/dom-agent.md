@@ -1,14 +1,14 @@
 ---
 type: concept
 tags: [dom-agent, ui-steps, widget, sensitivity, ui-guide, webagent]
-updated: 2026-10-29
+updated: 2026-11-29
 status: current
 sources: ["src/copilot/ui_agent.py", "src/copilot/nodes/plan.py", "src/copilot/graph.py", "widget/src/dom-snapshot.ts", "widget/src/dom-actions.ts", "widget/src/ui-agent.ts", "helpdesk-vault/plans/dom-agent-ui-steps.md"]
 ---
 
 # DOM agent — the server plans one page step, the widget performs it
 
-**TL;DR:** WebAgent's second execution path. The widget snapshots the page's interactive elements; the server plans ONE `ui_click` / `ui_fill` / `ui_select` on a ref from that snapshot, decides its level (L1, L2 or refused) from element *structure*, and the widget performs it in the user's own session. Off unless `COPILOT_UI_AGENT_ENABLED=true` + `data-ui-agent="true"` + a `dom_snapshot` is sent.
+**TL;DR:** WebAgent's second execution path. The widget snapshots the page's interactive elements; the server plans ONE `ui_click` / `ui_fill` / `ui_select` on a ref from that snapshot, decides its level (L1, L2, L3 or refused) from element *structure*, and the widget performs it in the user's own session. Since 2026-11-29 payment / password-change / delete-account steps are **L3**: the user types the fixed code `000000` to confirm (not a second factor; see [[wiki/concepts/dom-agent/level-rules]]). Off unless `COPILOT_UI_AGENT_ENABLED=true` + `data-ui-agent="true"` + a `dom_snapshot` is sent.
 
 ```
 widget: takeSnapshot → POST /v1/chat {dom_snapshot, tool_results[0..k-1]}     (widget/src/ui-agent.ts:135)
@@ -17,7 +17,7 @@ widget: executeUiStep (origin, ref alive, preimage, not widget, not sensitive) �
 confirm: /v1/confirm re-derives level from frozen spec + CURRENT guide, claims plan, returns execute (zero HTTP)
 ```
 
-- [[wiki/concepts/dom-agent/level-rules]] — R1–R7 refusals, S1–S4 level rows, refusal codes
+- [[wiki/concepts/dom-agent/level-rules]] — R1–R7 refusals and L3 rows, S1–S4 level rows, refusal codes, the fixed L3 code
 - [[wiki/concepts/site-profile]] — the optional operator `ui_guide` (tighten-only); partner how-to `helpdesk-vault/wiki/concepts/dom-agent/host-ui-guide.md`
 - Code: `ui_agent.py:373` `evaluate_element`, `:586` `bind_step`, `:663` `action_from_ui_snapshot`, `:66` `origin_allowed` (single origin seam); `dom-snapshot.ts:225`, `dom-actions.ts:114`
 - [[wiki/security/guardrails]] — invariants; [[wiki/concepts/tool-chaining]] — the reused `tool_results` loop (cap 8)

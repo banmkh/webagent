@@ -92,6 +92,10 @@ def respond_node(state: CopilotState) -> CopilotState:
             "verification_required": True,
             "editable_args": _editable_args_for(plan.get("action_name"), state.get("tools")),
         }
+        if plan.get("ui"):
+            # An L3 page step (confirmed with the fixed UI code): the client shows the frozen step.
+            client_plan["ui"] = plan["ui"]
+            client_plan["editable_args"] = []
         result = AgentResult(
             status=STATUS_NEEDS_VERIFICATION, plan=client_plan, chain=bool(state.get("chain"))
         )

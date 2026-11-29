@@ -77,6 +77,29 @@ describe('runUiLoop', () => {
     expect(api.chat.mock.calls[1][3]).toMatchObject({ tool_results: [{ plan_id: 'pc' }] })
   })
 
+  it('an L3 page step (needs_verification) also pauses with a frozen pendingPlan', async () => {
+    document.body.innerHTML = '<button type="button" id="b">Pay now</button><div id="copilot-host-root"><button>Widget</button></div>'
+    const card: AgentResult = {
+      status: 'needs_verification',
+      plan: {
+        action_name: 'ui_click', action_args: {}, sensitivity: '3', plan_id: 'p3', verification_required: true,
+        verification_channel: 'ui_fixed_code',
+        ui: { tool: 'ui_click', page: '/', reason: 'danger_l3:pay', elements: [{ target: 'e1', tag: 'button', type: 'button', role: '', label: 'Pay now', href: '', value: null }] },
+      },
+    }
+    const api = fakeApi([card, { status: 'done', answer: 'paid' }])
+    const clicks = vi.fn()
+    document.getElementById('b')!.addEventListener('click', clicks)
+    const first = await runUiLoop(createUiContext('pay', []), deps(api))
+    expect(first.result.status).toBe('needs_verification')
+    expect(first.ctx.pendingPlan?.planId).toBe('p3')
+    expect(first.ctx.pendingPlan?.frozen.get('e1')).toBe('button|button||Pay now|')
+    expect(clicks).not.toHaveBeenCalled()
+    const second = await resumeAfterConfirm(first.ctx, { status: 'execute', tool_name: 'ui_click', args: { target: 'e1' }, plan_id: 'p3' }, deps(api))
+    expect(clicks).toHaveBeenCalledOnce()
+    expect(second.result).toEqual({ status: 'done', answer: 'paid' })
+  })
+
   it('confirmed step is refused when the element no longer matches the frozen preimage', async () => {
     const card: AgentResult = {
       status: 'needs_confirmation',

@@ -1,7 +1,7 @@
 ---
 type: guide
 tags: [dom-agent, host-ui-guide, partner, how-to]
-updated: 2026-11-20
+updated: 2026-11-29
 status: current
 sources: ["src/copilot/site_profile.py", "src/copilot/ui_agent.py", "src/copilot/ui_origin.py", "src/copilot/app.py"]
 ---
@@ -44,7 +44,7 @@ overwritten.
 
 ## Tighten-only
 
-- `L2` makes matching elements ask the user to confirm. `L3` and `forbidden` make them refused.
+- `L2` makes matching elements ask the user to confirm. `L3` makes them an L3 step (since 2026-11-29: the user types the fixed code `000000` to confirm). `forbidden` makes them refused.
 - `L1` is accepted but has **no effect**: a guide can never lower a level the server derived from
   the element's structure and label.
 - `forbidden_paths` refuse any link, form action or page route that starts with the path.

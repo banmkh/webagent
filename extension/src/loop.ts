@@ -7,6 +7,8 @@
 //  → CHAT ─execute ui_*→ EXEC → SETTLE ─same doc→ SNAPSHOT(k+1)
 //                                   └navigated→ AWAIT_LOAD ─same origin→ SNAPSHOT │ other → STOPPED origin_left
 //  CHAT → needs_confirmation → CARD ─confirm→ CONFIRMING → EXEC(frozen)
+//  CHAT → needs_verification (L3 page step) → CARD(verify) ─confirm+code→ CONFIRMING → EXEC(frozen)
+//                                                       └wrong code→ CARD(verify, error)
 //  CHAT → refused ui_sensitive_field → PAUSE handoff(sensitive_field); anything else terminal → END
 //  k == maxSteps → STOPPED step_limit; 2 × no effect → STOPPED no_effect; errors → STOPPED <reason>
 //
@@ -64,7 +66,7 @@ export type LoopEvent =
   | { type: 'navigated'; url: string }
   | { type: 'loaded'; origin: string; url: string }
   | { type: 'load_timeout' }
-  | { type: 'confirm' }
+  | { type: 'confirm'; code?: string }
   | { type: 'cancel' }
   | { type: 'resume' }
   | { type: 'stop' }
@@ -77,7 +79,7 @@ export type Cmd =
   | { do: 'exec'; step: Step }
   | { do: 'settle'; hint: Effect }
   | { do: 'await_load' }
-  | { do: 'confirm'; planId: string; cid: string }
+  | { do: 'confirm'; planId: string; cid: string; code?: string }
   | { do: 'none' }
 
 export interface Transition {
@@ -134,6 +136,7 @@ function cardFrom(result: AgentResult): CardView & { frozen: Array<[string, stri
       value: typeof e.value === 'string' ? e.value : null,
     })),
     frozen: frozenFrom(result),
+    verify: result.status === 'needs_verification' ? true : undefined,
   }
 }
 
@@ -168,8 +171,12 @@ function onResult(s: LoopState, result: AgentResult): Transition {
     }
     return { state: { ...s, phase: 'EXEC', step, card: undefined, result: undefined }, cmd: { do: 'exec', step } }
   }
-  if (status === 'needs_confirmation' && (result.plan as Record<string, unknown> | undefined)?.ui) {
+  if ((status === 'needs_confirmation' || status === 'needs_verification') && (result.plan as Record<string, unknown> | undefined)?.ui) {
     return { state: { ...s, phase: 'CARD', card: cardFrom(result), result }, cmd: NONE }
+  }
+  // A wrong L3 code leaves the plan pending server-side (below the attempt cap): keep the card live.
+  if (s.phase === 'CONFIRMING' && s.card?.verify && status === 'blocked' && result.refusal_code === 'verification_failed') {
+    return { state: { ...s, phase: 'CARD', card: { ...s.card, error: 'Wrong code. Type 000000 to confirm.' } }, cmd: NONE }
   }
   if (status === 'refused' && result.refusal_code === 'ui_sensitive_field') {
     return {
@@ -249,7 +256,13 @@ export function nextAction(s: LoopState, e: LoopEvent, maxSteps = MAX_STEPS): Tr
     case 'CARD':
       if (e.type === 'cancel') return { state: { ...s, phase: 'END', card: undefined, stop: 'cancelled' }, cmd: NONE }
       if (e.type !== 'confirm' || !s.card) return { state: s, cmd: NONE }
-      return { state: { ...s, phase: 'CONFIRMING' }, cmd: { do: 'confirm', planId: s.card.planId, cid: cid(s) } }
+      // The code rides only on the command, never on the persisted state.
+      return {
+        state: { ...s, phase: 'CONFIRMING', card: { ...s.card, error: undefined } },
+        cmd: s.card.verify
+          ? { do: 'confirm', planId: s.card.planId, cid: cid(s), code: e.code ?? '' }
+          : { do: 'confirm', planId: s.card.planId, cid: cid(s) },
+      }
 
     case 'PAUSE':
       if (e.type === 'cancel') return { state: { ...s, phase: 'END', handoff: undefined, stop: 'cancelled' }, cmd: NONE }
@@ -331,7 +344,7 @@ export interface Driver {
   settle(hint: Effect): Promise<{ effect: Effect; url: string } | { navigated: string }>
   awaitLoad(): Promise<{ origin: string; url: string } | null>
   chat(body: ChatBody, cid: string): Promise<AgentResult>
-  confirm(planId: string, cid: string): Promise<AgentResult>
+  confirm(planId: string, cid: string, code?: string): Promise<AgentResult>
   persist(s: LoopState): Promise<void>
   emit(s: LoopState): void
   errorReason(err: unknown): StopReason
@@ -353,7 +366,7 @@ async function perform(cmd: Cmd, d: Driver): Promise<LoopEvent | null> {
       case 'chat':
         return { type: 'chat_result', result: await d.chat(cmd.body, cmd.cid) }
       case 'confirm':
-        return { type: 'chat_result', result: await d.confirm(cmd.planId, cmd.cid) }
+        return { type: 'chat_result', result: await d.confirm(cmd.planId, cmd.cid, cmd.code) }
       case 'exec': {
         const r = await d.exec(cmd.step)
         return 'navigated' in r ? { type: 'navigated', url: r.navigated } : { type: 'exec_done', ...r }

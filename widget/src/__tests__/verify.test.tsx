@@ -71,3 +71,45 @@ describe('L3 verify card retry semantics', () => {
     expect(screen.queryByRole('button', { name: 'Verify' })).not.toBeInTheDocument()
   })
 })
+
+describe('L3 page-step verify card (fixed code 000000)', () => {
+  const uiVerification: AgentResult = {
+    status: 'needs_verification',
+    plan: {
+      action_name: 'ui_click', action_args: { target: 'e7' }, sensitivity: '3', plan_id: 'plan-ui3',
+      consequences: ['Click "Pay now"'], verification_required: true, verification_channel: 'ui_fixed_code',
+      editable_args: [],
+      ui: { tool: 'ui_click', page: '/checkout', reason: 'danger_l3:pay',
+        elements: [{ target: 'e7', tag: 'button', type: 'button', role: '', label: 'Pay now', href: '', value: null }] },
+    },
+  }
+
+  function mount(confirm: ApiClient['confirm']) {
+    const api: ApiClient = {
+      chat: vi.fn(),
+      confirm,
+      revise: vi.fn(),
+      chatStream: async (_msg, _ctx, handlers) => handlers.onResult(uiVerification),
+    }
+    render(<CopilotWidget api={api} hostContext={hostContext} />)
+    fireEvent.click(screen.getByRole('button', { name: /Ask co-pilot/ }))
+    fireEvent.change(screen.getByPlaceholderText('Ask something…'), { target: { value: 'pay' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+  }
+
+  it('shows the fixed-code hint and the frozen element, and offers no Edit', async () => {
+    mount(vi.fn())
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Verify' })).toBeInTheDocument())
+    expect(screen.getByText(/Type 000000 to confirm/)).toBeInTheDocument()
+    expect(screen.getByText('Pay now')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull()
+  })
+
+  it('sends the typed code to /confirm', async () => {
+    const confirm = vi.fn().mockResolvedValue({ status: 'blocked', refusal_code: 'verification_locked' })
+    mount(confirm)
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Verify' })).toBeInTheDocument())
+    typeCodeAndVerify('000000')
+    await waitFor(() => expect(confirm).toHaveBeenCalledWith('plan-ui3', hostContext, '000000'))
+  })
+})

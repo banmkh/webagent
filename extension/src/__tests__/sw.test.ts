@@ -157,6 +157,26 @@ describe('service worker (in-process)', () => {
     expect(last().card).toBeNull()
   })
 
+  it('L3 verify card: the typed code reaches /v1/confirm, never storage', async () => {
+    await env.send({ type: 'login', username: 'an', password: 'right-password' })
+    env.replies.push({
+      status: 'needs_verification',
+      plan: { plan_id: 'P3', action_name: 'ui_click', sensitivity: 3, verification_channel: 'ui_fixed_code',
+        ui: { tool: 'ui_click', page: '/checkout', reason: 'danger_l3:pay',
+          elements: [{ target: 'e1', tag: 'button', type: 'button', role: '', label: 'Pay now', href: '', value: null }] } },
+    })
+    await env.send({ type: 'start', text: 'pay', tabId: 5 })
+    expect(last().card?.verify).toBe(true)
+    expect(env.fetches.some((f) => f.path.startsWith('/v1/confirm/'))).toBe(false)
+
+    env.replies.push({ status: 'execute', tool_name: 'ui_click', args: { target: 'e1' }, plan_id: 'P3' }, { status: 'done', answer: 'Done.' })
+    await env.send({ type: 'confirm', code: '000000' })
+    const sent = env.fetches.filter((f) => f.path === '/v1/confirm/P3')
+    expect(sent).toHaveLength(1)
+    expect(sent[0].body?.code).toBe('000000')
+    expect(last().card).toBeNull()
+  })
+
   it('service worker restart restores the card from session storage', async () => {
     await env.send({ type: 'login', username: 'an', password: 'right-password' })
     env.replies.push({
@@ -433,10 +453,13 @@ describe('fixed texts follow the request language', () => {
     await env.send({ type: 'login', username: 'an', password: 'right-password' })
     env.replies.push({ status: 'refused', refusal_code: 'ui_level_refused' })
     await env.send({ type: 'start', text: 'mở trang thanh toán giúp tôi', tabId: 5 })
-    expect(last().turns.at(-1)!.text).toBe('Trợ lý không được phép làm thao tác đó (thanh toán, xoá tài khoản, mật khẩu).')
+    expect(last().turns.at(-1)!.text).toBe('Trợ lý bị chặn làm thao tác đó trên trang này.')
     env.replies.push({ status: 'refused', refusal_code: 'ui_level_refused' })
     await env.send({ type: 'start', text: 'open the checkout page', tabId: 5 })
-    expect(last().turns.at(-1)!.text).toMatch(/^That action is not allowed/)
+    expect(last().turns.at(-1)!.text).toMatch(/^That action is blocked/)
+    env.replies.push({ status: 'blocked', refusal_code: 'verification_locked' })
+    await env.send({ type: 'start', text: 'thanh toán đơn hàng giúp tôi', tabId: 5 })
+    expect(last().turns.at(-1)!.text).toMatch(/^Nhập sai mã quá nhiều lần/)
   })
 })
 

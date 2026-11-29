@@ -543,6 +543,10 @@ def _mint_challenge(session_ref: str, cfg: Any) -> tuple[str, str]:
 def _stamp_verification_channel(result: AgentResult, code: str, cfg: Any) -> None:
     """Tell the widget how the user gets their code (presentation only)."""
     if result.status == STATUS_NEEDS_VERIFICATION and result.plan is not None:
+        if result.plan.get("ui"):
+            # An L3 page step: confirmed with the fixed code guardrails.UI_L3_CODE (run_confirm).
+            result.plan["verification_channel"] = "ui_fixed_code"
+            return
         result.plan["verification_channel"] = "host_delivered" if code else (
             "dev_code" if cfg.dev_mode else "unavailable"
         )
@@ -818,7 +822,8 @@ async def _chat_and_persist(
         cfg = load_config()
         internal_plan = final_state.get("plan") or {}
         verify_hash = ""
-        if result.status == STATUS_NEEDS_VERIFICATION and issue_challenge:
+        # An L3 PAGE step takes the fixed UI code, never a host-delivered challenge.
+        if result.status == STATUS_NEEDS_VERIFICATION and issue_challenge and internal_plan.get("adapter") != "ui":
             challenge_code, verify_hash = _mint_challenge(session_ref, cfg)
         try:
             plan_id = await store.create_plan(

@@ -82,9 +82,11 @@ export class FakeDriver implements Driver {
     this.cids.push(cid)
     return this.take(this.s.replies, 'chat reply')
   }
-  async confirm(_planId: string, cid: string) {
+  codes: Array<string | undefined> = []
+  async confirm(_planId: string, cid: string, code?: string) {
     this.calls.confirm++
     this.cids.push(cid)
+    this.codes.push(code)
     return this.take(this.s.confirmReplies, 'confirm reply')
   }
   async persist(s: LoopState) {
