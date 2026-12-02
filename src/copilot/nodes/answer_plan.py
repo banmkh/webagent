@@ -98,10 +98,11 @@ def offered_sources(state: CopilotState) -> tuple[str, ...]:
 
 
 def _ui_read_ok(state: CopilotState, ref: str) -> bool:
-    """A ui_read target must be a same-origin, same-tab link the server itself rates L1."""
+    """A ui_read target must be a same-origin link the server itself rates L1 (a new-tab link of
+    the same site opens in this tab)."""
     snapshot = state.get("dom_snapshot") or {}
     el = (snapshot.get("elements") or {}).get(ref)
-    if not el or el.get("tag") != "a" or el.get("target_blank") or el.get("in_form"):
+    if not el or el.get("tag") != "a" or el.get("in_form"):
         return False
     if not el.get("href_origin") or el["href_origin"] != snapshot.get("origin"):
         return False

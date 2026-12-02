@@ -163,8 +163,8 @@ def test_ui_read_opens_one_same_site_link_as_an_l1_click(ext):
     assert m.await_count == 1
 
 
-@pytest.mark.parametrize("ref", ["e3", "e4", "e5", "e99", ""])
-def test_ui_read_to_other_site_button_new_tab_or_unknown_is_dropped(ext, ref):
+@pytest.mark.parametrize("ref", ["e3", "e4", "e99", ""])
+def test_ui_read_to_other_site_button_or_unknown_is_dropped(ext, ref):
     tok = mint(ext)["token"]
     plan = {"steps": [{"source": "ui_read", "ref": ref}]}
     r, m = ask(ext, tok, "more about this?", q(plan), "A spring contest [s1].")

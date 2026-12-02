@@ -16,7 +16,7 @@ sources: ["src/copilot/ui_agent.py", "src/copilot/guardrails.py", "src/copilot/g
 |---|---|---|
 | R1 | target not in this request's snapshot | `ui_unknown_element` |
 | R2 | sensitive flag, password, `cc-*`/one-time autocomplete, card/otp/cvv name tokens | `ui_sensitive_field` |
-| R3 | cross-origin href/form action, `target=_blank`, `javascript:` etc. | `ui_cross_origin` |
+| R3 | cross-origin href/form action, `target=_blank`, `javascript:` etc. Extension (v2) only, 2026-12-03: a same-origin `<a target=_blank>` outside a form is allowed and opens in the current tab | `ui_cross_origin` |
 | R2b | a `ui_click` on the submit control of a form that holds an R2 field (same form action + method). Added 2026-11-21 after a bench run planned "Login" with the password still empty. The user types the secret and presses submit (`ui_agent.py` `_submits_secret_form`). | `ui_sensitive_field` |
 | R4 | tool/element mismatch, disabled, value too long, option missing. Extension (v2) only: `ui_fill` also fits a slider, with a plain number (else `slider_value`), at the level of a text fill; confirm re-runs the v2 rules through `page_v` in the frozen spec (2026-12-02) | `ui_invalid_step` |
 | R5, R7-forbidden | guide `forbidden_paths`, guide `forbidden` element | `ui_level_refused` |

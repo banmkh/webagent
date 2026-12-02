@@ -40,6 +40,9 @@ _RETRY_HINTS = {
     "already_sorted": "the list was just sorted by that column (the arrow next to its name: ▾ ▼ ↓ = highest first, "
                       "▴ ▲ ↑ = lowest first) and a second click REVERSES the order. If the user's order is the one "
                       "shown, finish with \"done\"; click it again only to reverse it",
+    "arg_keys": "its arguments do not fit that tool. ui_click takes only a target and also ticks a checkbox or opens "
+                "a tab; ui_select takes a target and a value and works only on a [select] element; ui_fill takes "
+                "fields. If the page already shows what the user asked for, answer \"done\" instead",
     "single_choice": "that dropdown holds only one option at a time; choose one",
     "slider_value": "a slider takes one plain number, e.g. \"2\"",
     "R3": "that link or form leaves this website, which is not allowed; use this site's own links, "
@@ -229,6 +232,11 @@ def plan_node(state: CopilotState) -> CopilotState:
             retry = _retry_after_mistake(state, action_name, action_args, refusal)
             if retry is not None:
                 return retry
+            done = [r["step"] for r in state.get("tool_results") or [] if r.get("step") and r.get("ok", True)]
+            if snapshot.get("v") == 2 and refusal.code in _RETRY_CODES and done:
+                # Wrong twice after real steps: say what was done and what the page shows, instead of
+                # ending a half-finished request on an error line.
+                return _ui_stop(state, "Done so far: " + "; ".join(done[-5:]) + ". Tell me what to do next.")
             return {**state, "status": STATUS_REFUSED, "refusal_code": refusal.code}
         # Never end the user's session unless they asked: seen live right after a log-in hand-off,
         # when the model clicked "Đăng xuất" on the page the user had just signed in to.

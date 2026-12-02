@@ -89,6 +89,7 @@ class DomRangeV2(BaseModel):
 class DomElementV2(DomElementModel):
     range: DomRangeV2 | None = None  # sliders only: the thumb's position, for the prompt
     multiple: bool = False  # <select multiple>: ui_select may set several options
+    on: bool = False  # a tick box / radio / switch / tab / toggle button that is on now
     region: int = Field(-1, ge=-1, le=MAX_REGIONS - 1)
     frame: int = Field(0, ge=0, le=15)
     in_shadow: bool = False
@@ -163,6 +164,7 @@ def parse_v2(raw: dict[str, Any], cfg: "Config", policy: "OriginPolicy") -> dict
             el["frame"] = m["frame"]
             el["in_shadow"] = m["in_shadow"]
             el["multiple"] = m["multiple"] and el["tag"].lower() == "select"
+            el["on"] = m["on"]
             if is_slider(el):
                 r = m.get("range") or {}
                 el["range"] = {k: r.get(k, "") for k in ("now", "min", "max") if _NUMBER.match(r.get(k, ""))}
@@ -272,6 +274,8 @@ def _element_suffix(el: dict[str, Any], snapshot: dict[str, Any] | None = None) 
     if ("?" not in str(el.get("href", "")) and str(el.get("tag", "")).lower() == "a" and el.get("href_route") and el.get("href_route") == snap.get("route")
             and el.get("href_origin", snap.get("origin")) == snap.get("origin")):
         parts.append("(links to this same page: opens nothing new)")
+    if el.get("on"):
+        parts.append("ON")
     if el.get("multiple"):
         parts.append("multi-choice")
     if el.get("range") is not None:

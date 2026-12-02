@@ -47,6 +47,7 @@ export interface LoopState {
   toolResults: ToolResult[]
   origin: string
   noEffect: number
+  stale?: number // planned steps in a row whose element had changed before they ran
   step?: Step
   card?: CardView & { frozen: Array<[string, string]> }
   handoff?: { reason: 'challenge' | 'sensitive_field'; detail: string }
@@ -86,6 +87,8 @@ export interface Transition {
   state: LoopState
   cmd: Cmd
 }
+
+const STALE_MAX = 2
 
 const NONE: Cmd = { do: 'none' }
 
@@ -234,6 +237,16 @@ export function nextAction(s: LoopState, e: LoopEvent, maxSteps = MAX_STEPS): Tr
       if (e.type === 'navigated') return { state: { ...s, phase: 'AWAIT_LOAD', lastUrl: e.url }, cmd: { do: 'await_load' } }
       if (e.type !== 'exec_done') return { state: s, cmd: NONE }
       if (!e.ok) {
+        // The element is not what the server saw (a counter in its label loaded, a re-render). Nothing
+        // was touched: look again and let the server plan afresh, with a new card if it needs one.
+        // Twice in a row at most, and it counts toward the step cap.
+        const stale = (s.stale ?? 0) + 1
+        if (e.abort === 'page_changed' && stale <= STALE_MAX && s.k + 1 < maxSteps) {
+          return {
+            state: { ...s, phase: 'SNAPSHOT', k: s.k + 1, stale, step: undefined, card: undefined, result: undefined },
+            cmd: { do: 'snapshot', query: s.message },
+          }
+        }
         return stopped(s, e.abort === 'refused_challenge' ? 'refused' : 'page_changed', { status: 'refused', refusal_code: `ui_${e.abort ?? 'invalid'}` })
       }
       return {
@@ -296,7 +309,7 @@ function afterStep(s: LoopState, effect: Effect, url: string, maxSteps: number):
     ...s.toolResults,
     { plan_id: s.step?.planId ?? '', tool_name: s.step?.tool ?? '', args: {}, ok: true, output: { outcome, url: path(url) } },
   ]
-  const next: LoopState = { ...s, k: s.k + 1, noEffect, toolResults, step: undefined, lastUrl: url, lastOutcome: undefined }
+  const next: LoopState = { ...s, k: s.k + 1, noEffect, stale: 0, toolResults, step: undefined, lastUrl: url, lastOutcome: undefined }
   if (noEffect >= 2) return stopped(next, 'no_effect', { status: 'done', answer: 'Stopped: the last two steps changed nothing on the page.' })
   if (next.k >= maxSteps) {
     return stopped(next, 'step_limit', { status: 'done', answer: `Stopped after ${maxSteps} steps (step limit).` })

@@ -359,3 +359,53 @@ def test_a_list_for_a_single_choice_dropdown_is_refused():
     with pytest.raises(ui_agent.UiRefusal) as e:
         ui_agent.bind_step("ui_select", {"target": "e1", "value": ["Ad hoc", "Binary search"]}, page, None, [MSG])
     assert e.value.reason == "single_choice"
+
+
+# ── same-origin links written target=_blank (live 👎 2026-12-03, a docs site's "Models") ──
+
+
+def test_same_site_new_tab_link_is_a_plain_link_in_v2_only(ext):
+    link = el("e1", "a", label="Models", href=f"{SITE}/models", target_blank=True)
+    body, _ = step(ext, mint(ext)["token"], "ui_click", {"target": "e1"}, contest_page(elements=[link]))
+    assert body["status"] == "execute" and body["args"] == {"target": "e1"}
+    v1 = ui_agent.parse_snapshot(contest_page(elements=[link]), load_config())
+    with pytest.raises(ui_agent.UiRefusal) as e:
+        ui_agent.bind_step("ui_click", {"target": "e1"}, v1, None, [])
+    assert e.value.code == "ui_cross_origin"
+
+
+def test_another_sites_new_tab_link_is_still_refused():
+    link = el("e1", "a", label="Models", href="https://other.example/models", target_blank=True)
+    page = {**ui_agent.parse_snapshot(contest_page(elements=[link]), load_config()), "v": 2}
+    with pytest.raises(ui_agent.UiRefusal) as e:
+        ui_agent.bind_step("ui_click", {"target": "e1"}, page, None, [])
+    assert e.value.code == "ui_cross_origin"
+
+
+def test_two_mistakes_after_real_steps_answer_from_the_page(ext):
+    from unittest.mock import AsyncMock, patch
+
+    tok = mint(ext)["token"]
+    first, _ = step(ext, tok, "ui_click", {"target": "e6"}, filter_page())
+    bad = llm_action("ui_select", {})
+    body = {"message": MSG, "host_context": HC, "dom_snapshot": filter_page(), "tool_results": [ok(first, "ui_click")]}
+    with patch("copilot.nodes.classify.llm.chat_completion", new_callable=AsyncMock) as m:
+        m.side_effect = [bad, bad, "Danh sách đã sắp xếp [s1]."]
+        r = ext.post("/v1/chat", json=body, headers=bearer(tok)).json()
+    assert r["status"] == "answered" and r["answer"] == "Danh sách đã sắp xếp [s1]."
+    assert "also ticks a checkbox" in json.dumps(m.await_args_list[1].args[0])
+
+
+def test_two_mistakes_on_the_first_step_are_still_a_refusal(ext):
+    bad = llm_action("ui_select", {})
+    r, _ = _chat(ext, mint(ext)["token"], [bad, bad])
+    assert r["refusal_code"] == "ui_invalid_step"
+
+
+def test_a_toggle_that_is_on_is_marked_for_the_model():
+    from copilot.ui_origin import OriginPolicy
+    from copilot.ui_page_model import parse_v2
+
+    raw = contest_page(elements=[{**el("e1", "span", role="checkbox", label="Image"), "on": True}, el("e2", "span", role="checkbox", label="Text")])
+    lines = {x.split(" ", 1)[0]: x for x in render_v2(parse_v2(raw, load_config(), OriginPolicy(mode="extension")), "n0nce").splitlines()}
+    assert " ON" in lines["e1"] and " ON" not in lines["e2"]

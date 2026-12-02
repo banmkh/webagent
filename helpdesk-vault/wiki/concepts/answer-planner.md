@@ -29,7 +29,7 @@ A host **tool** source is not offered yet: the extension has no host tools. It i
 
 ## Validation (the plan is untrusted: page text may have steered it)
 - Unknown or un-offered sources are dropped. At most 3 steps, at most 1 `ui_read`. The query is capped at 500 chars, at most 5 referents.
-- `ui_read` must target an `<a>` with the **same origin**, not `target=_blank`, not in a form, and the server's own `bind_step` must rate it **L1**. Anything else (buttons, other sites, new tabs, unknown refs, injected "ui_read e4") is dropped, never escalated.
+- `ui_read` must target an `<a>` with the **same origin**, not in a form (a same-site `target=_blank` link is allowed since 2026-12-03 and opens in the current tab), and the server's own `bind_step` must rate it **L1**. Anything else (buttons, other sites, new tabs, unknown refs, injected "ui_read e4") is dropped, never escalated.
 - An empty or invalid plan falls back to `[page, kb]`. No evidence → `I couldn't find that on this page.` with no generate call.
 
 ## Generation and citations (`generate._generate_from_evidence`)

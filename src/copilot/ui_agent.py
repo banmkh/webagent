@@ -612,6 +612,14 @@ def _value_from_user(value: str, user_texts: list[str]) -> bool:
     return False
 
 
+def _opens_in_same_tab(el: dict[str, Any], snapshot: dict[str, Any]) -> bool:
+    """Extension (v2): a same-origin link written target=_blank. The loop follows one tab, so the
+    executor opens it there; the effect is that of a plain same-origin link. Another origin, or the
+    embedded widget (v1), is refused as before."""
+    return bool(snapshot.get("v") == 2 and str(el.get("tag", "")).lower() == "a" and not el.get("in_form")
+                and el.get("href") and el.get("href_origin") == snapshot["origin"])
+
+
 def evaluate_element(
     tool: str,
     el: dict[str, Any] | None,
@@ -637,7 +645,7 @@ def evaluate_element(
     if (
         el.get("href_scheme", "") in _UNSAFE_SCHEMES
         or (el.get("href") and el.get("href_origin") != origin)
-        or el.get("target_blank")
+        or (el.get("target_blank") and not _opens_in_same_tab(el, snapshot))
         or (el.get("in_form") and el.get("form_action") and el.get("action_origin") != origin)
     ):
         raise UiRefusal("ui_cross_origin", "R3")
@@ -844,6 +852,8 @@ def ui_task_rules() -> str:
         "- Sort links and column headers: an arrow next to one (▾ ▼ ↓ = highest first, ▴ ▲ ↑ = lowest "
         "first) is the current order. If that is the order the user asked for, do not click it "
         "again: a second click reverses it.\n"
+        "- A tick box, tab or toggle marked ON is already chosen: do not click it again (that would turn "
+        "it off) unless the user wants it off.\n"
         "- A select marked multi-choice can hold several options (\"A or B\"): choose them in ONE "
         "ui_select whose value is a list, [\"A\",\"B\"]. The list replaces what was chosen before.\n"
         "- A range (from … to …) shown as sliders: an element marked \"slider\" is set with ui_fill "

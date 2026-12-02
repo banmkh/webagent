@@ -154,3 +154,40 @@ describe('multi-choice select', () => {
     expect(document.querySelector('select')!.value).toBe('3')
   })
 })
+
+describe('same-origin links that ask for a new tab', () => {
+  const click = async (href: string, widgets: boolean): Promise<{ out: unknown; target: string | null }> => {
+    document.body.innerHTML = `<a href="${href}" target="_blank">Models</a>`
+    const a = document.querySelector('a')!
+    let target: string | null = null
+    a.addEventListener('click', (e) => {
+      e.preventDefault()
+      target = a.getAttribute('target')
+    })
+    const { registry } = takeSnapshot(document, { widgets })
+    const out = await executeUiStep('ui_click', { target: 'e1' }, registry, {
+      doc: document, win: window as Window & typeof globalThis, expectedOrigin: location.origin, settleMs: 0, widgets,
+    })
+    expect(a.getAttribute('target')).toBe('_blank')
+    return { out, target }
+  }
+
+  it('open in this tab in the extension only; another origin never opens', async () => {
+    expect(await click('/models', true)).toEqual({ out: { ok: true, outcome: 'clicked "Models"' }, target: '_self' })
+    expect((await click('/models', false)).out).toMatchObject({ abort: 'refused_cross_origin' })
+    expect((await click('https://other.example/models', true)).out).toMatchObject({ abort: 'refused_cross_origin' })
+  })
+})
+
+describe('toggles that are on', () => {
+  it('are marked in the extension snapshot only, without changing the preimage', () => {
+    document.body.innerHTML = '<input type="checkbox" aria-label="A" checked><span role="checkbox" aria-checked="true">Image</span>' +
+      '<span role="checkbox" aria-checked="false">Text</span><button role="tab" aria-selected="true">All</button><button aria-pressed="true">Like</button>'
+    const { payload, registry } = takeSnapshot(document, { widgets: true })
+    expect(payload.elements.map((e) => e.on === true)).toEqual([true, true, false, true, true])
+    expect(takeSnapshot(document).payload.elements.every((e) => !('on' in e))).toBe(true)
+    const before = registry.get('e2')!.preimage
+    document.querySelector('span')!.setAttribute('aria-checked', 'false')
+    expect(takeSnapshot(document, { widgets: true }).registry.get('e2')!.preimage).toBe(before)
+  })
+})

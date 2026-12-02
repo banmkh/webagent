@@ -56,7 +56,8 @@ export interface ExecuteOptions {
   rebind?: boolean
   // Extension: after setting a select that a widget (select2, chosen, choices…) draws, make the
   // widget show the choice too: chosen's update event, else pick the same option in the widget.
-  // Also lets ui_fill move sliders (ARIA thumbs and <input type=range>).
+  // Also opens a same-origin target=_blank link in this tab (the loop follows one tab), and
+  // lets ui_fill move sliders (ARIA thumbs and <input type=range>).
   widgets?: boolean
 }
 
@@ -199,9 +200,9 @@ function originOf(url: string, base: string): string {
 function checkClickTarget(el: Element, desc: ReturnType<typeof describe>, opts: ExecuteOptions): void {
   const base = opts.win.location.href
   if (desc.tag === 'a') {
-    if (desc.target_blank) throw new Abort('refused_cross_origin')
     // The live href (not the possibly redacted desc.href) decides where the click really goes.
     const href = (el as HTMLAnchorElement).href || desc.href
+    if (desc.target_blank && !(opts.widgets && sameOrigin(href, base) && !desc.in_form)) throw new Abort('refused_cross_origin')
     const allowed = opts.allowCrossOriginTo !== undefined && originOf(href, base) === opts.allowCrossOriginTo
     if (!sameOrigin(href, base) && !allowed) throw new Abort('refused_cross_origin')
   }
@@ -386,7 +387,13 @@ export async function executeUiStep(
         await settle(settleMs)
         return { ok: true, outcome: `pressed Enter in "${desc.label}"` }
       }
-      ;(el as HTMLElement).click()
+      if (desc.target_blank) {
+        // Checked above: same origin, extension only.
+        const was = el.getAttribute('target')
+        el.setAttribute('target', '_self')
+        ;(el as HTMLElement).click()
+        if (was !== null) el.setAttribute('target', was)
+      } else (el as HTMLElement).click()
       await settle(settleMs)
       return { ok: true, outcome: `clicked "${desc.label}"` }
     }

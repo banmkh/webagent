@@ -38,6 +38,8 @@ export interface DomElement {
   range?: SliderRange
   // Only with SnapshotOptions.widgets: a <select multiple>.
   multiple?: boolean
+  // Only with SnapshotOptions.widgets: a tick box, radio, switch, tab or toggle button that is on now.
+  on?: boolean
 }
 
 export interface SliderRange {
@@ -365,6 +367,11 @@ function hasValue(el: Element, tag: string, type: string): boolean {
   return FILL_TYPES.has(type) && (el as HTMLInputElement).value !== ''
 }
 
+function isOn(el: Element, tag: string, type: string): boolean {
+  if (tag === 'input' && (type === 'checkbox' || type === 'radio')) return (el as HTMLInputElement).checked
+  return ['aria-checked', 'aria-pressed', 'aria-selected'].some((a) => el.getAttribute(a) === 'true')
+}
+
 const FILL_TYPES = new Set([
   '', 'text', 'search', 'email', 'tel', 'url', 'number', 'date', 'month', 'week', 'time', 'datetime-local',
 ])
@@ -433,6 +440,7 @@ export function describe(el: Element, doc: Document, opts: DescribeOptions = {})
             .map((o) => ({ value: normalizeLabel(o.value, 80), label: normalizeLabel(o.text, 80) }))
         : [],
   }
+  if (opts.sliders === true && !sensitive && isOn(el, tag, base.type)) out.on = true
   if (opts.sliders === true && tag === 'select' && (el as HTMLSelectElement).multiple) out.multiple = true
   if (slider) {
     out.disabled = out.disabled || el.getAttribute('aria-disabled') === 'true'

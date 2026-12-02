@@ -246,6 +246,16 @@ A 20-task suite generalized from 46 real user requests (news, university, contes
 ## "No visible change" looks at what is shown (2026-12-03, from a real 👎)
 On YouTube the loop opened "More actions", clicked "Add to queue" and stopped with "the last two steps changed nothing", although both had worked. `settle.ts` `textSignature` compared all text nodes, hidden ones too, and YouTube keeps a menu it has shown once in the page and only switches it to visible. The signature now holds **visible** text (`checkVisibility`) and visible control state (`aria-expanded/pressed/checked/selected/current`, ticked boxes, dialogs, menus, players), open shadow roots included. Reproduced on youtube.com by reopening one menu: old `none`, new `dom`; an idle page stays equal; 3–8 ms per call. A step whose only effect is not shown at all (saved on the server) still reads as no change.
 
+## Same-site new-tab links, changed labels, toggles (2026-12-03, from a real 👎)
+On a docs site (openrouter.ai) "find the image models" ended with "that link leads to another website". The "Models" link is same-origin but written `target="_blank"`, and R3 refused every such link. All below is extension / Page Model v2 only.
+
+- **R3.** A same-origin `<a target=_blank>` outside a form is rated like a plain link (`ui_agent._opens_in_same_tab`) and `dom-actions.ts` opens it in the current tab, since the loop follows one tab. Another origin is refused as before, on the server and again in the executor. `ui_read` may use such a link too.
+- **The element changed before the step ran** (`page_changed`: the tab said "Image0" until its counter loaded). The preimage check still stops the step; the loop now takes a new snapshot and lets the server plan again, with a new card if one is needed. At most twice in a row, within the step cap.
+- **Toggle state.** `on` marks ticked boxes, radios, switches, selected tabs and pressed buttons ("ON" in the prompt), because the model ticked "Image" and then clicked it again. Not part of the preimage.
+- **Two mistakes after real steps** end in an answer from the current page (`plan._ui_stop`), not in an error line. On the first step they are still a refusal.
+
+**Result** (live model, 3 requests on that site): 4/9 → 8/9 → 12/12, about $0.12. The check only tests that the right page was reached; several final answers still listed the filters rather than the models.
+
 ## Loop (`loop.ts`)
 - Pure `nextAction(state, event) → {state, cmd}` plus a `Driver`.
 - Phases: PRECHECK → SNAPSHOT → CHAT → EXEC → SETTLE / AWAIT_LOAD, with CARD and PAUSE as stops.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { initialState, MAX_STEPS, recover, run } from '../loop'
+import { initialState, MAX_STEPS, nextAction, recover, run, type LoopState } from '../loop'
 import { done, el, execute, FakeDriver, ORIGIN, snap, START } from './loop-harness'
 
 const go = (d: FakeDriver, message?: string) => run(initialState(7), START(message), d)
@@ -359,5 +359,27 @@ describe('loop: L3 page step (fixed confirm code)', () => {
     expect(s.card?.verify).toBeUndefined()
     s = await run(s, { type: 'confirm', code: '000000' }, d)
     expect(d.codes).toEqual([undefined])
+  })
+})
+
+describe('the element changed before the step ran', () => {
+  const at = (k: number, stale?: number): LoopState => ({
+    ...initialState(7), loopId: 'x', phase: 'EXEC', k, message: 'm', origin: 'https://a.example', stale,
+    step: { tool: 'ui_click', args: { target: 'e1' }, planId: 'P', frozen: [['e1', 'p']] },
+  })
+  const changed = { type: 'exec_done', ok: false, outcome: '', abort: 'page_changed' } as const
+
+  it('looks again and asks the server afresh, keeping nothing of the old step', () => {
+    const t = nextAction(at(1), changed, 8)
+    expect(t.cmd).toEqual({ do: 'snapshot', query: 'm' })
+    expect(t.state).toMatchObject({ phase: 'SNAPSHOT', k: 2, stale: 1, toolResults: [] })
+    expect(t.state.step).toBeUndefined()
+    expect(t.state.card).toBeUndefined()
+  })
+
+  it('stops after two in a row, at the step cap, and on any other abort', () => {
+    expect(nextAction(at(3, 2), changed, 8).state).toMatchObject({ phase: 'STOPPED', stop: 'page_changed' })
+    expect(nextAction(at(7), changed, 8).state.phase).toBe('STOPPED')
+    expect(nextAction(at(1), { ...changed, abort: 'refused_sensitive' }, 8).state.phase).toBe('STOPPED')
   })
 })
