@@ -7,7 +7,8 @@ import { isDeniedOrigin } from './denylist'
 import { cut } from './text'
 import { isVietnamese, REFUSAL_TEXT_VI, STOP_TEXT_VI } from './i18n'
 import { initialState, persistable, recover, run, type Driver, type LoopEvent, type LoopState } from './loop'
-import { FEEDBACK_NOTE_MAX, type CsRequest, type CsResponse, type PanelCommand, type PanelState, type StopReason, type Turn } from './protocol'
+import type { DomSnapshot } from '../../widget/src/dom-snapshot'
+import { FEEDBACK_NOTE_MAX, type ChallengeInfo, type CsRequest, type CsResponse, type PanelCommand, type PanelState, type StopReason, type Turn } from './protocol'
 
 const VERSION = __WEBAGENT_VERSION__
 const LOAD_TIMEOUT_MS = 15000
@@ -299,6 +300,13 @@ function driverFor(tabId: number, nonce: string, client: Api): Driver {
     }
     return null
   }
+  // The document the step was planned on was replaced while the server was thinking (a slow search
+  // page). The step never reached the new one, so nothing ran: the loop reads the page again.
+  const replaced = async (): Promise<{ ok: false; outcome: string; abort: string }> => {
+    injected = false
+    await waitForReady(tabId, LOAD_TIMEOUT_MS)
+    return { ok: false, outcome: '', abort: 'page_changed' }
+  }
   return {
     async precheck(origin) {
       // Allowed = Chrome's per-profile permission AND this account's own allow list.
@@ -306,12 +314,23 @@ function driverFor(tabId: number, nonce: string, client: Api): Driver {
       return { denied: isDeniedOrigin(origin, await allowOrigins()), granted }
     },
     async snapshot(query) {
-      await ensure()
-      const tab = await chrome.tabs.get(tabId)
-      const pageText = !(await pageTextOff()).includes(originOf(tab.url))
-      const r = await send(tabId, { kind: 'snapshot', nonce, query, pageText })
-      if (!r.ok || r.kind !== 'snapshot') throw new Error('snapshot failed')
-      return { payload: r.payload, challenge: r.challenge }
+      const read = async (): Promise<{ payload: DomSnapshot; challenge: ChallengeInfo | null }> => {
+        await ensure()
+        const tab = await chrome.tabs.get(tabId)
+        const pageText = !(await pageTextOff()).includes(originOf(tab.url))
+        const r = await send(tabId, { kind: 'snapshot', nonce, query, pageText })
+        if (!r.ok || r.kind !== 'snapshot') throw new Error('snapshot failed')
+        return { payload: r.payload, challenge: r.challenge }
+      }
+      try {
+        return await read()
+      } catch {
+        // A late navigation took the document away while it was being read. Reading changes nothing,
+        // so wait for the new page and read that one.
+        injected = false
+        if (!(await waitForReady(tabId, LOAD_TIMEOUT_MS))) throw new Error('snapshot failed')
+        return await read()
+      }
     },
     async exec(step) {
       const before = (await chrome.tabs.get(tabId)).url ?? ''
@@ -319,9 +338,11 @@ function driverFor(tabId: number, nonce: string, client: Api): Driver {
       try {
         await ensure()
         const r = await send(tabId, { kind: 'exec', nonce, tool: step.tool, args: step.args, frozen: step.frozen })
+        if (!r.ok && (r.error === 'no_snapshot' || r.error === 'bad_nonce')) return replaced()
         if (!r.ok || r.kind !== 'exec') throw new Error('exec failed')
         return r.result
       } catch (err) {
+        if (/receiving end does not exist/i.test(String((err as Error)?.message))) return replaced()
         const nav = await navigatedSince(before)
         if (nav !== null) {
           injected = false

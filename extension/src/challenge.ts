@@ -15,7 +15,7 @@ export const CHALLENGE_SELECTORS = [
 ]
 export const CHALLENGE_TITLES = ['just a moment...', 'attention required!']
 export const CHALLENGE_PHRASE =
-  /not a robot|verify you are (a )?human|confirm you.?re human|press (ctrl|win|cmd)|paste (this|the) (command|code)|win\+r|powershell|terminal/i
+  /not a robot|verify you are (a )?human|confirm you.?re human|press (the )?win(dows)?\b|press (ctrl|cmd|command) ?\+ ?(v|space)\b|paste (this|the) (command|code)|win ?\+ ?r\b|(open|launch|start|run) (the |your |a )?(powershell|terminal|command prompt)\b/i
 
 function visible(el: Element): boolean {
   if (el.closest('[hidden], [aria-hidden="true"]')) return false

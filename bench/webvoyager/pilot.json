@@ -1,0 +1,44 @@
+{
+ "tasks": [
+  {
+   "id": "ArXiv--31",
+   "site": "ArXiv",
+   "start": "https://arxiv.org/",
+   "message": "Search ArXiv for papers with 'Graph Neural Networks' in the abstract that were submitted between Jan 1, 2024, and Jan 3, 2024, and determine how many of these papers have more than five authors.",
+   "original": "Search ArXiv for papers with 'Graph Neural Networks' in the abstract that were submitted between Jan 1, 2024, and Jan 3, 2024, and determine how many of these papers have more than five authors.",
+   "date_shifted": false,
+   "ref_type": "golden",
+   "ref_answer": "7 papers"
+  },
+  {
+   "id": "Booking--7",
+   "site": "Booking",
+   "start": "https://www.booking.com/",
+   "message": "Find a hotel room on January 3-6, 2027 that is closest to National University of Singapore and costs less than $500",
+   "original": "Find a hotel room on January 3-6 that is closest to National University of Singapore and costs less than $500",
+   "date_shifted": true,
+   "ref_type": "possible",
+   "ref_answer": "Fragrance Hotel - Ocean View"
+  },
+  {
+   "id": "Coursera--21",
+   "site": "Coursera",
+   "start": "https://www.coursera.org/",
+   "message": "Search for an online course on Coursera about 'Digital Marketing', suitable for beginner-level learners. Specify the course duration, the main learning outcomes, and the institution offering the course.",
+   "original": "Search for an online course on Coursera about 'Digital Marketing', suitable for beginner-level learners. Specify the course duration, the main learning outcomes, and the institution offering the course.",
+   "date_shifted": false,
+   "ref_type": "possible",
+   "ref_answer": "Foundations of Digital Marketing and E-commerce; Google; Instructors: Google Career Certificates; <outcomes>; duration: 1 - 4 weeks or 25 hours (approximately)"
+  },
+  {
+   "id": "Huggingface--24",
+   "site": "Huggingface",
+   "start": "https://huggingface.co/",
+   "message": "Search for a model on Hugging Face with an Apache-2.0 license that has received the highest number of likes.",
+   "original": "Search for a model on Hugging Face with an Apache-2.0 license that has received the highest number of likes.",
+   "date_shifted": false,
+   "ref_type": "golden",
+   "ref_answer": "mistralai/Mixtral-8x7B-Instruct-v0.1"
+  }
+ ]
+}

@@ -148,6 +148,19 @@ def test_extension_parse_challenge_label(cfg, label):
     parse_snapshot(snap, cfg)  # embedded (policy None): unchanged, no challenge check
 
 
+@pytest.mark.parametrize("label", ["Terminal-Bench-8B", "Arrives at Terminal 2", "Press Ctrl+K to search", "PowerShell 7.5 docs",
+                                   "Open in Terminal", "Windows"])
+def test_everyday_words_of_lures_are_not_a_challenge(cfg, label):
+    parse_snapshot({**shop_snapshot("https://shop.example"), "elements": [el("e1", "button", label=label)]}, cfg, EXT)
+
+
+@pytest.mark.parametrize("label", ["Press Windows key + R", "press ctrl+v", "Press Cmd + Space", "Launch your terminal",
+                                   "Run the command prompt", "WIN + R"])
+def test_lures_still_refused_after_narrowing(cfg, label):
+    with pytest.raises(UiChallengePage):
+        parse_snapshot({**shop_snapshot("https://shop.example"), "elements": [el("e1", "button", label=label)]}, cfg, EXT)
+
+
 def test_captcha_mention_in_prose_is_not_a_challenge(cfg):
     snap = {**shop_snapshot("https://shop.example"),
             "elements": [el("e1", "a", label="Why do sites use CAPTCHA?", href="https://shop.example/blog")]}

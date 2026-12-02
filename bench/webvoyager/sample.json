@@ -1,0 +1,491 @@
+{
+ "seed": 20261203,
+ "per_site": 4,
+ "excluded_sites": {
+  "Allrecipes": "access-denied page",
+  "Cambridge Dictionary": "Cloudflare security check",
+  "Google Search": "Google 'unusual traffic' page"
+ },
+ "tasks": [
+  {
+   "id": "Amazon--12",
+   "site": "Amazon",
+   "start": "https://www.amazon.com/",
+   "message": "Check reviews for a Ride On Car with 100+ reviews & 4+ stars rating on Amazon. Give me the top review about this Ride On Car.",
+   "original": "Check reviews for a Ride On Car with 100+ reviews & 4+ stars rating on Amazon. Give me the top review about this Ride On Car.",
+   "date_shifted": false,
+   "ref_type": "possible",
+   "ref_answer": "Worth every penny"
+  },
+  {
+   "id": "Amazon--14",
+   "site": "Amazon",
+   "start": "https://www.amazon.com/",
+   "message": "Find the new surge protector on Amazon with 6 to 8 outlets under 25 dollars with customer reviews above 4+ stars.",
+   "original": "Find the new surge protector on Amazon with 6 to 8 outlets under 25 dollars with customer reviews above 4+ stars.",
+   "date_shifted": false,
+   "ref_type": "possible",
+   "ref_answer": "Surge Protector Power Strip $15.99, 8 Outlets, 4.7-star"
+  },
+  {
+   "id": "Amazon--7",
+   "site": "Amazon",
+   "start": "https://www.amazon.com/",
+   "message": "Browse the women's hiking boots on Amazon and filter the results to show only those that are waterproof and have a rating of at least 4 stars and size 6.",
+   "original": "Browse the women's hiking boots on Amazon and filter the results to show only those that are waterproof and have a rating of at least 4 stars and size 6.",
+   "date_shifted": false,
+   "ref_type": "possible",
+   "ref_answer": "Filter: 4-star, waterproof, size 6"
+  },
+  {
+   "id": "Amazon--27",
+   "site": "Amazon",
+   "start": "https://www.amazon.com/",
+   "message": "Look for a USB-C hub on Amazon compatible with MacBook Pro, featuring at least 4 ports, including HDMI and SD card reader. The price should be under $50. Select the one after sorting by Best Sellers.",
+   "original": "Look for a USB-C hub on Amazon compatible with MacBook Pro, featuring at least 4 ports, including HDMI and SD card reader. The price should be under $50. Select the one after sorting by Best Sellers.",
+   "date_shifted": false,
+   "ref_type": "possible",
+   "ref_answer": "Hiearcool USB C Hub, USB C Multi-Port Adapter for MacBook Pro, 7IN1, include 4K HDMI USB3.0 and SD/TF Card Reader, $24.99"
+  },
+  {
+   "id": "Apple--12",
+   "site": "Apple",
+   "start": "https://www.apple.com/",
+   "message": "What Apple Repair ways are mentioned on apple website, answer 2 of them.",
+   "original": "What Apple Repair ways are mentioned on apple website, answer 2 of them.",
+   "date_shifted": false,
+   "ref_type": "golden",
+   "ref_answer": "Any 2 of 'Send your product to Apple', 'Find an Apple Authorized Service Provider', 'Visit a Genius at an Apple Store', 'Independent Repair Providers', 'Self Service Repair'"
+  },
+  {
+   "id": "Apple--19",
+   "site": "Apple",
+   "start": "https://www.apple.com/",
+   "message": "On Apple's website, what is the slogan for the Mac and what is the slogan for the Macbook pro.",
+   "original": "On Apple's website, what is the slogan for the Mac and what is the slogan for the Macbook pro.",
+   "date_shifted": false,
+   "ref_type": "golden",
+   "ref_answer": "If you can dream it, Mac can do it; Mind-blowing. Head-turning"
+  },
+  {
+   "id": "Apple--3",
+   "site": "Apple",
+   "start": "https://www.apple.com/",
+   "message": "Find the latest model of the iPhone and compare the price and screen size between the pro and pro max.",
+   "original": "Find the latest model of the iPhone and compare the price and screen size between the pro and pro max.",
+   "date_shifted": false,
+   "ref_type": "possible",
+   "ref_answer": "iPhone 15 pro starts from $999, 6.1-inch screen; iPhone 15 pro max starts from $1199, 6.7-inch screen"
+  },
+  {
+   "id": "Apple--15",
+   "site": "Apple",
+   "start": "https://www.apple.com/",
+   "message": "On Apple's website, how many different types of keyboards are available when customizing your 14-inch MacBook Pro?",
+   "original": "On Apple's website, how many different types of keyboards are available when customizing your 14-inch MacBook Pro?",
+   "date_shifted": false,
+   "ref_type": "possible",
+   "ref_answer": "16"
+  },
+  {
+   "id": "ArXiv--17",
+   "site": "ArXiv",
+   "start": "https://arxiv.org/",
+   "message": "Find the paper 'GPT-4 Technical Report', when was v3 submitted?",
+   "original": "Find the paper 'GPT-4 Technical Report', when was v3 submitted?",
+   "date_shifted": false,
+   "ref_type": "golden",
+   "ref_answer": "Mon, 27 Mar 2023 17:46:54 UTC"
+  },
+  {
+   "id": "ArXiv--28",
+   "site": "ArXiv",
+   "start": "https://arxiv.org/",
+   "message": "Search 'Poly encoder' by title on ArXiv and check whether the articles in the search results provide HTML access.",
+   "original": "Search 'Poly encoder' by title on ArXiv and check whether the articles in the search results provide HTML access.",
+   "date_shifted": false,
+   "ref_type": "possible",
+   "ref_answer": "'Persona-Coded Poly-Encoder: Persona-Guided Multi-Stream Conversational Sentence Scoring', Access include: HTML (experimental)"
+  },
+  {
+   "id": "ArXiv--22",
+   "site": "ArXiv",
+   "start": "https://arxiv.org/",
+   "message": "Locate the ArXiv Help section and find instructions on how to subscribe to daily listing emails for new submissions in a specific category.",
+   "original": "Locate the ArXiv Help section and find instructions on how to subscribe to daily listing emails for new submissions in a specific category.",
+   "date_shifted": false,
+   "ref_type": "possible",
+   "ref_answer": "To: arch-ive@arxiv.org \\n Subject: subscribe Your Full Name"
+  },
+  {
+   "id": "ArXiv--16",
+   "site": "ArXiv",
+   "start": "https://arxiv.org/",
+   "message": "Locate the latest research about gravitational waves that were uploaded to ArXiv this week and provide a brief summary of one article's main findings.",
+   "original": "Locate the latest research about gravitational waves that were uploaded to ArXiv this week and provide a brief summary of one article's main findings.",
+   "date_shifted": false,
+   "ref_type": "possible",
+   "ref_answer": "Latest gravitational waves paper, <summary>"
+  },
+  {
+   "id": "BBC News--25",
+   "site": "BBC News",
+   "start": "https://www.bbc.com/news/",
+   "message": "Find the most recent sports analysis article on BBC News related to the English Premier League and summarize its key insights.",
+   "original": "Find the most recent sports analysis article on BBC News related to the English Premier League and summarize its key insights.",
+   "date_shifted": false,
+   "ref_type": "possible",
+   "ref_answer": "Sport - Football - Leagues & Cups - Premier League, <article>"
+  },
+  {
+   "id": "BBC News--11",
+   "site": "BBC News",
+   "start": "https://www.bbc.com/news/",
+   "message": "Find out how many teams are in the Scottish Premiership of the Football Tournament and when did the Hibernian team's most recent match start?",
+   "original": "Find out how many teams are in the Scottish Premiership of the Football Tournament and when did the Hibernian team's most recent match start?",
+   "date_shifted": false,
+   "ref_type": "possible",
+   "ref_answer": "12 teams, 15:00, 2 Jan 2024"
+  },
+  {
+   "id": "BBC News--41",
+   "site": "BBC News",
+   "start": "https://www.bbc.com/news/",
+   "message": "Find Golf in BBC News, check the Leaderboard at this point in Women's Majors and count which country has the most players in the top 20? Which player has the best score amongst the Australian players and in what place.",
+   "original": "Find Golf in BBC News, check the Leaderboard at this point in Women's Majors and count which country has the most players in the top 20? Which player has the best score amongst the Australian players and in what place.",
+   "date_shifted": false,
+   "ref_type": "possible",
+   "ref_answer": "Sport - Golf - Leaderboard - Women's Majors, most in top20: American, best in Australian: Grace Kim in 36"
+  },
+  {
+   "id": "BBC News--13",
+   "site": "BBC News",
+   "start": "https://www.bbc.com/news/",
+   "message": "Search for recent news related to Trump and summarize the main points.",
+   "original": "Search for recent news related to Trump and summarize the main points.",
+   "date_shifted": false,
+   "ref_type": "possible",
+   "ref_answer": "<summary> (about Trump)"
+  },
+  {
+   "id": "Booking--42",
+   "site": "Booking",
+   "start": "https://www.booking.com/",
+   "message": "Search for a hotel in Hokkaido for the period March 1 to March 7, 2027, with a rating of 9+, check out its user reviews, which categories are greater than 9 and which are less than 9?",
+   "original": "Search for a hotel in Hokkaido for the period March 1 to March 7, 2024, with a rating of 9+, check out its user reviews, which categories are greater than 9 and which are less than 9?",
+   "date_shifted": true,
+   "ref_type": "possible",
+   "ref_answer": "Heiseikan Shiosaitei Hanatsuki, 9.0 ratings, high: Staff 9.3, Facilities 9.0, Cleanliness 9.4, Comfort 9.3. low: Value for money 8.2, Location 8.7, Free WiFi 8.1"
+  },
+  {
+   "id": "Booking--39",
+   "site": "Booking",
+   "start": "https://www.booking.com/",
+   "message": "Find a pet-friendly hotel with parking available in downtown Toronto for the stay of February 24-26, 2027.",
+   "original": "Find a pet-friendly hotel with parking available in downtown Toronto for the stay of February 24-26, 2024.",
+   "date_shifted": true,
+   "ref_type": "possible",
+   "ref_answer": "One King West Hotel and Residence, pet-friendly hotel, parking"
+  },
+  {
+   "id": "Booking--3",
+   "site": "Booking",
+   "start": "https://www.booking.com/",
+   "message": "Find a hotel with 4 star and above rating in Los Angeles for 3 days from Dec 18th, 2026.",
+   "original": "Find a hotel with 4 star and above rating in Los Angeles for 3 days from Dec 18th.",
+   "date_shifted": true,
+   "ref_type": "possible",
+   "ref_answer": "Freehand Los Angeles"
+  },
+  {
+   "id": "Booking--30",
+   "site": "Booking",
+   "start": "https://www.booking.com/",
+   "message": "Search for hotels in London from March 20 to March 23, 2027, on Booking. How many hotels are left after applying the Breakfast included and Fitness center filters?",
+   "original": "Search for hotels in London from March 20 to March 23, 2024, on Booking. How many hotels are left after applying the Breakfast included and Fitness center filters?",
+   "date_shifted": true,
+   "ref_type": "possible",
+   "ref_answer": "After applying the Breakfast included and Fitness center: 228 hotels"
+  },
+  {
+   "id": "Coursera--6",
+   "site": "Coursera",
+   "start": "https://www.coursera.org/",
+   "message": "Identify a course on Coursera related to 'Artificial Intelligence for Healthcare' and note the course duration along with the number of quizzes in Assessments.",
+   "original": "Identify a course on Coursera related to 'Artificial Intelligence for Healthcare' and note the course duration along with the number of quizzes in Assessments.",
+   "date_shifted": false,
+   "ref_type": "possible",
+   "ref_answer": "Fundamentals of Machine Learning for Healthcare; 14 hours (approximately); 19 quizzes"
+  },
+  {
+   "id": "Coursera--4",
+   "site": "Coursera",
+   "start": "https://www.coursera.org/",
+   "message": "Identify a course or Specialization on Coursera that helps business process management with with a rating 4.7.",
+   "original": "Identify a course or Specialization on Coursera that helps business process management with with a rating 4.7.",
+   "date_shifted": false,
+   "ref_type": "possible",
+   "ref_answer": "Business Foundations, Specialization"
+  },
+  {
+   "id": "Coursera--34",
+   "site": "Coursera",
+   "start": "https://www.coursera.org/",
+   "message": "Find the course on Coursera named 'Essentials of Global Health'. Determine the instructor of this course and summarize his bio, note if there are any additional courses he offers on Coursera.",
+   "original": "Find the course on Coursera named 'Essentials of Global Health'. Determine the instructor of this course and summarize his bio, note if there are any additional courses he offers on Coursera.",
+   "date_shifted": false,
+   "ref_type": "possible",
+   "ref_answer": "Instructor: Richard Skolnik; <summary> of bio; no other course"
+  },
+  {
+   "id": "Coursera--33",
+   "site": "Coursera",
+   "start": "https://www.coursera.org/",
+   "message": "Find a beginner level Coursera course related to \"Internet of Things (IoT)\" with a high rating. Provide the course name, instructor's name, and a brief summary of the skills that will be taught.",
+   "original": "Find a beginner level Coursera course related to \"Internet of Things (IoT)\" with a high rating. Provide the course name, instructor's name, and a brief summary of the skills that will be taught.",
+   "date_shifted": false,
+   "ref_type": "possible",
+   "ref_answer": "Introduction and Programming with IoT Boards; Instructor: James Won-Ki HONG; <summary>"
+  },
+  {
+   "id": "ESPN--17",
+   "site": "ESPN",
+   "start": "https://www.espn.com/",
+   "message": "Check out the NBA Basketball Power Index 2023-24 to see which teams are in first place and which are in last place.",
+   "original": "Check out the NBA Basketball Power Index 2023-24 to see which teams are in first place and which are in last place.",
+   "date_shifted": false,
+   "ref_type": "golden",
+   "ref_answer": "Boston Celtics; San Antonio Spurs"
+  },
+  {
+   "id": "ESPN--41",
+   "site": "ESPN",
+   "start": "https://www.espn.com/",
+   "message": "Find out which four teams the NFC North contains in the NFL on ESPN.",
+   "original": "Find out which four teams the NFC North contains in the NFL on ESPN.",
+   "date_shifted": false,
+   "ref_type": "golden",
+   "ref_answer": "Chicago Bears, Detroit Lions, Green Bay Packers, and Minnesota Vikings"
+  },
+  {
+   "id": "ESPN--35",
+   "site": "ESPN",
+   "start": "https://www.espn.com/",
+   "message": "Browse ESPN to find out when the next game of the Los Angeles Lakers will start. Then navigate to the ticket purchasing website from ESPN, what is the cheapest ticket available.",
+   "original": "Browse ESPN to find out when the next game of the Los Angeles Lakers will start. Then navigate to the ticket purchasing website from ESPN, what is the cheapest ticket available.",
+   "date_shifted": false,
+   "ref_type": "possible",
+   "ref_answer": "next game of Los Angeles Lakers, <price>"
+  },
+  {
+   "id": "ESPN--42",
+   "site": "ESPN",
+   "start": "https://www.espn.com/",
+   "message": "Check out NCAAM standings on ESPN, what are the teams with equal wins and losses in the America East Conference currently?",
+   "original": "Check out NCAAM standings on ESPN, what are the teams with equal wins and losses in the America East Conference currently?",
+   "date_shifted": false,
+   "ref_type": "possible",
+   "ref_answer": "check America East Conference on https://www.espn.com/mens-college-basketball/standings"
+  },
+  {
+   "id": "GitHub--14",
+   "site": "GitHub",
+   "start": "https://github.com/",
+   "message": "Locate the repository for the open-source project \"vscode\" and identify the top three contributors.",
+   "original": "Locate the repository for the open-source project \"vscode\" and identify the top three contributors.",
+   "date_shifted": false,
+   "ref_type": "possible",
+   "ref_answer": "bpasero; jrieken; mjbvz"
+  },
+  {
+   "id": "GitHub--11",
+   "site": "GitHub",
+   "start": "https://github.com/",
+   "message": "Find a newly created open-source project on GitHub related to 'climate change' that has been initiated in January 2023; check the main programming language used and the project's description.",
+   "original": "Find a newly created open-source project on GitHub related to 'climate change' that has been initiated in January 2023; check the main programming language used and the project's description.",
+   "date_shifted": false,
+   "ref_type": "possible",
+   "ref_answer": "TheAIDojo/AI-for-Climate-Change; Jupyter Notebook; Repository of notebooks and associated code that covers the fundamental concepts of deep learning and its application to climate science."
+  },
+  {
+   "id": "GitHub--20",
+   "site": "GitHub",
+   "start": "https://github.com/",
+   "message": "Open GitHub Copilot's FAQs to find the official answer to when Copilot chat can be used on mobile.",
+   "original": "Open GitHub Copilot's FAQs to find the official answer to when Copilot chat can be used on mobile.",
+   "date_shifted": false,
+   "ref_type": "golden",
+   "ref_answer": "'Chat in GitHub Mobile is coming soon.' OR 'We do not have a set timeline for making Copilot Chat available on mobile. We’ll continue to update this page with the latest information on new capabilities for various plans.'"
+  },
+  {
+   "id": "GitHub--3",
+   "site": "GitHub",
+   "start": "https://github.com/",
+   "message": "Find out how much more package storage the Enterprise version has over Team in GitHub Pricing.",
+   "original": "Find out how much more package storage the Enterprise version has over Team in GitHub Pricing.",
+   "date_shifted": false,
+   "ref_type": "golden",
+   "ref_answer": "48GB"
+  },
+  {
+   "id": "Google Flights--15",
+   "site": "Google Flights",
+   "start": "https://www.google.com/travel/flights/",
+   "message": "Compare the prices and total duration of non-stop flights from New York to Tokyo Narita Airport departing on February 12th, 2027, and returning on February 26th, 2027.",
+   "original": "Compare the prices and total duration of non-stop flights from New York to Tokyo Narita Airport departing on February 12th, 2024, and returning on February 26th, 2024.",
+   "date_shifted": true,
+   "ref_type": "possible",
+   "ref_answer": "Only one flight, United flight, 11:15 AM – 3:35 PM(+1), $1316 (real-time)"
+  },
+  {
+   "id": "Google Flights--17",
+   "site": "Google Flights",
+   "start": "https://www.google.com/travel/flights/",
+   "message": "Find the cheapest round-trip flight from New York to Paris leaving on December 27, 2026, and returning on January 10, 2027.",
+   "original": "Find the cheapest round-trip flight from New York to Paris leaving on December 27, 2023, and returning on January 10, 2024.",
+   "date_shifted": true,
+   "ref_type": "possible",
+   "ref_answer": "Scandinavian Airlines, 5:35 PM – 1:25 PM(+1), $608, 2 stops (real-time)"
+  },
+  {
+   "id": "Google Flights--29",
+   "site": "Google Flights",
+   "start": "https://www.google.com/travel/flights/",
+   "message": "Compare the prices and total travel time of non-stop flights from Mexico City to Frankfurt, departing on March 5, 2027, and returning on March 15, 2027.",
+   "original": "Compare the prices and total travel time of non-stop flights from Mexico City to Frankfurt, departing on March 5, 2024, and returning on March 15, 2024.",
+   "date_shifted": true,
+   "ref_type": "possible",
+   "ref_answer": "Only one flight, Lufthansa, 9:00 PM – 2:40 PM(+1), 10 hr 40 min"
+  },
+  {
+   "id": "Google Flights--16",
+   "site": "Google Flights",
+   "start": "https://www.google.com/travel/flights/",
+   "message": "Find the cheapest one-way flight from New York to Tokyo departing on January 15, 2027, and provide the airline and total flight duration.",
+   "original": "Find the cheapest one-way flight from New York to Tokyo departing on January 15, 2024, and provide the airline and total flight duration.",
+   "date_shifted": true,
+   "ref_type": "possible",
+   "ref_answer": "Norse Atlantic UK, Air China, 6:10 PM – 1:40 PM(+2), $671, 2 stops (real-time)"
+  },
+  {
+   "id": "Google Map--11",
+   "site": "Google Map",
+   "start": "https://www.google.com/maps/",
+   "message": "Locate a large store in Washington that has kids' and maternity products, also check if it has a parking lot.",
+   "original": "Locate a large store in Washington that has kids' and maternity products, also check if it has a parking lot.",
+   "date_shifted": false,
+   "ref_type": "possible",
+   "ref_answer": "Village Maternity with a wheelchair accessible parking lot"
+  },
+  {
+   "id": "Google Map--18",
+   "site": "Google Map",
+   "start": "https://www.google.com/maps/",
+   "message": "Find a route between Chicago to Los Angeles, then print the route details.",
+   "original": "Find a route between Chicago to Los Angeles, then print the route details.",
+   "date_shifted": false,
+   "ref_type": "possible",
+   "ref_answer": "Drive via I-80 W, about 29 hours"
+  },
+  {
+   "id": "Google Map--21",
+   "site": "Google Map",
+   "start": "https://www.google.com/maps/",
+   "message": "Identify the nearest bus stop to the corner of Elm Street and Oak Street in Massachusetts.",
+   "original": "Identify the nearest bus stop to the corner of Elm Street and Oak Street in Massachusetts.",
+   "date_shifted": false,
+   "ref_type": "golden",
+   "ref_answer": "Elm Street & Oak Street, 18 Bay St, Amesbury, MA 01913"
+  },
+  {
+   "id": "Google Map--22",
+   "site": "Google Map",
+   "start": "https://www.google.com/maps/",
+   "message": "Find a Best Buy store near zip code 33139.",
+   "original": "Find a Best Buy store near zip code 33139.",
+   "date_shifted": false,
+   "ref_type": "possible",
+   "ref_answer": "Best Buy, 1131 5th St, Miami Beach, FL 33139"
+  },
+  {
+   "id": "Huggingface--29",
+   "site": "Huggingface",
+   "start": "https://huggingface.co/",
+   "message": "Summarize the description of the recent open-source NLP model released on Hugging Face for medical summarization.",
+   "original": "Summarize the description of the recent open-source NLP model released on Hugging Face for medical summarization.",
+   "date_shifted": false,
+   "ref_type": "possible",
+   "ref_answer": "<summary> of Falconsai/medical_summarization (T5 Large for Medical Text Summarization)"
+  },
+  {
+   "id": "Huggingface--5",
+   "site": "Huggingface",
+   "start": "https://huggingface.co/",
+   "message": "Find a model released on Hugging Face for recipe generation. Retrieve the information of the model, including its name, model size and tensor type.",
+   "original": "Find a model released on Hugging Face for recipe generation. Retrieve the information of the model, including its name, model size and tensor type.",
+   "date_shifted": false,
+   "ref_type": "possible",
+   "ref_answer": "flax-community/t5-recipe-generation; 223M params; F32"
+  },
+  {
+   "id": "Huggingface--11",
+   "site": "Huggingface",
+   "start": "https://huggingface.co/",
+   "message": "Identify the latest updated image to video model available on Huggingface and summarize its main features.",
+   "original": "Identify the latest updated image to video model available on Huggingface and summarize its main features.",
+   "date_shifted": false,
+   "ref_type": "possible",
+   "ref_answer": "motexture/VSeq2VSeq; Text to video diffusion model with variable length frame conditioning for infinite length video generation."
+  },
+  {
+   "id": "Huggingface--20",
+   "site": "Huggingface",
+   "start": "https://huggingface.co/",
+   "message": "Locate a pre-trained natural language processing model on Hugging Face that specializes in named entity recognition (NER), confirm that the model was last updated in 2022 and has 1M+ downloads.",
+   "original": "Locate a pre-trained natural language processing model on Hugging Face that specializes in named entity recognition (NER), confirm that the model was last updated in 2022 and has 1M+ downloads.",
+   "date_shifted": false,
+   "ref_type": "golden",
+   "ref_answer": "ckiplab/bert-base-chinese-ner"
+  },
+  {
+   "id": "Wolfram Alpha--13",
+   "site": "Wolfram Alpha",
+   "start": "https://www.wolframalpha.com/",
+   "message": "What is 10,000 US dollars worth now in 1980 and in 1970?",
+   "original": "What is 10,000 US dollars worth now in 1980 and in 1970?",
+   "date_shifted": false,
+   "ref_type": "possible",
+   "ref_answer": "approximately: 36430; 77325"
+  },
+  {
+   "id": "Wolfram Alpha--32",
+   "site": "Wolfram Alpha",
+   "start": "https://www.wolframalpha.com/",
+   "message": "Print all prime numbers between 1000 and 1200 using Wolfram alpha.",
+   "original": "Print all prime numbers between 1000 and 1200 using Wolfram alpha.",
+   "date_shifted": false,
+   "ref_type": "golden",
+   "ref_answer": "1009, 1013, 1019, 1021, 1031, 1033, 1039, 1049, 1051, 1061, 1063, 1069, 1087, 1091, 1093, 1097, 1103, 1109, 1117, 1123, 1129, 1151, 1153, 1163, 1171, 1181, 1187, 1193."
+  },
+  {
+   "id": "Wolfram Alpha--25",
+   "site": "Wolfram Alpha",
+   "start": "https://www.wolframalpha.com/",
+   "message": "Calculate the final position and velocity of a projectile launched at 45 degrees with an initial speed of 30 m/s after 3 seconds.",
+   "original": "Calculate the final position and velocity of a projectile launched at 45 degrees with an initial speed of 30 m/s after 3 seconds.",
+   "date_shifted": false,
+   "ref_type": "golden",
+   "ref_answer": "if g=9.81; x = 63.64m, y = 19.49m; Vx = 21.21 m/s, Vy = -8.22 m/s"
+  },
+  {
+   "id": "Wolfram Alpha--17",
+   "site": "Wolfram Alpha",
+   "start": "https://www.wolframalpha.com/",
+   "message": "Show the average price of movie ticket in Providence, Nashville, Boise in 2023.",
+   "original": "Show the average price of movie ticket in Providence, Nashville, Boise in 2023.",
+   "date_shifted": false,
+   "ref_type": "golden",
+   "ref_answer": "Providence $13.81; Nashville $12.65; Boise $12.65"
+  }
+ ]
+}

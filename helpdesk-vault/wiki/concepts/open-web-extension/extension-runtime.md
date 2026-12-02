@@ -256,6 +256,12 @@ On a docs site (openrouter.ai) "find the image models" ended with "that link lea
 
 **Result** (live model, 3 requests on that site): 4/9 → 8/9 → 12/12, about $0.12. The check only tests that the right page was reached; several final answers still listed the filters rather than the models.
 
+## Late navigations and false "human verification" (2026-12-03, from the WebVoyager pilot)
+Found with 4 pilot tasks that are not in the benchmark sample ([[webvoyager-benchmark]]).
+- **Lure phrases narrowed.** `ui_challenge.CHALLENGE_PHRASE_RE` (and its twin in `challenge.ts`) matched the bare words "terminal", "powershell" and "press ctrl", so the Hugging Face home page was refused because of one model name; airport terminals and "Press Ctrl+K to search" would be too. It now needs the instruction a lure gives: open / launch / run a terminal or PowerShell, press Win…, press Ctrl+V or Cmd+Space, Win+R, paste this command. CAPTCHA selectors, titles and the human-verification phrases are unchanged.
+- **The document was replaced while the server was thinking.** The step never reached the new page (`no_snapshot`, "receiving end does not exist"): the driver reports `page_changed`, and the loop reads the page again. Nothing is recorded as done. A dropped channel during a step stays an error, because the step may have run.
+- **Reading the page is retried once** after a late navigation (read-only).
+
 ## Loop (`loop.ts`)
 - Pure `nextAction(state, event) → {state, cmd}` plus a `Driver`.
 - Phases: PRECHECK → SNAPSHOT → CHAT → EXEC → SETTLE / AWAIT_LOAD, with CARD and PAUSE as stops.

@@ -483,6 +483,25 @@ describe('builds and sliders', () => {
 })
 
 describe('slow navigation', () => {
+  it('a document replaced before the step reached it is read again; the step is not recorded as done', async () => {
+    await env.send({ type: 'login', username: 'an', password: 'right-password' })
+    document.body.innerHTML = '<button type="button">Dates</button>'
+    const tabs = (globalThis as unknown as { chrome: typeof chrome }).chrome.tabs
+    const real = tabs.sendMessage
+    let dropped = 0
+    tabs.sendMessage = (async (id: number, msg: { kind: string }, o: unknown) => {
+      if (msg.kind === 'exec' && dropped++ === 0) throw new Error('Could not establish connection. Receiving end does not exist.')
+      return (real as unknown as (...a: unknown[]) => unknown)(id, msg, o)
+    }) as never
+    env.replies.push({ status: 'execute', tool_name: 'ui_click', args: { target: 'e1' }, plan_id: 'p1' })
+    env.replies.push({ status: 'done', answer: 'The results are shown.' })
+    await env.send({ type: 'start', text: 'find hotels', tabId: 5 })
+    expect(last().turns.at(-1)!.text).toBe('The results are shown.')
+    expect(last().turns.filter((t) => t.role === 'step')).toEqual([])
+    expect(env.fetches.filter((f) => f.path === '/v1/chat').at(-1)!.body!.tool_results).toEqual([])
+    tabs.sendMessage = real
+  })
+
   it('a quiet page whose tab is already loading the next URL counts as navigated, not "no visible change"', async () => {
     await env.send({ type: 'login', username: 'an', password: 'right-password' })
     document.body.innerHTML = '<a href="/next" id="go">Next page</a>'

@@ -13,9 +13,12 @@ from __future__ import annotations
 import re
 from typing import Any, Iterable
 
+# A lure tells the reader to DO something ("open PowerShell", "press Win+R"). The bare words are
+# everyday text: a model named Terminal-…, an airport terminal, "press Ctrl+K to search" (2026-12-03:
+# the Hugging Face home page was refused as a lure because of one model name).
 CHALLENGE_PHRASE_RE = re.compile(
-    r"not a robot|verify you are (a )?human|confirm you.?re human|press (ctrl|win|cmd)|"
-    r"paste (this|the) (command|code)|win\+r|powershell|terminal",
+    r"not a robot|verify you are (a )?human|confirm you.?re human|press (the )?win(dows)?\b|press (ctrl|cmd|command) ?\+ ?(v|space)\b|"
+    r"paste (this|the) (command|code)|win ?\+ ?r\b|(open|launch|start|run) (the |your |a )?(powershell|terminal|command prompt)\b",
     re.IGNORECASE,
 )
 CHALLENGE_TITLES = ("just a moment...", "attention required!")
