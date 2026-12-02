@@ -434,7 +434,20 @@ export async function executeUiStep(
 
     if (tool === 'ui_select') {
       const { el, desc } = resolve(args.target, registry, opts)
-      if (desc.tag !== 'select' || desc.disabled || typeof args.value !== 'string') throw new Abort('invalid')
+      if (desc.tag !== 'select' || desc.disabled) throw new Abort('invalid')
+      if (opts.widgets && Array.isArray(args.value)) {
+        const sel = el as HTMLSelectElement
+        const picks = args.value.map((v) => Array.from(sel.options).find((o) => o.value === v || normalizeLabel(o.value, 80) === v))
+        if (!sel.multiple || picks.length === 0 || picks.some((o) => !o)) throw new Abort('invalid')
+        highlight(el, 600, el.ownerDocument, opts.overlayMark)
+        for (const o of Array.from(sel.options)) o.selected = picks.includes(o)
+        const w = (el.ownerDocument.defaultView ?? win) as Window & typeof globalThis
+        el.dispatchEvent(new w.Event('change', { bubbles: true }))
+        el.dispatchEvent(new w.CustomEvent('chosen:updated', { bubbles: true }))
+        await settle(settleMs)
+        return { ok: true, outcome: `selected ${picks.map((o) => `"${normalizeLabel(o!.text, 80)}"`).join(', ')}` }
+      }
+      if (typeof args.value !== 'string') throw new Abort('invalid')
       const want = args.value.toLowerCase()
       const option = Array.from((el as HTMLSelectElement).options).find(
         (o) => o.value === args.value || normalizeLabel(o.value, 80) === args.value || o.text.trim().toLowerCase() === want,

@@ -70,6 +70,8 @@ class CopilotState(TypedDict, total=False):
     ui_page_answer: bool
     ui_stop_text: str
     # Extension (v2): one in-request retry after a model mistake (plan._retry_after_mistake).
+    # ui_retry_hint is server text (the model's tried option is the only quoted part, capped).
+    ui_retry_hint: str
     ui_retry: bool
     ui_retried: bool
     # Extension (v2): keywords in the page's language for one page re-read (STATUS_REREAD).

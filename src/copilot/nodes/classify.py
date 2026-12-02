@@ -282,6 +282,11 @@ async def classify_node(state: CopilotState) -> CopilotState:
             from copilot.nodes.answer_plan import offered_sources
 
             messages.append({"role": "system", "content": answer_plan_rules(offered_sources(state))})
+    if state.get("ui_retry") and state.get("ui_retry_hint"):
+        # Last before the request: inside the long executed-steps note the model read past it and
+        # repeated the same mistake (3 of 12 live runs, 2026-12-03).
+        messages.append({"role": "system", "content":
+                         f"CORRECTION of your previous answer to this request — {state['ui_retry_hint']}."})
     messages.append({"role": "user", "content": user_content})
     raw = ""
     try:
@@ -359,8 +364,20 @@ async def classify_node(state: CopilotState) -> CopilotState:
     if category == "action" and not str(parsed.get("action_name") or "").strip():
         # "action" with no action named (seen on a sign-up page with a password field): the model
         # found no step it may take. Treat it as outlier so the hand-off / clarify rules apply
-        # instead of refusing with unknown_action.
+        # instead of refusing with unknown_action. On an extension page without a secret to hand
+        # over, plan_node first asks once more for a concrete step (live 2026-12-02: the intent was
+        # right, the name empty, and the user was told "I didn't understand").
+        secret = ui_agent.has_sensitive_field(snapshot) and _SECRET_REQUEST.search(_fold_text(msg))
+        if snapshot is not None and snapshot.get("v") == 2 and not state.get("ui_retried") and not secret:
+            return {**state, "category": "action", "action_name": "", "action_args": {}}
         category = "outlier"
+
+    if category == "outlier" and parsed.get("category") == "outlier" and snapshot is not None \
+            and snapshot.get("v") == 2 and not tool_results and not state.get("ui_retried") \
+            and not (ui_agent.has_sensitive_field(snapshot) and _SECRET_REQUEST.search(_fold_text(msg))):
+        # Given up on the first page because the wanted list is in another section (same 👎, 3 of 4
+        # runs). Asked once more for the first step; a truly unclear message gets "outlier" again.
+        return {**state, "category": "action", "action_name": "", "action_args": {}}
 
     if category == "outlier" and snapshot is not None and ui_agent.has_sensitive_field(snapshot) \
             and _SECRET_REQUEST.search(_fold_text(msg)):

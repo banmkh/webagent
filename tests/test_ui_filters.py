@@ -280,3 +280,82 @@ def test_clicking_the_sorted_column_again_is_questioned_once(ext):
 def test_the_model_may_still_reverse_the_order(ext):
     r, m = _sort_twice(ext, mint(ext)["token"], [AGAIN, AGAIN])
     assert r["status"] == "execute" and r["args"] == {"target": "e6"} and m.await_count == 2
+
+
+# ── "action" with no action named (live 👎 2026-12-02) ────────────────────────
+
+
+EMPTY = json.dumps({"category": "action", "intent": "find binary search problems", "action_name": "", "action_args": {}, "more_steps": True})
+
+
+def _chat(client, tok, replies, page=None, message=MSG):
+    from unittest.mock import AsyncMock, patch
+
+    with patch("copilot.nodes.classify.llm.chat_completion", new_callable=AsyncMock) as m:
+        m.side_effect = replies
+        r = client.post("/v1/chat", json={"message": message, "host_context": HC, "dom_snapshot": page or filter_page()}, headers=bearer(tok))
+    return r.json(), m
+
+
+def test_an_action_without_a_name_is_asked_again_for_its_first_step(ext):
+    r, m = _chat(ext, mint(ext)["token"], [EMPTY, llm_action("ui_click", {"target": "e6"})])
+    assert r["status"] == "execute" and m.await_count == 2
+    assert "you named no step" in json.dumps(m.await_args_list[1].args[0])
+
+
+def test_an_action_without_a_name_twice_asks_the_user(ext):
+    r, m = _chat(ext, mint(ext)["token"], [EMPTY, EMPTY])
+    assert r["status"] == "needs_clarification" and m.await_count == 2
+
+
+def test_an_empty_action_on_a_login_page_still_hands_over_without_a_retry(ext):
+    page = contest_page(elements=[el("e1", "input", type="password", label="Password")])
+    r, m = _chat(ext, mint(ext)["token"], [EMPTY], page, "đăng nhập giúp tôi với mật khẩu")
+    assert r["refusal_code"] == "ui_sensitive_field" and m.await_count == 1
+
+
+OUTLIER = json.dumps({"category": "outlier", "intent": "this page has no problem list", "action_name": "", "action_args": {}})
+
+
+def test_giving_up_on_the_first_page_is_questioned_once(ext):
+    tok = mint(ext)["token"]
+    r, m = _chat(ext, tok, [OUTLIER, llm_action("ui_click", {"target": "e6"})])
+    assert r["status"] == "execute" and m.await_count == 2
+    r, m = _chat(ext, tok, [OUTLIER, OUTLIER], message="asdf qwer")
+    assert r["status"] == "needs_clarification" and m.await_count == 2
+
+
+# ── several options of a multi-choice list ────────────────────────────────────
+
+
+def multi_page(picked: str = "", multiple: bool = True) -> dict:
+    page = filter_page(picked)
+    page["elements"][0]["multiple"] = multiple
+    return page
+
+
+def test_two_options_in_one_step_show_both_on_the_card(ext):
+    tok = mint(ext)["token"]
+    body, _ = step(ext, tok, "ui_select", {"target": "e1", "value": ["Ad hoc", "binary search"]}, multi_page())
+    assert body["status"] == "needs_confirmation"  # "Binary search" is not the user's wording
+    assert "Ad hoc, Binary search" in json.dumps(body["plan"])
+    assert ready(ext, tok, body)["args"] == {"target": "e1", "value": ["36", "42"]}
+
+
+def test_a_second_option_of_the_same_list_keeps_the_first(ext):
+    tok = mint(ext)["token"]
+    body, _ = step(ext, tok, "ui_select", {"target": "e1", "value": "Ad hoc"}, multi_page())
+    first = ready(ext, tok, body)
+    body, _ = step(ext, tok, "ui_select", {"target": "e1", "value": "Binary search"}, multi_page("× Ad hoc"), [ok(first, "ui_select")])
+    second = ready(ext, tok, body)
+    assert second["args"]["value"] == ["36", "42"]
+    # Both again: a repeat, so the filter is applied.
+    body, _ = step(ext, tok, "ui_select", {"target": "e1", "value": "Ad hoc"}, multi_page("× Ad hoc × Binary search"), [ok(first, "ui_select"), ok(second, "ui_select")])
+    assert body["args"] == {"target": "e4"}, body
+
+
+def test_a_list_for_a_single_choice_dropdown_is_refused():
+    page = {**ui_agent.parse_snapshot(filter_page(), load_config()), "v": 2}
+    with pytest.raises(ui_agent.UiRefusal) as e:
+        ui_agent.bind_step("ui_select", {"target": "e1", "value": ["Ad hoc", "Binary search"]}, page, None, [MSG])
+    assert e.value.reason == "single_choice"

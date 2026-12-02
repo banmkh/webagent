@@ -1,7 +1,7 @@
 ---
 type: concept
 tags: [extension, open-web, mv3, service-worker, content-script, loop, security, e2e]
-updated: 2026-12-02
+updated: 2026-12-03
 status: current
 sources: ["extension/public/manifest.json", "extension/src/service-worker.ts", "extension/src/loop.ts", "extension/src/content.ts", "extension/src/settle.ts", "extension/src/challenge.ts", "extension/src/denylist.ts", "extension/src/api.ts", "extension/src/panel-view.ts", "extension/src/sidepanel.ts", "extension/src/options.ts", "scripts/ext_e2e.py", "scripts/ext_e2e_stub.py"]
 ---
@@ -233,6 +233,15 @@ A 20-task suite generalized from 46 real user requests (news, university, contes
 **Old service worker.** The user's browser ran a worker of 2026-11-23 against files of 2026-11-25: every build was `0.1.0`, and Chrome keeps the installed worker while the version is the same. So the re-read and feedback-context features looked broken. Each build now has its own version, `0.1.<days since 2026-01-01>.<minute, UTC>`, baked into the code (`__WEBAGENT_VERSION__`) and sent as `client_version`. A panel newer than its worker shows "Reload WebAgent" (`data-banner=stale`).
 
 **Result** (local server, live model, 4 tasks on 3 sites): 8/12 with sliders and apply-first only, 14/16 after the two prompt bugs, 16/16 with the sort check. About $0.23 in total. Small sample, and two of the sites were used while fixing.
+
+## First step given up, and several options (2026-12-03, from a real 👎)
+**The vote.** On the contest list the user asked for problems on "binary search or two pointers, under 30 points, descending" and got "I didn't understand". The feedback case showed the model had understood: it answered `action` with an empty `action_name`. Replayed live, it also answered `outlier` ("this page is the contest list") in most runs.
+
+- **One more try for a first step.** On a v2 page, an unnamed action, or `outlier` before any step, goes through `_retry_after_mistake` (`no_step`) instead of ending the turn. A second `outlier` asks the user as before. A log-in request on a page with a secret field keeps its hand-off with no extra call. Cost: one extra classify call on a message that really is unclear.
+- **The correction is placed last.** `ui_retry_hint` is a system message right before the user turn. Inside the executed-steps note the model read past it and repeated the same mistake.
+- **Multi-choice selects.** `<select multiple>` is marked `multiple` in the snapshot (extension) and "multi-choice" in the prompt. `ui_select` takes a list there and sets exactly those options; the card shows all of them. `merge_choices` keeps the first option when the model picks them one step at a time; before, the second replaced the first. A part of what was just chosen counts as a repeat.
+
+**Result** (live model, local server): the user's request 5/5, the 2026-12-02 one 5/5, a topic request on another judge started from its contest list 4/5 (one run stopped on an external link). About $0.20 over four rounds.
 
 ## Loop (`loop.ts`)
 - Pure `nextAction(state, event) → {state, cmd}` plus a `Driver`.

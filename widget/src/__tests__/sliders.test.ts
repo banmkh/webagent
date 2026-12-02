@@ -124,3 +124,33 @@ describe('ui_fill moves sliders', () => {
     expect(await run([{ target: 'e1', value: '7' }], off, false)).toMatchObject({ abort: 'invalid' })
   })
 })
+
+describe('multi-choice select', () => {
+  const page = (multiple: string): void => {
+    document.body.innerHTML = `<select aria-label="Type" ${multiple}><option value="1">A</option><option value="2">B</option><option value="3" selected>C</option></select>`
+  }
+  const pick = (value: unknown, registry: ReturnType<typeof takeSnapshot>['registry']) =>
+    executeUiStep('ui_select', { target: 'e1', value }, registry, {
+      doc: document, win: window as Window & typeof globalThis, expectedOrigin: location.origin, settleMs: 0, widgets: true,
+    })
+
+  it('sets exactly the listed options with one change event', async () => {
+    page('multiple')
+    const { payload, registry } = takeSnapshot(document, { widgets: true })
+    expect(payload.elements[0].multiple).toBe(true)
+    expect('multiple' in takeSnapshot(document).payload.elements[0]).toBe(false)
+    const spy = vi.fn()
+    document.querySelector('select')!.addEventListener('change', spy)
+    expect(await pick(['1', '2'], registry)).toEqual({ ok: true, outcome: 'selected "A", "B"' })
+    expect(Array.from(document.querySelector('select')!.selectedOptions).map((o) => o.value)).toEqual(['1', '2'])
+    expect(spy).toHaveBeenCalledOnce()
+  })
+
+  it('refuses a list on a single select and an unknown option, changing nothing', async () => {
+    page('')
+    expect(await pick(['1', '2'], takeSnapshot(document, { widgets: true }).registry)).toMatchObject({ abort: 'invalid' })
+    page('multiple')
+    expect(await pick(['1', '9'], takeSnapshot(document, { widgets: true }).registry)).toMatchObject({ abort: 'invalid' })
+    expect(document.querySelector('select')!.value).toBe('3')
+  })
+})

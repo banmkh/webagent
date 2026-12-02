@@ -33,9 +33,14 @@ _RETRY_HINTS = {
     "duplicate_target": "one ui_fill may set each ref only once, so the two values cannot both go into that "
                         "field; a range has two controls (from / to), each with its own ref. If the page has "
                         "none, skip that constraint and say so at the end",
+    "no_step": "you named no step. \"This page does not list it\" is not a reason to give up: moving to the right "
+               "section IS the first step. Answer category \"action\", action_name \"ui_click\", with the ref of the "
+               "menu or section link that lists what the user wants (or a filter / search box here). Only if the "
+               "message is unclear or has nothing to do with this site, answer \"outlier\" again",
     "already_sorted": "the list was just sorted by that column (the arrow next to its name: ▾ ▼ ↓ = highest first, "
                       "▴ ▲ ↑ = lowest first) and a second click REVERSES the order. If the user's order is the one "
                       "shown, finish with \"done\"; click it again only to reverse it",
+    "single_choice": "that dropdown holds only one option at a time; choose one",
     "slider_value": "a slider takes one plain number, e.g. \"2\"",
     "R3": "that link or form leaves this website, which is not allowed; use this site's own links, "
           "or answer from what the page already shows",
@@ -50,16 +55,19 @@ def _retry_after_mistake(state: CopilotState, action_name: str, action_args: obj
     target = action_args.get("target", "") if isinstance(action_args, dict) else ""
     if refusal.reason == "option_missing" and isinstance(action_args, dict):
         tried = " ".join(str(action_args.get("value", "")).split())[:60].replace('"', "'")
-        hint = f'"{tried}" is not an option there: ' + hint.split("; ", 1)[1]
+        hint = (f'"{tried}" is not an option of that dropdown, so do not choose it again. If one of its listed '
+                "options means the same, copy that option's text. Otherwise the dropdown is for other things: "
+                "ui_click the menu or section link that lists what the user wants, and filter there")
     failed = {
-        "plan_id": "", "tool_name": action_name, "args": {}, "ok": False, "source": "server",
-        "step": f"{action_name} {target}".strip() + f" was NOT executed: {hint}. Pick a different step",
+        "plan_id": "", "tool_name": action_name or "ui_step", "args": {}, "ok": False, "source": "server",
+        "step": (f"{action_name} {target}".strip() or "the step") + f" was NOT executed: {hint}. Pick a different step",
         "output": {"outcome": "not executed"},
     }
     return {
         **state,
         "ui_retried": True,
         "ui_retry": True,
+        "ui_retry_hint": f"{action_name} {target}: {hint}".lstrip(" :"),
         "category": "",
         "status": "",
         "tool_results": [*(state.get("tool_results") or []), failed],
@@ -153,7 +161,8 @@ def _same_choice_again(last, action_name, bound, snapshot) -> bool:
     return bool(
         last and snapshot.get("v") == 2 and action_name == last.get("tool") == "ui_select"
         and last.get("route") == snapshot.get("route")
-        and (last.get("args") or {}).get("value") == bound.args.get("value")
+        # A part of what was chosen in a multi-choice list is a repeat too; setting it would drop the rest.
+        and set(ui_agent._as_list(bound.args.get("value"))) <= set(ui_agent._as_list((last.get("args") or {}).get("value")))
         and last.get("elements") and ui_agent.same_control(last["elements"][0], bound.action.spec["elements"][0])
     )
 
@@ -210,6 +219,7 @@ def plan_node(state: CopilotState) -> CopilotState:
                 t["text"] for t in state.get("history") or [] if t.get("role") == "user"
             ]
         snapshot = state["dom_snapshot"]
+        action_args = ui_agent.merge_choices(state.get("ui_last_step"), action_name, action_args, snapshot)
         try:
             bound = ui_agent.bind_step(
                 action_name, action_args, snapshot,
@@ -264,6 +274,11 @@ def plan_node(state: CopilotState) -> CopilotState:
             label = bound.action.spec["elements"][0]["label"]
             return _ui_stop(state, f'Stopped before clicking "{label}" again: I was going back and forth between the same pages.')
         return _ui_plan_state(state, action_name, bound)
+
+    if not action_name:  # classify lets this through once, for the retry
+        retry = _retry_after_mistake(state, "", {}, ui_agent.UiRefusal("ui_invalid_step", "no_step"))
+        if retry is not None:
+            return retry
 
     scoped_tools = state.get("tools")
     action = lookup_action(action_name, scoped_tools)

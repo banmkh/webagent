@@ -36,6 +36,8 @@ export interface DomElement {
   // Only with SnapshotOptions.widgets and only on sliders: where the thumb stands (a position the
   // page shows, not typed data). Never part of the preimage, so moving the thumb is not a change.
   range?: SliderRange
+  // Only with SnapshotOptions.widgets: a <select multiple>.
+  multiple?: boolean
 }
 
 export interface SliderRange {
@@ -100,7 +102,8 @@ function isMenuLink(el: Element): boolean {
 export interface DescribeOptions {
   redact?: boolean
   maxOptions?: number
-  // Name sliders from the text above them and report their position (SnapshotOptions.widgets).
+  // Name sliders from the text above them and report their position, and mark multi-choice
+  // selects (SnapshotOptions.widgets).
   sliders?: boolean
 }
 
@@ -430,6 +433,7 @@ export function describe(el: Element, doc: Document, opts: DescribeOptions = {})
             .map((o) => ({ value: normalizeLabel(o.value, 80), label: normalizeLabel(o.text, 80) }))
         : [],
   }
+  if (opts.sliders === true && tag === 'select' && (el as HTMLSelectElement).multiple) out.multiple = true
   if (slider) {
     out.disabled = out.disabled || el.getAttribute('aria-disabled') === 'true'
     if (!sensitive) out.range = sliderRange(el)

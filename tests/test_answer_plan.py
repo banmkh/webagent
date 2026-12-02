@@ -500,7 +500,7 @@ def test_missing_option_retry_names_the_value(ext):
         r = ext.post("/v1/chat", json=body, headers=bearer(tok)).json()
     assert r["status"] == "execute" and r["tool_name"] == "ui_select", r
     second = json.dumps(m.call_args_list[1].args[0], ensure_ascii=False)
-    assert "Binary Search Trees" in second and "is not an option there" in second
+    assert "Binary Search Trees" in second and "is not an option of that dropdown" in second
 
 
 def test_topic_rule_present_and_vague_rule_no_longer_sends_topics_to_search():

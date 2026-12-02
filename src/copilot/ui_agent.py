@@ -455,6 +455,30 @@ def same_control(a: dict[str, Any], b: dict[str, Any]) -> bool:
         a.get(k, "") == b.get(k, "") for k in ("tag", "name", "dom_key")) and _form_key(a) == _form_key(b)
 
 
+def merge_choices(last: dict[str, Any] | None, name: str, args: Any, snapshot: dict[str, Any]) -> Any:
+    """Setting one option of a multi-choice list replaces the others. When the step just before chose
+    another option of the SAME list ("binary search or two pointers"), keep both. Extension (v2)."""
+    if not (snapshot.get("v") == 2 and name == "ui_select" and last and last.get("tool") == "ui_select"
+            and last.get("route") == snapshot.get("route") and last.get("elements")
+            and isinstance(args, dict) and isinstance(args.get("target"), str)):
+        return args
+    el = snapshot["elements"].get(args["target"]) or {}
+    if not el.get("multiple") or not same_control(last["elements"][0], el):
+        return args
+    prev = _as_list((last.get("args") or {}).get("value"))
+    try:
+        new = [_resolve_option(el, _coerce_value(v)) for v in _as_list(args.get("value"))]
+    except UiRefusal:
+        return args  # bind_step reports it
+    if not set(new) - set(prev):
+        return args  # nothing new: the repeat check handles it
+    return {**args, "value": [*prev, *(v for v in new if v not in prev)]}
+
+
+def _as_list(v: Any) -> list[Any]:
+    return list(v) if isinstance(v, list) else [v]
+
+
 _SORT_MARK = re.compile(r"[▾▼▿▽↓⌄▴▲▵△↑⌃]")
 
 
@@ -820,6 +844,8 @@ def ui_task_rules() -> str:
         "- Sort links and column headers: an arrow next to one (▾ ▼ ↓ = highest first, ▴ ▲ ↑ = lowest "
         "first) is the current order. If that is the order the user asked for, do not click it "
         "again: a second click reverses it.\n"
+        "- A select marked multi-choice can hold several options (\"A or B\"): choose them in ONE "
+        "ui_select whose value is a list, [\"A\",\"B\"]. The list replaces what was chosen before.\n"
         "- A range (from … to …) shown as sliders: an element marked \"slider\" is set with ui_fill "
         "and a plain number, both ends in ONE ui_fill, each end on its own ref. A slider has fixed "
         "stops; the closest one to the asked number is fine, do not set it again. Never type a "
@@ -963,7 +989,14 @@ def bind_step(
     elif name == "ui_select":
         if set(args) != {"target", "value"}:
             raise UiRefusal("ui_invalid_step", "arg_keys")
-        pairs = [(_target(args["target"]), _coerce_value(args["value"]))]
+        raw = _as_list(args["value"])
+        if not 1 <= len(raw) <= MAX_FILL_FIELDS:
+            raise UiRefusal("ui_invalid_step", "value_type")
+        choices = list(dict.fromkeys(_coerce_value(v) for v in raw))
+        if len(choices) > 1 and not (snapshot["elements"].get(args["target"]) or {}).get("multiple"):
+            raise UiRefusal("ui_invalid_step", "single_choice")
+        # Several options are checked one by one below and put back together after the loop.
+        pairs = [(_target(args["target"]), v) for v in choices]
     else:
         fields = args.get("fields")
         if set(args) != {"fields"} or not isinstance(fields, list) or not 1 <= len(fields) <= MAX_FILL_FIELDS:
@@ -979,7 +1012,7 @@ def bind_step(
     level, level_reason = 1, ""
     spec_elements: list[dict[str, Any]] = []
     view_elements: list[dict[str, Any]] = []
-    norm_pairs: list[tuple[str, str | None]] = []
+    norm_pairs: list[tuple[str, Any]] = []
     for ref, value in pairs:
         el = snapshot["elements"].get(ref)
         el_level, reason = evaluate_element(name, el, value, snapshot, guide, user_texts if value is not None else None)
@@ -1006,6 +1039,13 @@ def bind_step(
             "target": ref, "tag": el["tag"], "type": el["type"], "role": el["role"],
             "label": el["label"], "href": el["href"], "value": value,
         })
+
+    if name == "ui_select" and len(norm_pairs) > 1:
+        values = list(dict.fromkeys(v for _, v in norm_pairs))
+        shown = ", ".join(_option_label(snapshot["elements"][norm_pairs[0][0]], v) for v in values)
+        spec_elements = [{**spec_elements[0], "option_label": shown}]
+        view_elements = [{**view_elements[0], "value": shown}]
+        norm_pairs = [(norm_pairs[0][0], values if len(values) > 1 else values[0])]
 
     if name == "ui_click":
         norm_args: dict[str, Any] = {"target": norm_pairs[0][0]}
@@ -1095,7 +1135,10 @@ def validate_ui_args(action: Action, args: dict[str, Any]) -> None:
     if name == "ui_click":
         ok = set(args) == {"target"} and [args["target"]] == refs
     elif name == "ui_select":
-        ok = set(args) == {"target", "value"} and [args["target"]] == refs and isinstance(args["value"], str)
+        ok = set(args) == {"target", "value"} and [args["target"]] == refs and (
+            isinstance(args["value"], str)
+            or (isinstance(args["value"], list) and len(args["value"]) > 1
+                and all(isinstance(v, str) for v in args["value"])))
     elif name == "ui_fill":
         fields = args.get("fields")
         ok = (
