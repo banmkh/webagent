@@ -366,6 +366,17 @@ def e2e_slider_range_drag(h: Harness) -> dict:
     return {"range": got, "shot": shot}
 
 
+def e2e_kept_menu_counts_as_a_change(h: Harness) -> dict:
+    h.reset()
+    pg, tab = h.page(f"{PAGES}/ext-fixtures.html")
+    p = h.panel(tab, "e2e:menu queue it", "menu")
+    p.wait(DONE, 30)
+    last = h.turns(p)[-1]
+    assert_('clicked "Kept menu" | clicked "Queue it"' in last, f"a shown/hidden menu read as no change: {last!r}")
+    h.collect(p, pg)
+    return {"answer": last}
+
+
 def e2e_shadow_and_srcdoc_iframe_fill(h: Harness) -> dict:
     h.reset()
     pg, tab = h.page(f"{PAGES}/ext-fixtures.html")
@@ -467,6 +478,7 @@ CASES = [
     e2e_l3_card_fixed_code,
     e2e_react_controlled_input,
     e2e_slider_range_drag,
+    e2e_kept_menu_counts_as_a_change,
     e2e_shadow_and_srcdoc_iframe_fill,
     e2e_settle_dynamic_loading,
     e2e_wrong_token_auth_error,

@@ -97,5 +97,8 @@
     draw()
   })()
 </script>
+<!-- A menu kept in the page and only shown / hidden (YouTube's "More actions"); its item changes no text. -->
+<button type="button" onclick="document.getElementById('kept-menu').style.display = 'block'">Kept menu</button>
+<div id="kept-menu" style="display:none"><button type="button" onclick="this.parentElement.style.display = 'none'">Queue it</button></div>
 </body>
 </html>

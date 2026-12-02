@@ -243,6 +243,9 @@ A 20-task suite generalized from 46 real user requests (news, university, contes
 
 **Result** (live model, local server): the user's request 5/5, the 2026-12-02 one 5/5, a topic request on another judge started from its contest list 4/5 (one run stopped on an external link). About $0.20 over four rounds.
 
+## "No visible change" looks at what is shown (2026-12-03, from a real 👎)
+On YouTube the loop opened "More actions", clicked "Add to queue" and stopped with "the last two steps changed nothing", although both had worked. `settle.ts` `textSignature` compared all text nodes, hidden ones too, and YouTube keeps a menu it has shown once in the page and only switches it to visible. The signature now holds **visible** text (`checkVisibility`) and visible control state (`aria-expanded/pressed/checked/selected/current`, ticked boxes, dialogs, menus, players), open shadow roots included. Reproduced on youtube.com by reopening one menu: old `none`, new `dom`; an idle page stays equal; 3–8 ms per call. A step whose only effect is not shown at all (saved on the server) still reads as no change.
+
 ## Loop (`loop.ts`)
 - Pure `nextAction(state, event) → {state, cmd}` plus a `Driver`.
 - Phases: PRECHECK → SNAPSHOT → CHAT → EXEC → SETTLE / AWAIT_LOAD, with CARD and PAUSE as stops.

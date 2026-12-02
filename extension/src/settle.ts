@@ -1,6 +1,6 @@
 // Wait for the page to settle after a step, then classify what the step did.
 //   url   — the URL changed (navigation, hash/pushState route)
-//   dom   — visible text changed (not just a re-render that produced identical text)
+//   dom   — what the page shows changed: visible text or control state (not a re-render of the same)
 //   value — a fill landed but nothing else changed (caller passes hint 'value')
 //   none  — nothing observable: the loop appends " (no visible change)" and stops after two
 // Only nodes carrying OUR per-load nonce (data-webagent-ov="<nonce>") are ignored; a page that
@@ -31,15 +31,52 @@ function ours(node: Node | null, nonce?: string): boolean {
   return false
 }
 
+// Chrome's own visibility test (display, visibility, opacity, content-visibility). Where it does not
+// exist everything counts as shown.
+function shown(el: Element): boolean {
+  const check = (el as Element & { checkVisibility?: (o: Record<string, boolean>) => boolean }).checkVisibility
+  return typeof check !== 'function' || check.call(el, { checkOpacity: true, checkVisibilityCSS: true })
+}
+
+// State a user can see without any text changing: an open menu, a pressed or ticked control, a
+// player or dialog that appeared.
+const STATE_ATTRS = ['aria-expanded', 'aria-pressed', 'aria-checked', 'aria-selected', 'aria-current', 'open']
+const STATEFUL = STATE_ATTRS.map((a) => `[${a}]`).join(',') + ',input[type=checkbox],input[type=radio],dialog,[role=dialog],[role=menu],video,iframe'
+
+function stateOf(el: Element): string {
+  const i = el as HTMLInputElement
+  const on = el.tagName === 'INPUT' && (i.type === 'checkbox' || i.type === 'radio') ? String(i.checked) : ''
+  return `${el.tagName}:${STATE_ATTRS.map((a) => el.getAttribute(a) ?? '').join(',')}:${on}`
+}
+
+// What the page SHOWS: visible text and visible control state, open shadow roots included. Text the
+// page keeps hidden is left out, so a menu that is only switched to visible counts as a change (live
+// 👎 2026-12-03: YouTube's "More actions" menu read as "no visible change" and the loop stopped).
 export function textSignature(doc: Document, nonce?: string): string {
   const parts: string[] = []
-  const walker = doc.createTreeWalker(doc.body ?? doc.documentElement, NodeFilter.SHOW_TEXT)
-  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-    const parent = (n as Text).parentElement
-    if (!parent || parent.closest('script,style') || ours(parent, nonce)) continue
-    const t = (n.textContent ?? '').trim()
-    if (t) parts.push(t)
+  const seen = new Map<Element, boolean>()
+  const visible = (el: Element): boolean => {
+    let v = seen.get(el)
+    if (v === undefined) seen.set(el, (v = shown(el)))
+    return v
   }
+  const visit = (root: Node): void => {
+    const walker = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT)
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      if (n.nodeType === 1) {
+        const el = n as Element
+        if (el.shadowRoot) visit(el.shadowRoot)
+        if (el.matches(STATEFUL) && !ours(el, nonce) && visible(el)) parts.push(stateOf(el))
+        continue
+      }
+      const t = (n.textContent ?? '').trim()
+      if (!t) continue
+      const parent = (n as Text).parentElement
+      if (parent && (parent.closest('script,style') || ours(parent, nonce) || !visible(parent))) continue
+      parts.push(t)
+    }
+  }
+  visit(doc.body ?? doc.documentElement)
   return parts.join('␞')
 }
 

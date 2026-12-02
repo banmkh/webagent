@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { observeEffect, waitForQuiet } from '../settle'
+import { observeEffect, textSignature, waitForQuiet } from '../settle'
 
 let resolved = false
 const track = (p: Promise<unknown>) => p.then(() => (resolved = true))
@@ -101,5 +101,47 @@ describe('settle', () => {
     const p = observeEffect(document, () => undefined, { quietMs: 100, maxMs: 1000, hint: 'value' })
     await vi.advanceTimersByTimeAsync(300)
     expect((await p).effect).toBe('value')
+  })
+})
+
+describe('what the page shows', () => {
+  // jsdom has no checkVisibility: stand in for Chrome's, display:none only.
+  const proto = Element.prototype as unknown as { checkVisibility?: () => boolean }
+  beforeEach(() => {
+    proto.checkVisibility = function (this: Element) {
+      for (let n: Element | null = this; n; n = n.parentElement) if ((n as HTMLElement).style?.display === 'none') return false
+      return true
+    }
+  })
+  afterEach(() => delete proto.checkVisibility)
+
+  it('a menu already in the page that is only switched to visible is a change, and so is closing it', () => {
+    document.body.innerHTML = '<button>More</button><div id="m" style="display:none"><button>Add to queue</button></div>'
+    const menu = document.getElementById('m')!
+    const closed = textSignature(document)
+    menu.style.display = ''
+    expect(textSignature(document)).not.toBe(closed)
+    menu.style.display = 'none'
+    expect(textSignature(document)).toBe(closed)
+  })
+
+  it('text that changes while hidden is not a change', () => {
+    document.body.innerHTML = '<p>Shown</p><p id="h" style="display:none">1</p>'
+    const before = textSignature(document)
+    document.getElementById('h')!.textContent = '2'
+    expect(textSignature(document)).toBe(before)
+  })
+
+  it('a pressed or ticked control and text inside an open shadow root count', () => {
+    document.body.innerHTML = '<button id="b" aria-pressed="false">Like</button><input id="c" type="checkbox"><div id="s"></div>'
+    const root = document.getElementById('s')!.attachShadow({ mode: 'open' })
+    const seen = [textSignature(document)]
+    document.getElementById('b')!.setAttribute('aria-pressed', 'true')
+    seen.push(textSignature(document))
+    ;(document.getElementById('c') as HTMLInputElement).checked = true
+    seen.push(textSignature(document))
+    root.innerHTML = '<p>Saved</p>'
+    seen.push(textSignature(document))
+    expect(new Set(seen).size).toBe(4)
   })
 })

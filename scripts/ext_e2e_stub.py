@@ -77,6 +77,11 @@ class Stub:
                 return {"status": "execute", "tool_name": "ui_fill", "args": {"fields": fields}, "plan_id": "sl0"}
             outcome = (body.get("tool_results") or [{}])[-1].get("output", {}).get("outcome", "")
             return done(f"{outcome} | now {(hi or {}).get('range', {}).get('now')}")
+        if scenario == "menu":
+            label = {0: "Kept menu", 1: "Queue it"}.get(k)
+            if label and (el := _ref(snap, label)):
+                return {"status": "execute", "tool_name": "ui_click", "args": {"target": el["ref"]}, "plan_id": f"mn{k}"}
+            return done(" | ".join(r.get("output", {}).get("outcome", "") for r in body.get("tool_results") or []))
         if scenario == "deep":
             a, b = _ref(snap, "Shadow note"), _ref(snap, "Frame note")
             if k == 0 and a and b:
