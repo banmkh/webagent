@@ -42,4 +42,4 @@ This is the only benchmark of the project that uses an LLM as judge: the answers
 - The agent reads page structure and text, not images.
 
 ## Deviations
-(none yet)
+1. **Cut verdicts (2026-12-03, after the first judging pass, before reading any score by task).** In 7 of 94 replies, all by `claude-haiku-5.5`, the reasoning reached the original prompt's 1000-token limit before the verdict. Those 7 were asked again with the same messages and a limit of 3000 (`judge.py --retry-cut`). A missing verdict counts as not successful in the first pass; both results are reported. `judgements.first.json` keeps the first pass.

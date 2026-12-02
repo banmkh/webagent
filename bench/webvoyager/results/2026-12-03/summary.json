@@ -1,0 +1,42 @@
+{
+ "n": 48,
+ "success": 2,
+ "ci": [
+  0.011501893385757697,
+  0.13975655980034926
+ ],
+ "judges": {
+  "anthropic/claude-haiku-5.5": 3,
+  "openai/gpt-5.4-mini": 9
+ },
+ "agreement": {
+  "n": 47,
+  "agreement": 0.8297872340425532,
+  "kappa": 0.2627450980392157
+ },
+ "human": null,
+ "sites": {
+  "Amazon": 0,
+  "Apple": 0,
+  "ArXiv": 0,
+  "BBC News": 0,
+  "Booking": 0,
+  "Coursera": 0,
+  "ESPN": 0,
+  "GitHub": 1,
+  "Google Flights": 0,
+  "Google Map": 1,
+  "Huggingface": 0,
+  "Wolfram Alpha": 0
+ },
+ "agent_cost": 0.179129,
+ "judge_cost": 0.19427585,
+ "outcomes": {
+  "answered": 47,
+  "stopped": 1
+ },
+ "success_ids": [
+  "GitHub--3",
+  "Google Map--22"
+ ]
+}

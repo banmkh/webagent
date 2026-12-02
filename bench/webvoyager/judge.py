@@ -44,10 +44,10 @@ def verdict(text: str) -> int | None:
     return 0 if "NOT SUCCESS" in text else 1
 
 
-def ask(model: str, task: str, answer: str, shots: list[Path]) -> tuple[str, float]:
+def ask(model: str, task: str, answer: str, shots: list[Path], max_tokens: int = 1000) -> tuple[str, float]:
     user = USER_PROMPT.replace("<task>", task).replace("<answer>", answer).replace("<num>", str(len(shots)))
     imgs = [{"type": "image_url", "image_url": {"url": "data:image/png;base64," + base64.b64encode(p.read_bytes()).decode()}} for p in shots]
-    body = {"model": model, "temperature": 0, "seed": 42, "max_tokens": 1000, "usage": {"include": True}, "messages": [
+    body = {"model": model, "temperature": 0, "seed": 42, "max_tokens": max_tokens, "usage": {"include": True}, "messages": [
         {"role": "system", "content": SYSTEM_PROMPT},
         {"role": "user", "content": [{"type": "text", "text": user}, *imgs, {"type": "text", "text": "Your verdict:\n"}]}]}
     req = urllib.request.Request("https://openrouter.ai/api/v1/chat/completions", data=json.dumps(body).encode(),
@@ -67,6 +67,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("dir")
     ap.add_argument("--budget", type=float, default=0.60)
+    ap.add_argument("--retry-cut", action="store_true", help="ask again, with room for 3000 tokens, where the reply ended before its verdict")
     a = ap.parse_args()
     out = Path(a.dir)
     runs = json.loads((out / "runs.json").read_text())
@@ -78,13 +79,15 @@ def main() -> int:
             continue  # no answer: a failure by protocol, not judged
         shots = sorted((out / "shots" / r["id"].replace(" ", "_")).glob("*.png"), key=lambda p: int(p.stem))
         for m in JUDGES:
-            if m in J.get(r["id"], {}):
+            prev = J.get(r["id"], {}).get(m)
+            if prev and (prev["verdict"] is not None or not a.retry_cut):
                 continue
             if spent >= a.budget:
                 print("judge budget reached")
                 return 1
-            text, cost = ask(m, r["message"], r["answer"], shots)
-            J.setdefault(r["id"], {})[m] = {"verdict": verdict(text), "text": text, "cost_usd": cost, "shots": len(shots)}
+            text, cost = ask(m, r["message"], r["answer"], shots, 3000 if prev else 1000)
+            J.setdefault(r["id"], {})[m] = {"verdict": verdict(text), "text": text, "cost_usd": cost + (prev["cost_usd"] if prev else 0),
+                                                  "shots": len(shots), **({"first_text": prev["text"]} if prev else {})}
             spent += cost
             path.write_text(json.dumps(J, indent=1, ensure_ascii=False))
         print(r["id"], {m.split("/")[1]: J[r["id"]][m]["verdict"] for m in JUDGES}, f"spent=${spent:.3f}", flush=True)
