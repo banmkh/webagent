@@ -1,0 +1,126 @@
+// Sliders (extension `widgets` option): naming, position, and moving them by keys or by drag.
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { executeUiStep } from '../dom-actions'
+import { takeSnapshot } from '../dom-snapshot'
+
+const run = (fields: Array<{ target: string; value: string }>, registry: ReturnType<typeof takeSnapshot>['registry'], widgets = true) =>
+  executeUiStep('ui_fill', { fields }, registry, {
+    doc: document, win: window as Window & typeof globalThis, expectedOrigin: location.origin, settleMs: 0, widgets,
+  })
+
+// A two-thumb slider like noUiSlider 10: mouse only, uneven stops, percent in aria-valuenow, the
+// real value in aria-valuetext, a tooltip inside the thumb. 100 px per stop.
+const STOPS = [0, 0.5, 1, 1.9, 2.1, 3, 100]
+function dragSlider(frozen = false): { values: () => number[]; changes: ReturnType<typeof vi.fn> } {
+  document.body.innerHTML =
+    '<form action="/problems/" method="get"><div class="form-label">Point range</div>' +
+    '<div id="sl"><div class="base"><div class="o"><div class="h" role="slider"><div class="tip"></div></div></div>' +
+    '<div class="o"><div class="h" role="slider"><div class="tip"></div></div></div></div></div><a id="go" style="cursor:pointer">Go</a></form>'
+  const idx = [0, STOPS.length - 1]
+  const changes = vi.fn()
+  const thumbs = Array.from(document.querySelectorAll('.h')) as HTMLElement[]
+  const draw = (): void => thumbs.forEach((h, i) => {
+    h.setAttribute('aria-valuenow', String(Math.round((idx[i] / (STOPS.length - 1)) * 100)))
+    h.setAttribute('aria-valuetext', STOPS[idx[i]].toFixed(2))
+    h.firstElementChild!.textContent = String(STOPS[idx[i]])
+    h.getBoundingClientRect = () => ({ left: idx[i] * 100, top: 10, width: 0, height: 0 }) as DOMRect
+  })
+  let held = -1
+  thumbs.forEach((h, i) => h.addEventListener('mousedown', () => { if (!frozen) held = i }))
+  document.addEventListener('mousemove', (e) => {
+    if (held < 0) return
+    let n = Math.max(0, Math.min(STOPS.length - 1, Math.round((e as MouseEvent).clientX / 100)))
+    n = held === 0 ? Math.min(n, idx[1]) : Math.max(n, idx[0])
+    idx[held] = n
+    draw()
+  })
+  document.addEventListener('mouseup', () => {
+    if (held >= 0) changes(idx.map((i) => STOPS[i]))
+    held = -1
+  })
+  draw()
+  return { values: () => idx.map((i) => STOPS[i]), changes }
+}
+
+beforeEach(() => {
+  document.body.innerHTML = ''
+})
+
+describe('slider snapshot', () => {
+  it('names the two ends from the text above and reports the real value, not the percent', () => {
+    dragSlider()
+    const { payload } = takeSnapshot(document, { widgets: true })
+    expect(payload.elements.map((e) => [e.label, e.role, e.range])).toEqual([
+      ['Point range (from)', 'slider', { now: '0', min: '', max: '' }],
+      ['Point range (to)', 'slider', { now: '100', min: '', max: '' }],
+      ['Go', '', undefined],
+    ])
+  })
+
+  it('embedded widget (option off): ARIA sliders are not listed, a range input has no position', () => {
+    dragSlider()
+    expect(takeSnapshot(document).payload.elements).toEqual([])
+    document.body.innerHTML = '<input type="range" min="0" max="10" value="4" aria-label="Volume">'
+    expect('range' in takeSnapshot(document).payload.elements[0]).toBe(false)
+  })
+
+  it('separately named sliders keep their own names', () => {
+    document.body.innerHTML = '<div><input type="range" aria-label="Min price"><input type="range" aria-label="Max price"></div>'
+    expect(takeSnapshot(document, { widgets: true }).payload.elements.map((e) => e.label)).toEqual(['Min price', 'Max price'])
+  })
+})
+
+describe('ui_fill moves sliders', () => {
+  it('drag-only slider with uneven stops: both ends in one step, tie goes inside the asked range', async () => {
+    const s = dragSlider()
+    const { registry } = takeSnapshot(document, { widgets: true })
+    const out = await run([{ target: 'e1', value: '0' }, { target: 'e2', value: '2' }], registry)
+    expect(out).toEqual({ ok: true, outcome: 'set "Point range (from)" to 0; set "Point range (to)" to 1.9 (the closest stop to 2)' })
+    expect(s.values()).toEqual([0, 1.9])
+    expect(s.changes).toHaveBeenLastCalledWith([0, 1.9])
+  })
+
+  it('an end blocked by the other one is retried after the other moved', async () => {
+    const s = dragSlider()
+    const snap = (): ReturnType<typeof takeSnapshot>['registry'] => takeSnapshot(document, { widgets: true }).registry
+    await run([{ target: 'e2', value: '1' }], snap())
+    await run([{ target: 'e1', value: '2.1' }, { target: 'e2', value: '3' }], snap())
+    expect(s.values()).toEqual([2.1, 3])
+  })
+
+  it('keyboard slider: steps to the value with arrow keys', async () => {
+    document.body.innerHTML = '<span id="t" role="slider" tabindex="0" aria-label="Volume" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50"></span>'
+    const t = document.getElementById('t')!
+    t.addEventListener('keydown', (e) => {
+      const d = { ArrowRight: 5, ArrowLeft: -5 }[(e as KeyboardEvent).key] ?? 0
+      t.setAttribute('aria-valuenow', String(Number(t.getAttribute('aria-valuenow')) + d))
+    })
+    const { registry, payload } = takeSnapshot(document, { widgets: true })
+    expect(payload.elements[0].range).toEqual({ now: '50', min: '0', max: '100' })
+    expect((await run([{ target: 'e1', value: '30' }], registry)).outcome).toBe('set "Volume" to 30')
+    expect((await run([{ target: 'e1', value: '41' }], registry)).outcome).toBe('set "Volume" to 40 (the closest stop to 41)')
+  })
+
+  it('range input: native value plus input/change events', async () => {
+    document.body.innerHTML = '<label>Level <input id="r" type="range" min="0" max="10" step="1" value="4"></label>'
+    const spy = vi.fn()
+    document.getElementById('r')!.addEventListener('change', spy)
+    const { registry } = takeSnapshot(document, { widgets: true })
+    expect(await run([{ target: 'e1', value: '7' }], registry)).toEqual({ ok: true, outcome: 'set "Level" to 7' })
+    expect(spy).toHaveBeenCalledOnce()
+  })
+
+  it('a slider that will not move is reported, not passed off as done', async () => {
+    dragSlider(true)
+    const { registry } = takeSnapshot(document, { widgets: true })
+    expect(await run([{ target: 'e2', value: '2' }], registry)).toMatchObject({ ok: false, abort: 'slider_stuck' })
+  })
+
+  it('refuses a non-number, and the embedded widget never moves a slider', async () => {
+    document.body.innerHTML = '<input type="range" aria-label="Level">'
+    const on = takeSnapshot(document, { widgets: true }).registry
+    expect(await run([{ target: 'e1', value: 'high' }], on)).toMatchObject({ abort: 'invalid' })
+    const off = takeSnapshot(document).registry
+    expect(await run([{ target: 'e1', value: '7' }], off, false)).toMatchObject({ abort: 'invalid' })
+  })
+})

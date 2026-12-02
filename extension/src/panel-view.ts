@@ -33,6 +33,8 @@ export interface LocalState {
   feedbackNote?: string
   // "Send page context" in the 👎 form; ticked unless the user unticks it.
   feedbackContext?: boolean
+  // The running service worker is another build than this panel (see staleNotice).
+  stale?: boolean
 }
 
 export interface PanelActions {
@@ -52,6 +54,7 @@ export interface PanelActions {
   closeHistory(): void
   clearHistory(): void
   openOptions(): void
+  reloadExtension(): void
   draft(text: string): void
   setPageText(origin: string, on: boolean): void
   toggleTheme(): void
@@ -167,6 +170,13 @@ function brand(doc: Document, sub: string): HTMLElement {
   return el(doc, 'div', { class: 'brand' },
     el(doc, 'span', { class: 'logo' }, icon(doc, 'spark')),
     el(doc, 'div', { class: 'brand-text' }, text(doc, 'strong', 'WebAgent'), text(doc, 'span', sub, { class: 'brand-sub' })))
+}
+
+// The panel comes from a newer build than the service worker Chrome is still running.
+function staleNotice(doc: Document, a: PanelActions): HTMLElement {
+  return el(doc, 'div', { class: 'banner', 'data-banner': 'stale', role: 'alert' },
+    text(doc, 'p', 'WebAgent was updated, but the browser is still running the old version.'),
+    button(doc, 'Reload WebAgent', a.reloadExtension, { class: 'primary', 'data-action': 'reload-extension' }))
 }
 
 function header(doc: Document, state: PanelState, local: LocalState, a: PanelActions): HTMLElement {
@@ -495,6 +505,7 @@ export function render(doc: Document, state: PanelState, local: LocalState, a: P
 
   const banner = siteBanner(doc, state, local, a)
   if (banner) root.append(banner)
+  if (local.stale) root.append(staleNotice(doc, a))
   if (state.error) root.append(text(doc, 'p', state.error, { class: 'error', role: 'alert' }))
 
   const dock = el(doc, 'div', { class: 'dock' })

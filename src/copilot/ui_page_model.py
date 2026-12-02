@@ -35,6 +35,7 @@ from copilot.ui_agent import (
     DomSnapshotModel,
     UiChallengePage,
     UiSnapshotError,
+    is_slider,
     parse_snapshot,
     render_snapshot_note,
 )
@@ -54,6 +55,7 @@ FACT_VALUE_MAX = 200
 
 # Anything that could close or forge the nonce fence (`<<<nonce` … `nonce>>>`).
 _FENCE = re.compile(r"<{3,}|>{3,}")
+_NUMBER = re.compile(r"^-?\d+(?:\.\d+)?$")
 
 
 class DomRegionV2(BaseModel):
@@ -77,7 +79,15 @@ class DomFactV2(BaseModel):
     value: str = Field("", max_length=FACT_VALUE_MAX)
 
 
+class DomRangeV2(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    now: str = Field("", max_length=24)
+    min: str = Field("", max_length=24)
+    max: str = Field("", max_length=24)
+
+
 class DomElementV2(DomElementModel):
+    range: DomRangeV2 | None = None  # sliders only: the thumb's position, for the prompt
     region: int = Field(-1, ge=-1, le=MAX_REGIONS - 1)
     frame: int = Field(0, ge=0, le=15)
     in_shadow: bool = False
@@ -151,6 +161,9 @@ def parse_v2(raw: dict[str, Any], cfg: "Config", policy: "OriginPolicy") -> dict
             el["region"] = m["region"] if -1 <= m["region"] < len(regions) else -1
             el["frame"] = m["frame"]
             el["in_shadow"] = m["in_shadow"]
+            if is_slider(el):
+                r = m.get("range") or {}
+                el["range"] = {k: r.get(k, "") for k in ("now", "min", "max") if _NUMBER.match(r.get(k, ""))}
 
     snap.update({"v": 2, "page_type": page_type, "regions": regions, "sections": sections,
                  "facts": facts, "selection": selection})
@@ -251,10 +264,14 @@ def _element_suffix(el: dict[str, Any], snapshot: dict[str, Any] | None = None) 
     # A link back to the page already shown (a menu toggle written href="#", a home link on the
     # home page) opens nothing new — seen live: "Tuyển sinh" was clicked twice and the real link sat
     # in its submenu. Saying so steers the model to a link that leads somewhere.
+    # A link with a query (sort, page number, filter) does load something new: the routes here carry
+    # no query, so it only looks like the same page (2026-12-02: sort links were marked, and skipped).
     snap = snapshot or {}
-    if (str(el.get("tag", "")).lower() == "a" and el.get("href_route") and el.get("href_route") == snap.get("route")
+    if ("?" not in str(el.get("href", "")) and str(el.get("tag", "")).lower() == "a" and el.get("href_route") and el.get("href_route") == snap.get("route")
             and el.get("href_origin", snap.get("origin")) == snap.get("origin")):
         parts.append("(links to this same page: opens nothing new)")
+    if el.get("range") is not None:
+        parts.append(" ".join(["slider", *(f"{k}={v}" for k, v in el["range"].items())]))
     if el.get("region", -1) >= 0:
         parts.append(f"in=r{el['region']}")
     if el.get("in_shadow"):

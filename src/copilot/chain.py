@@ -128,12 +128,23 @@ def tool_results_note(results: list[dict[str, Any]], max_chars: int) -> str | No
             "sign-in: the user is signed in; for a cart: the item or a higher cart count is shown); "
             "otherwise redo the step that was lost. Never undo what the user just did."
         )
-    if any(r.get("step", "").startswith("filled ") and r.get("ok", True) for r in results):
+    # "Now press apply" is said only while nothing was clicked after the last field / choice: said
+    # once more after "Go" it made the model press "Go" again and the loop stopped before sorting.
+    done = [r.get("step", "") for r in results if r.get("ok", True)]
+    set_at = max((i for i, s in enumerate(done) if s.startswith(("filled ", "selected "))), default=-1)
+    applied = set_at >= 0 and any(s.startswith("clicked ") for s in done[set_at + 1:])
+    if applied:
+        lines.append(
+            "The fields and choices above were already set AND a control was clicked after them: do "
+            "not set them or press the same button again. Continue with the next part of the request "
+            "(e.g. the sort order, the item to open), or finish."
+        )
+    elif any(s.startswith("filled ") for s in done):
         lines.append(
             "A field filled above keeps that value: do NOT fill it again. Continue with the next "
             "part of the request — usually submitting that form (its search / apply button)."
         )
-    if any(r.get("step", "").startswith("selected ") and r.get("ok", True) for r in results):
+    if not applied and any(s.startswith("selected ") for s in done):
         # Live: a topic was chosen in a filter, nothing reloaded, and the model chose it again.
         lines.append(
             "An option selected above stays selected: do NOT select it again. A filter choice "

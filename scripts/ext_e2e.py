@@ -350,6 +350,22 @@ def e2e_react_controlled_input(h: Harness) -> dict:
     return {"greeting": greet, "shot": shot}
 
 
+def e2e_slider_range_drag(h: Harness) -> dict:
+    h.reset()
+    pg, tab = h.page(f"{PAGES}/ext-fixtures.html")
+    p = h.panel(tab, "e2e:slider points from 0.5 to 2", "slider")
+    p.wait(DONE, 30)
+    got = pg.ev("document.getElementById('points-out').textContent")
+    assert_(got == "0.5-1.9", f"slider ended at {got!r}, not 0.5-1.9; turns={h.turns(p)}")
+    last = h.turns(p)[-1]
+    assert_("to 1.9 (the closest stop to 2)" in last and "now 1.9" in last, f"outcome not reported: {last!r}")
+    stale = p.ev("document.querySelector('[data-banner=stale]') !== null")
+    assert_(stale is False, "panel and worker of one build must not show the old-version notice")
+    shot = h.shot(p, "slider")
+    h.collect(p, pg)
+    return {"range": got, "shot": shot}
+
+
 def e2e_shadow_and_srcdoc_iframe_fill(h: Harness) -> dict:
     h.reset()
     pg, tab = h.page(f"{PAGES}/ext-fixtures.html")
@@ -450,6 +466,7 @@ CASES = [
     e2e_sw_stopped_midloop_resumes_from_card,
     e2e_l3_card_fixed_code,
     e2e_react_controlled_input,
+    e2e_slider_range_drag,
     e2e_shadow_and_srcdoc_iframe_fill,
     e2e_settle_dynamic_loading,
     e2e_wrong_token_auth_error,

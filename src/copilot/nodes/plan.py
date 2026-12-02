@@ -30,6 +30,13 @@ _RETRY_HINTS = {
                       "section that lists those items",
     "R1": "that ref is not on the current page; use only refs from the latest snapshot",
     "value_too_long": "the value is too long",
+    "duplicate_target": "one ui_fill may set each ref only once, so the two values cannot both go into that "
+                        "field; a range has two controls (from / to), each with its own ref. If the page has "
+                        "none, skip that constraint and say so at the end",
+    "already_sorted": "the list was just sorted by that column (the arrow next to its name: ▾ ▼ ↓ = highest first, "
+                      "▴ ▲ ↑ = lowest first) and a second click REVERSES the order. If the user's order is the one "
+                      "shown, finish with \"done\"; click it again only to reverse it",
+    "slider_value": "a slider takes one plain number, e.g. \"2\"",
     "R3": "that link or form leaves this website, which is not allowed; use this site's own links, "
           "or answer from what the page already shows",
 }
@@ -132,14 +139,26 @@ def _submit_instead_of_refill(action_name, bound, snapshot, policy, user_texts):
         refs = [f["target"] for f in bound.args.get("fields", [])]
     elif action_name in ("ui_click", "ui_select"):
         el = snapshot["elements"].get(bound.args.get("target", ""), {})
-        toggle = str(el.get("tag", "")).lower() == "input" and str(el.get("type", "")).lower() in ("checkbox", "radio")
-        choice = action_name == "ui_select" or toggle
-        if not (choice and el.get("in_form") and str(el.get("form_method", "")).lower() == "get"):
+        if not (ui_agent._is_choice(action_name, el) and el.get("in_form") and str(el.get("form_method", "")).lower() == "get"):
             return None
         refs = [bound.args["target"]]
     else:
         return None
-    ref = ui_agent.submit_after_fill(refs, snapshot)
+    return _bind_click(ui_agent.submit_after_fill(refs, snapshot), snapshot, policy, user_texts)
+
+
+def _same_choice_again(last, action_name, bound, snapshot) -> bool:
+    """Extension (v2): the same option chosen again in the same dropdown. The fingerprint check misses
+    it when a widget draws the select, because its label then shows the new value."""
+    return bool(
+        last and snapshot.get("v") == 2 and action_name == last.get("tool") == "ui_select"
+        and last.get("route") == snapshot.get("route")
+        and (last.get("args") or {}).get("value") == bound.args.get("value")
+        and last.get("elements") and ui_agent.same_control(last["elements"][0], bound.action.spec["elements"][0])
+    )
+
+
+def _bind_click(ref, snapshot, policy, user_texts):
     if ref is None:
         return None
     try:
@@ -213,7 +232,19 @@ def plan_node(state: CopilotState) -> CopilotState:
                     "answer": f'Stopped before clicking "{target["label"]}": you did not ask to sign out.',
                 }
         last = state.get("ui_last_step")
-        if last and {k: last.get(k) for k in ("tool", "fingerprints", "args")} == {
+        if action_name == "ui_click":
+            # A link would reload the page and drop the filter the last step set: apply it first.
+            planned = snapshot["elements"].get(bound.args.get("target", ""), {})
+            apply = _bind_click(ui_agent.pending_filter_apply(last, planned, snapshot), snapshot, policy, user_texts)
+            if apply is not None:
+                return _ui_plan_state({**state, "chain": True}, "ui_click", apply)
+            if ui_agent.reverses_sort(last, planned, snapshot):
+                # Asked once more, not refused: the user may want the other order.
+                retry = _retry_after_mistake(
+                    state, action_name, action_args, ui_agent.UiRefusal("ui_invalid_step", "already_sorted"))
+                if retry is not None:
+                    return retry
+        if _same_choice_again(last, action_name, bound, snapshot) or last and {k: last.get(k) for k in ("tool", "fingerprints", "args")} == {
             "tool": action_name,
             "fingerprints": [e["fingerprint"] for e in bound.action.spec["elements"]],
             "args": bound.args,

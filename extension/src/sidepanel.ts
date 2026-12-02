@@ -76,6 +76,7 @@ export function mountPanel(doc: Document, rt: typeof chrome): { update(s: PanelS
   const paint = (): void => {
     if (!state) return
     const hadFocus = doc.activeElement?.getAttribute('name') === 'message'
+    local.stale = state.build !== __WEBAGENT_VERSION__
     const site = state.site ?? null
     local.pageSite = site ? { origin: site.origin, on: site.readText, granted: site.granted, denied: site.denied } : null
     const before = scrollState(app.querySelector('.turns') as HTMLElement | null)
@@ -149,6 +150,7 @@ export function mountPanel(doc: Document, rt: typeof chrome): { update(s: PanelS
     },
     clearHistory: () => post({ type: 'clearHistory' }),
     openOptions: () => void rt.runtime.openOptionsPage(),
+    reloadExtension: () => rt.runtime.reload(),
     draft: (text) => {
       local.draft = text
     },

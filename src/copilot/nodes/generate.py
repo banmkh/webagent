@@ -123,6 +123,10 @@ def _build_evidence_messages(
 _FENCE = re.compile(r"<{3,}|>{3,}")
 
 
+def _strip_sentinel(answer: str) -> str:
+    return answer.replace(_ABSTAIN_SENTINEL, "").strip()
+
+
 def page_citations(answer: str, evidence: list[dict]) -> tuple[str, list[dict[str, str]]]:
     """Keep only explicit, valid evidence ids. Unknown ids are removed from the answer text; there
     is no cite-everything fallback (an uncited answer simply has no citations)."""
@@ -165,7 +169,17 @@ async def _generate_from_evidence(state: CopilotState) -> CopilotState:
         logger.warning("generate (page) LLM call failed (%s); abstaining", type(exc).__name__)
         return {**state, "status": STATUS_ANSWERED, "answer": PAGE_ABSTAIN_ANSWER, "citations": []}
     answer = (raw or "").strip()
-    if not answer or answer == _ABSTAIN_SENTINEL or answer.startswith(_ABSTAIN_SENTINEL):
+    # The model may explain first and abstain last ("… not listed here.\n<ABSTAIN>", seen live): that
+    # is an abstain too, but when no re-read is left its explanation is kept, never the marker.
+    said = _strip_sentinel(answer)
+    if _ABSTAIN_SENTINEL in answer and said and not answer.startswith(_ABSTAIN_SENTINEL):
+        from copilot.nodes.answer_plan import reread_state
+
+        again = reread_state(state)
+        if again is not None:
+            return again
+        answer = said
+    elif not said or answer.startswith(_ABSTAIN_SENTINEL):
         from copilot.nodes.answer_plan import reread_state
 
         again = reread_state(state)
@@ -213,7 +227,8 @@ async def generate_node(state: CopilotState) -> CopilotState:
         }
 
     answer = raw.strip()
-    if answer == _ABSTAIN_SENTINEL or not answer:
+    answer = _strip_sentinel(answer)  # bare marker → abstain; a marker after real text is dropped
+    if not answer:
         return {
             **state,
             "status": STATUS_ANSWERED,

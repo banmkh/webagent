@@ -46,5 +46,6 @@ export const REFUSAL_TEXT_VI: Record<string, string> = {
   ui_cross_origin: 'Liên kết đó dẫn sang website khác, trợ lý sẽ không mở.',
   quota_exceeded: 'Bạn đã dùng hết lượt của hôm nay.',
   unknown_action: 'Tôi chưa tìm được bước phù hợp trên trang này. Bạn nói rõ hơn được không?',
-  ui_invalid_step: 'Bước đó không còn khớp với trang hiện tại. Vui lòng hỏi lại.',
+  ui_invalid_step: 'Tôi chưa biết cách làm bước đó trên trang này. Bạn làm giúp phần đó, hoặc hỏi theo cách khác nhé.',
+  ui_slider_stuck: 'Tôi không kéo được thanh trượt đó. Bạn kéo giúp rồi gõ "tiếp tục" nhé.',
 }

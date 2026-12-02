@@ -9,7 +9,7 @@ import { isVietnamese, REFUSAL_TEXT_VI, STOP_TEXT_VI } from './i18n'
 import { initialState, persistable, recover, run, type Driver, type LoopEvent, type LoopState } from './loop'
 import { FEEDBACK_NOTE_MAX, type CsRequest, type CsResponse, type PanelCommand, type PanelState, type StopReason, type Turn } from './protocol'
 
-const VERSION = chrome.runtime.getManifest?.().version ?? '0'
+const VERSION = __WEBAGENT_VERSION__
 const LOAD_TIMEOUT_MS = 15000
 const NAV_DETECT_POLLS = 15 // × 100 ms
 const HISTORY_TURNS = 6
@@ -118,6 +118,7 @@ const ports = new Set<chrome.runtime.Port>()
 let panel: PanelState = {
   auth: { kind: 'none' },
   connected: false,
+  build: VERSION,
   busy: false,
   turns: [],
   card: null,
@@ -171,7 +172,8 @@ const REFUSAL_TEXT: Record<string, string> = {
   ui_cross_origin: 'That link leads to another website, which the assistant will not open.',
   quota_exceeded: 'You have reached today’s limit.',
   unknown_action: 'I could not find a step for that on this page. Could you say it more precisely?',
-  ui_invalid_step: 'That step does not fit this page any more. Please ask again.',
+  ui_invalid_step: 'I could not work out how to do that step on this page. Please do that part yourself, or ask in another way.',
+  ui_slider_stuck: 'I could not move that slider. Please drag it yourself, then type "continue".',
 }
 
 // `vi`: the user's request was Vietnamese, so the fixed texts are too (server answers already are).
@@ -438,7 +440,9 @@ async function drive(event: LoopEvent): Promise<void> {
   }
   if (s.phase === 'END' || s.phase === 'STOPPED' || s.phase === 'CARD' || s.phase === 'PAUSE') {
     const vi = isVietnamese(s.message || lastStart?.text || '')
-    const text = s.phase === 'STOPPED' && s.stop && s.stop !== 'done' ? stopText(s.stop, vi) || describeResult(s.result, vi) : describeResult(s.result, vi)
+    // A slider that would not move is the user's to drag: say that, not "the page changed".
+    const stuck = s.result?.refusal_code === 'ui_slider_stuck'
+    const text = s.phase === 'STOPPED' && s.stop && s.stop !== 'done' && !stuck ? stopText(s.stop, vi) || describeResult(s.result, vi) : describeResult(s.result, vi)
     if (s.phase !== 'CARD' && text) {
       const cites = Array.isArray(s.result?.citations) ? (s.result?.citations as Turn['citations']) : undefined
       say({ role: s.phase === 'STOPPED' ? 'system' : 'assistant', text, citations: cites, ...answerRef(s) })

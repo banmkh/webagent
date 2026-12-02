@@ -33,6 +33,15 @@ export interface DomElement {
   // Only with SnapshotOptions.deep (extension): 0 = top document, n = n-th same-origin frame.
   frame?: number
   in_shadow?: boolean
+  // Only with SnapshotOptions.widgets and only on sliders: where the thumb stands (a position the
+  // page shows, not typed data). Never part of the preimage, so moving the thumb is not a change.
+  range?: SliderRange
+}
+
+export interface SliderRange {
+  now: string
+  min: string
+  max: string
 }
 
 export interface DomSnapshot {
@@ -69,7 +78,8 @@ export interface SnapshotOptions {
   // widgets — also list (a) a native <select> the page hid behind a select widget (select2, chosen,
   //           tom-select, choices…: aria-hidden or display:none, the widget drawn right after it),
   //           so ui_select can set it, with up to OPTIONS_MAX_WIDE options; (b) script links, an
-  //           <a> with no href that the page styles as clickable ("Go", "Apply").
+  //           <a> with no href that the page styles as clickable ("Go", "Apply"); (c) sliders:
+  //           ARIA role=slider thumbs, and the position of these and of <input type=range>.
   widgets?: boolean
 }
 
@@ -90,6 +100,79 @@ function isMenuLink(el: Element): boolean {
 export interface DescribeOptions {
   redact?: boolean
   maxOptions?: number
+  // Name sliders from the text above them and report their position (SnapshotOptions.widgets).
+  sliders?: boolean
+}
+
+// ── Sliders ───────────────────────────────────────────────────────────────────
+
+export const SLIDER = '[role=slider]'
+const SLIDER_ANY = '[role=slider], input[type=range]'
+const SLIDER_UP = 6
+
+export function isSlider(el: Element): boolean {
+  return el.matches(SLIDER_ANY)
+}
+
+function finite(s: string | null): number {
+  return s === null || s.trim() === '' ? NaN : Number(s)
+}
+
+// The value the user reads. A plain-number aria-valuetext wins over aria-valuenow: some libraries
+// (noUiSlider before 12) put the thumb's PERCENT in valuenow and the real value in valuetext.
+export function sliderValue(el: Element): number {
+  if (el.tagName === 'INPUT') return finite((el as HTMLInputElement).value)
+  const shown = finite(el.getAttribute('aria-valuetext'))
+  return Number.isFinite(shown) ? shown : finite(el.getAttribute('aria-valuenow'))
+}
+
+function sliderRange(el: Element): SliderRange {
+  const str = (n: number): string => (Number.isFinite(n) ? String(n) : '')
+  const now = str(sliderValue(el))
+  if (el.tagName === 'INPUT') {
+    const i = el as HTMLInputElement
+    return { now, min: i.min || '0', max: i.max || '100' }
+  }
+  // With a numeric valuetext the aria limits may be percents: better none than wrong ones.
+  if (Number.isFinite(finite(el.getAttribute('aria-valuetext')))) return { now, min: '', max: '' }
+  return { now, min: str(finite(el.getAttribute('aria-valuemin'))), max: str(finite(el.getAttribute('aria-valuemax'))) }
+}
+
+// A thumb usually has no name of its own; its text is a tooltip with the value (it changes as the
+// thumb moves). Use its ARIA name, else the nearest short text right above the track.
+function sliderBaseLabel(el: Element, doc: Document): string {
+  const ids = (el.getAttribute('aria-labelledby') ?? '').split(/\s+/).filter(Boolean)
+  const labels = (el as HTMLInputElement).labels
+  const own =
+    el.getAttribute('aria-label') ||
+    ids.map((id) => textOf(doc.getElementById(id))).join(' ').trim() ||
+    (labels ? Array.from(labels).map((l) => l.textContent ?? '').join(' ').trim() : '') ||
+    el.getAttribute('title')
+  if (own) return normalizeLabel(own, 70)
+  let n: Element | null = el
+  for (let i = 0; n && i < SLIDER_UP && n !== doc.body; i++, n = n.parentElement) {
+    for (let p = n.previousElementSibling; p; p = p.previousElementSibling) {
+      if (p.matches('script, style, select') || p.querySelector(`${SLIDER_ANY}, select, textarea`)) continue
+      const t = normalizeLabel(p.textContent ?? '', 200)
+      if (!/\p{L}/u.test(t)) continue
+      if (t.length <= 70) return t
+      break
+    }
+  }
+  return ''
+}
+
+// Two thumbs with one name are the ends of a range: "Price (from)" / "Price (to)".
+function sliderLabel(el: Element, doc: Document): string {
+  const base = sliderBaseLabel(el, doc)
+  let n = el.parentElement
+  for (let i = 0; n && i < SLIDER_UP && n !== doc.body; i++, n = n.parentElement) {
+    const all = Array.from(n.querySelectorAll(SLIDER_ANY))
+    if (all.length < 2) continue
+    if (all.length > 2 || sliderBaseLabel(all[0], doc) !== sliderBaseLabel(all[1], doc)) break
+    return `${base} (${all[0] === el ? 'from' : 'to'})`.trim()
+  }
+  return base
 }
 
 // A native select replaced on screen by a widget (see SnapshotOptions.widgets). Its own box is
@@ -307,7 +390,8 @@ export function describe(el: Element, doc: Document, opts: DescribeOptions = {})
   const isAnchor = tag === 'a'
   const typed = tag === 'input' || tag === 'button'
   const form = el.closest('form')
-  const label = computeLabel(el, doc)
+  const slider = opts.sliders === true && isSlider(el)
+  const label = slider ? sliderLabel(el, doc) : computeLabel(el, doc)
   const base = {
     tag: normalizeLabel(tag, 16),
     type: typed ? normalizeLabel((el as HTMLInputElement).type ?? '', 32) : '',
@@ -345,6 +429,10 @@ export function describe(el: Element, doc: Document, opts: DescribeOptions = {})
             .slice(0, opts.maxOptions ?? OPTIONS_MAX)
             .map((o) => ({ value: normalizeLabel(o.value, 80), label: normalizeLabel(o.text, 80) }))
         : [],
+  }
+  if (slider) {
+    out.disabled = out.disabled || el.getAttribute('aria-disabled') === 'true'
+    if (!sensitive) out.range = sliderRange(el)
   }
   return out
 }
@@ -447,8 +535,8 @@ export function takeSnapshot(
   const menus = opts.menus === true
   const widgets = opts.widgets === true
   let menuLinks = 0
-  const dopts: DescribeOptions = { redact: opts.redact === true, ...(widgets ? { maxOptions: OPTIONS_MAX_WIDE } : {}) }
-  const selector = widgets ? CANDIDATES + ', a:not([href])' : CANDIDATES
+  const dopts: DescribeOptions = { redact: opts.redact === true, ...(widgets ? { maxOptions: OPTIONS_MAX_WIDE, sliders: true } : {}) }
+  const selector = widgets ? `${CANDIDATES}, a:not([href]), ${SLIDER}` : CANDIDATES
   const list: Scope[] = deep ? scopes(doc) : [{ root: doc, doc, frame: 0, inShadow: false }]
   outer: for (const scope of list) {
     for (const el of Array.from(scope.root.querySelectorAll(selector))) {

@@ -1,7 +1,7 @@
 ---
 type: concept
 tags: [extension, open-web, mv3, service-worker, content-script, loop, security, e2e]
-updated: 2026-11-29
+updated: 2026-12-02
 status: current
 sources: ["extension/public/manifest.json", "extension/src/service-worker.ts", "extension/src/loop.ts", "extension/src/content.ts", "extension/src/settle.ts", "extension/src/challenge.ts", "extension/src/denylist.ts", "extension/src/api.ts", "extension/src/panel-view.ts", "extension/src/sidepanel.ts", "extension/src/options.ts", "scripts/ext_e2e.py", "scripts/ext_e2e_stub.py"]
 ---
@@ -204,6 +204,35 @@ A 20-task suite generalized from 46 real user requests (news, university, contes
 - Held-out sites: 10/12 (the known MDN modal and news typo failures).
 
 **Live on AWS** (`12b6a1d`): the user's own request 2/2, answering with the filtered table's problems; the same request from the contests page 1/2. In the failed run the model proposed "Virtual join". That step was L2 `submit_control`, so a real user gets a confirm card; the bench auto-confirms.
+
+## Sliders, filter order and old workers (2026-12-02, from a real 👎)
+**The vote.** On a contest site (DMOJ) the user asked for ad-hoc problems with points from 0 to 2, highest first. The point range is a two-thumb slider, which was not in the snapshot, so the model typed "0" and "2" into one text field, twice, and the turn ended `ui_invalid_step`. A second request in the same session chose a topic, then clicked the sort link before "Go", and lost the filter.
+
+**Sliders.**
+- *Snapshot* (`SnapshotOptions.widgets`, extension only): `[role=slider]` thumbs are listed. `dom-snapshot.ts` `sliderLabel` names them from ARIA or the text above the track; two thumbs with one name become "(from)" / "(to)". The label never contains the value, so moving a thumb does not change the preimage.
+- *Position*: `range {now,min,max}` is display only. `sliderValue` prefers a numeric `aria-valuetext`, because noUiSlider before 12 puts a percent in `aria-valuenow`; then `min`/`max` are left out.
+- *Step*: `ui_fill` with a plain number, both ends in one step (`ui_agent.is_slider`, v2 only). Same levels as a text fill; a number the user did not say still gets a card.
+- *Executor* (`dom-actions.ts` `setSlider`): native value for `<input type=range>`; arrow keys for ARIA sliders; else a synthetic drag that finds the position by bisection, since stops may be uneven. It ends on the closest stop; a tie stays inside the asked range. The real value is in the outcome ("to 1.9 (the closest stop to 2)"). It waits with message tasks, not timers, which Chrome throttles to 1/s in a background tab.
+- A slider that will not move aborts with `slider_stuck`: the panel asks the user to drag it and type "continue".
+- Checked in Chrome on the DMOJ site (noUiSlider 10), noUiSlider's current site, Material UI and Radix. jQuery UI handles have no ARIA role and are still not seen.
+
+**Filter order** (all v2 only, in `nodes/plan.py`):
+- `pending_filter_apply`: the last step set a dropdown, tick box or slider in a GET form, and the planned click is a link → the form's apply control is clicked first. Not after typing (the link may be a suggestion), never for a POST form.
+- `submit_after_fill` also accepts a scripted apply control (`<a>Go</a>`, "Apply", "Lọc"), not "Clear" / "Reset".
+- `_same_choice_again`: the same option chosen again is a repeat even when the widget's label changed.
+- `reverses_sort`: a second click on the column just sorted (its label now has ▾ / ▴) is questioned once; the model may insist.
+
+**Two prompt bugs found with the real model:**
+- A link with a query (`?order=…`) was marked "links to this same page: opens nothing new". Routes carry no query, so every sort and page-number link looked like the current page.
+- `chain.tool_results_note` kept saying "next press apply" after "Go" had been pressed, so the model pressed it again and the loop stopped.
+
+**Confirm used the v1 rules.** `action_from_ui_snapshot` rebuilt the snapshot without `v`, so a confirmed "press Enter in this field" card always ended refused. The frozen spec now has `page_v: 2`; the stored level stays the floor.
+
+**Abstain marker.** An answer that explained first and ended with `<ABSTAIN>` was shown with the marker. It now asks for the re-read when one is left, else the text is kept without the marker.
+
+**Old service worker.** The user's browser ran a worker of 2026-11-23 against files of 2026-11-25: every build was `0.1.0`, and Chrome keeps the installed worker while the version is the same. So the re-read and feedback-context features looked broken. Each build now has its own version, `0.1.<days since 2026-01-01>.<minute, UTC>`, baked into the code (`__WEBAGENT_VERSION__`) and sent as `client_version`. A panel newer than its worker shows "Reload WebAgent" (`data-banner=stale`).
+
+**Result** (local server, live model, 4 tasks on 3 sites): 8/12 with sliders and apply-first only, 14/16 after the two prompt bugs, 16/16 with the sort check. About $0.23 in total. Small sample, and two of the sites were used while fixing.
 
 ## Loop (`loop.ts`)
 - Pure `nextAction(state, event) → {state, cmd}` plus a `Driver`.

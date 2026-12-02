@@ -13,7 +13,7 @@ const base: PanelState = {
 const local = (): LocalState => ({ authView: 'login', showHistory: false, draft: '' })
 function actions(): PanelActions & Record<string, ReturnType<typeof vi.fn>> {
   const names = ['login', 'register', 'guest', 'logout', 'setAuthView', 'send', 'stop', 'confirm', 'cancel', 'resume',
-    'grantSite', 'connectBackend', 'openHistory', 'closeHistory', 'clearHistory', 'openOptions', 'draft', 'setPageText', 'toggleTheme', 'setTheme', 'rate', 'openFeedback', 'downvote']
+    'grantSite', 'connectBackend', 'openHistory', 'closeHistory', 'clearHistory', 'openOptions', 'reloadExtension', 'draft', 'setPageText', 'toggleTheme', 'setTheme', 'rate', 'openFeedback', 'downvote']
   return Object.fromEntries(names.map((n) => [n, vi.fn()])) as never
 }
 const view = (s: Partial<PanelState>, a = actions(), l = local()) => render(document, { ...base, ...s }, l, a)
@@ -360,5 +360,16 @@ describe('new-messages pill (Messenger-style)', () => {
     expect(nextUnseen(3, { atBottom: true }, 6, 7, false)).toBe(0)
     expect(nextUnseen(3, { atBottom: false }, 6, 7, true)).toBe(0)
     expect(nextUnseen(0, { atBottom: false }, 6, 6, false)).toBe(0)
+  })
+})
+
+describe('old service worker', () => {
+  it('a worker of another build shows the notice and its button reloads the extension', () => {
+    const a = actions()
+    expect(view({}, a).querySelector('[data-banner="stale"]')).toBeNull()
+    const root = view({}, a, { ...local(), stale: true })
+    expect(root.querySelector('[data-banner="stale"]')!.textContent).toContain('old version')
+    click(root, 'reload-extension')
+    expect(a.reloadExtension).toHaveBeenCalledOnce()
   })
 })

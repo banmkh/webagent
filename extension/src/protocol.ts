@@ -106,6 +106,7 @@ export interface Quota {
 export interface PanelState {
   auth: { kind: 'none' } | { kind: 'account'; username: string } | { kind: 'guest' }
   connected: boolean            // backend origin permission granted
+  build?: string                // the running service worker's build (absent from old workers)
   busy: boolean
   turns: Turn[]
   card: CardView | null

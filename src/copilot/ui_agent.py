@@ -306,6 +306,16 @@ _CLICK_INPUT_TYPES = frozenset({"button", "submit", "reset", "checkbox", "radio"
 _FILL_INPUT_TYPES = frozenset(
     {"", "text", "search", "email", "tel", "url", "number", "date", "month", "week", "time", "datetime-local"}
 )
+# A slider (ARIA thumb or <input type=range>) takes a number through ui_fill. Extension (v2) only:
+# the embedded widget neither lists ARIA sliders nor moves any.
+_SLIDER_VALUE = re.compile(r"^[+-]?\d+(?:\.\d+)?$")
+
+
+def is_slider(el: dict[str, Any]) -> bool:
+    return str(el.get("role", "")).lower() == "slider" or (
+        str(el.get("tag", "")).lower() == "input" and str(el.get("type", "")).lower() == "range")
+
+
 _FIELD_TAGS = frozenset({"input", "textarea", "select"})
 _UNSAFE_SCHEMES = frozenset({"javascript", "data", "vbscript", "file"})
 
@@ -402,7 +412,79 @@ def submit_after_fill(refs: list[str], snapshot: dict[str, Any]) -> str | None:
         el = els[ref]
         if _is_submit(el) and _form_key(el) == key and not el.get("disabled"):
             return ref
+    # A filter form whose only apply control is scripted (<a>Go</a>, <button type=button>Apply</button>).
+    if snapshot.get("v") == 2 and key[1] == "get":
+        for ref in order[start:]:
+            if _form_key(els[ref]) == key and _is_apply_control(els[ref]):
+                return ref
     return None
+
+
+_APPLY_PHRASES = _phrases(
+    "go,apply,filter,search,find,show results,view results,update results,áp dụng,lọc,tìm,tìm kiếm,xem kết quả"
+)
+_NOT_APPLY_PHRASES = _phrases("clear,reset,remove,cancel,advanced,more,xóa,xoá,bỏ,hủy,huỷ,đặt lại,nâng cao,thêm")
+
+
+def _is_apply_control(el: dict[str, Any]) -> bool:
+    """A scripted button inside a form whose short label says it applies the form's choices."""
+    tag, typ, role = (str(el.get(k, "")).lower() for k in ("tag", "type", "role"))
+    if not el.get("in_form") or el.get("disabled") or el.get("href"):
+        return False
+    if not (tag == "a" or role == "button" or (tag in ("button", "input") and typ == "button")):
+        return False
+    label = _norm(str(el.get("label", "")))
+    return (len(label.split()) <= 4 and _first_match(label, _APPLY_PHRASES) is not None
+            and _first_match(label, _NOT_APPLY_PHRASES) is None)
+
+
+def _is_choice(tool: str, el: dict[str, Any]) -> bool:
+    """The step set a filter-like control: a dropdown, a tick box / radio, or a slider. Not a text
+    field: after typing in one, a link may be the suggestion the user wants."""
+    toggle = str(el.get("tag", "")).lower() == "input" and str(el.get("type", "")).lower() in ("checkbox", "radio")
+    return tool == "ui_select" or (tool == "ui_click" and toggle) or (tool == "ui_fill" and is_slider(el))
+
+
+def same_control(a: dict[str, Any], b: dict[str, Any]) -> bool:
+    """One form control across two snapshots, by its developer naming: a select drawn by a widget
+    changes its label when its value changes, and refs are per snapshot."""
+    if is_slider(a) and a.get("label") and not (a.get("name") or a.get("dom_key")):
+        # A thumb has no developer name; its label (from the text above the track) does not move.
+        return is_slider(b) and a["label"] == b.get("label") and _form_key(a) == _form_key(b)
+    return bool(a.get("name") or a.get("dom_key")) and all(
+        a.get(k, "") == b.get(k, "") for k in ("tag", "name", "dom_key")) and _form_key(a) == _form_key(b)
+
+
+_SORT_MARK = re.compile(r"[▾▼▿▽↓⌄▴▲▵△↑⌃]")
+
+
+def reverses_sort(last: dict[str, Any] | None, planned: dict[str, Any], snapshot: dict[str, Any]) -> bool:
+    """The planned click repeats the sort link just clicked, which now carries the arrow of the
+    current order: a second click turns the order around (extension, v2)."""
+    return bool(
+        snapshot.get("v") == 2 and last and last.get("tool") == "ui_click"
+        and last.get("route") == snapshot.get("route")
+        and str(planned.get("tag", "")).lower() == "a" and "?" in str(planned.get("href", ""))
+        and _SORT_MARK.search(str(planned.get("label", "")))
+        and (last.get("controls") or []) == [control_key(planned)]
+    )
+
+
+def pending_filter_apply(last: dict[str, Any] | None, planned: dict[str, Any], snapshot: dict[str, Any]) -> str | None:
+    """The previous step set a filter in a GET form that has its own apply control, and the planned
+    click is a link that loads another page: the choice would be lost (seen live 2026-12-02: topic
+    chosen, then the sort link, then "nothing found"). Returns the apply control to click first.
+    Only a ref: the caller binds it as a normal step, so every level and refusal rule applies."""
+    if snapshot.get("v") != 2 or not last or last.get("route") != snapshot.get("route"):
+        return None
+    if str(planned.get("tag", "")).lower() != "a" or not planned.get("href"):
+        return None
+    set_now = [e for e in last.get("elements") or [] if _is_choice(last.get("tool", ""), e)]
+    if not set_now or not all(e.get("in_form") and str(e.get("form_method", "")).lower() == "get" for e in set_now):
+        return None
+    els = snapshot.get("elements") or {}
+    refs = [r for r, e in els.items() if any(same_control(e, s) for s in set_now)]
+    return submit_after_fill(refs, snapshot) if refs else None
 
 
 _LOGOUT_PHRASES = _phrases(
@@ -447,7 +529,8 @@ def _refuse_if_structurally_invalid(tool: str, el: dict[str, Any], snapshot: dic
         ok = (tag in _CLICK_TAGS or (tag == "input" and typ in _CLICK_INPUT_TYPES) or role in CLICK_ROLES
               or is_enter_submit(el, snapshot or {}))
     elif tool == "ui_fill":
-        ok = tag == "textarea" or (tag == "input" and typ in _FILL_INPUT_TYPES)
+        ok = tag == "textarea" or (tag == "input" and typ in _FILL_INPUT_TYPES) or (
+            (snapshot or {}).get("v") == 2 and is_slider(el))
     else:
         ok = tag == "select"
     if not ok:
@@ -730,6 +813,17 @@ def ui_task_rules() -> str:
         "whose name contains the topic word is not the list of items on that topic. If this "
         "page's filters are for other things (events while the user wants articles), open the "
         "section that lists the wanted items first.\n"
+        "- A filter you set (a dropdown, tick box or slider) counts only after the form's apply "
+        "button (Go, Apply, Search …) is pressed. Set every filter the user asked for, press it, and "
+        "only then click a sort link or another link: those reload the page and lose what was not "
+        "applied.\n"
+        "- Sort links and column headers: an arrow next to one (▾ ▼ ↓ = highest first, ▴ ▲ ↑ = lowest "
+        "first) is the current order. If that is the order the user asked for, do not click it "
+        "again: a second click reverses it.\n"
+        "- A range (from … to …) shown as sliders: an element marked \"slider\" is set with ui_fill "
+        "and a plain number, both ends in ONE ui_fill, each end on its own ref. A slider has fixed "
+        "stops; the closest one to the asked number is fine, do not set it again. Never type a "
+        "range into a field that is not for it.\n"
         "- \"The first / best / latest item\": once the list is ordered as asked, click that "
         "item's own link in the results, never a header, footer or help link.\n"
         "- After a step, read the page: if it shows no results or not what was asked, try a "
@@ -893,6 +987,10 @@ def bind_step(
             _check_value_len(el, value)
             if name == "ui_select":
                 value = _resolve_option(el, value)
+            elif is_slider(el):
+                value = value.strip()
+                if not _SLIDER_VALUE.match(value):
+                    raise UiRefusal("ui_invalid_step", "slider_value")
         norm_pairs.append((ref, value))
         if el_level > level:
             level, level_reason = el_level, reason
@@ -920,6 +1018,8 @@ def bind_step(
         "kind": "ui", "version": 1, "name": name, "level": level,
         "origin": snapshot["origin"], "page_route": snapshot["route"], "elements": spec_elements,
     }
+    if snapshot.get("v") == 2:
+        spec["page_v"] = 2  # confirm re-runs the same rules (Enter in a field, sliders are v2 only)
     action = _make_action(spec)
     client_view = {"tool": name, "page": snapshot["route"], "reason": level_reason, "elements": view_elements}
     return BoundStep(
@@ -968,7 +1068,9 @@ def action_from_ui_snapshot(spec: dict[str, Any], guide: Any) -> Action:
     except (KeyError, TypeError, ValueError) as exc:
         raise UiRefusal("unknown_action", "malformed_spec") from exc
 
-    snapshot = {"origin": origin, "route": route}
+    snapshot: dict[str, Any] = {"origin": origin, "route": route}
+    if spec.get("page_v") == 2:
+        snapshot["v"] = 2  # never lowers the level: the stored one is the floor
     level = stored
     for el in elements:
         try:

@@ -601,6 +601,8 @@ async def _last_ui_step(request: Request, tool_results: list[dict[str, Any]], se
         # For the after-navigation repeat check: what was clicked (href-free) and on which page.
         "route": spec.get("page_route", ""),
         "controls": [ui_agent.control_key(e) for e in spec.get("elements", [])],
+        # For the unapplied-filter check (plan_node): the frozen elements, structure only.
+        "elements": spec.get("elements", []),
     }
 
 

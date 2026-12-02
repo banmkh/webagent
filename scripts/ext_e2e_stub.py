@@ -70,6 +70,13 @@ class Stub:
             if k == 0 and (el := _ref(snap, "Your name")):
                 return {"status": "execute", "tool_name": "ui_fill", "args": {"fields": [{"target": el["ref"], "value": "Lan"}]}, "plan_id": "r0"}
             return done("Filled.")
+        if scenario == "slider":
+            lo, hi = _ref(snap, "Point range (from)"), _ref(snap, "Point range (to)")
+            if k == 0 and lo and hi:
+                fields = [{"target": lo["ref"], "value": "0.5"}, {"target": hi["ref"], "value": "2"}]
+                return {"status": "execute", "tool_name": "ui_fill", "args": {"fields": fields}, "plan_id": "sl0"}
+            outcome = (body.get("tool_results") or [{}])[-1].get("output", {}).get("outcome", "")
+            return done(f"{outcome} | now {(hi or {}).get('range', {}).get('now')}")
         if scenario == "deep":
             a, b = _ref(snap, "Shadow note"), _ref(snap, "Frame note")
             if k == 0 and a and b:

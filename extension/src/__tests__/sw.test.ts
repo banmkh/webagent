@@ -460,6 +460,25 @@ describe('fixed texts follow the request language', () => {
     env.replies.push({ status: 'blocked', refusal_code: 'verification_locked' })
     await env.send({ type: 'start', text: 'thanh toán đơn hàng giúp tôi', tabId: 5 })
     expect(last().turns.at(-1)!.text).toMatch(/^Nhập sai mã quá nhiều lần/)
+    env.replies.push({ status: 'refused', refusal_code: 'ui_invalid_step' })
+    await env.send({ type: 'start', text: 'lọc điểm từ 0 tới 2', tabId: 5 })
+    expect(last().turns.at(-1)!.text).toMatch(/^Tôi chưa biết cách làm bước đó/)
+  })
+})
+
+describe('builds and sliders', () => {
+  it('the panel state carries the build baked into the worker, not the manifest on disk', async () => {
+    await env.send({ type: 'login', username: 'an', password: 'right-password' })
+    expect(last().build).toBe(__WEBAGENT_VERSION__)
+    expect(last().build).toMatch(/^0\.1\.\d+\.\d+$/)
+  })
+
+  it('a slider that will not move asks the user to drag it', async () => {
+    await env.send({ type: 'login', username: 'an', password: 'right-password' })
+    document.body.innerHTML = '<div>Price</div><div role="slider" aria-valuenow="5" aria-valuemin="0" aria-valuemax="9"></div>'
+    env.replies.push({ status: 'execute', tool_name: 'ui_fill', plan_id: 'S', args: { fields: [{ target: 'e1', value: '7' }] } })
+    await env.send({ type: 'start', text: 'đặt giá 7', tabId: 5 })
+    await vi.waitFor(() => expect(last().turns.at(-1)!.text).toMatch(/^Tôi không kéo được thanh trượt/), 5000)
   })
 })
 
