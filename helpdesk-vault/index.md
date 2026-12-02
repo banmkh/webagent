@@ -73,4 +73,5 @@ Start: [[overview]] — end-to-end synthesis · [[wiki/ops/project-status]] — 
 - `PROGRESS_REPORT.md` — stakeholder status narrative
 - `helpdesk-vault/plans/roadmap-future.md` / `README.md` (repo root) — roadmap / quickstart
 - `helpdesk-vault/plans/webagent-generalization-plan.md` — DRAFT (2026-11-24): root causes from a 20-task multi-site suite + ranked general improvements
+- [[plans/site-docs-plan|Site docs plan]] (draft) — read each website's own help pages in the background, per-site store, cited answers, then guided procedures; freshness, poisoning rules, go/no-go measurement
 - `helpdesk-vault/plans/learned-workflows-plan.md` — DRAFT (2026-11-23, awaiting approval): per-account learned workflows for the extension (save a successful run, hint it next time)

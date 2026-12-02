@@ -230,3 +230,4 @@ Branch feature/dom-agent-ui-steps (plan helpdesk-vault/plans/dom-agent-ui-steps.
 - 2026-12-03 fix(ui-agent): same-origin `target=_blank` links open in the current tab (v2), a changed element is re-read and re-planned instead of ending the turn, toggles show their ON state, two mistakes after real steps answer from the page — from a real 👎 — [[extension-runtime]]
 - 2026-12-03 fix(extension): lure phrases need an instruction (bare "terminal" refused normal pages), a document replaced before a step or while being read is read again — [[extension-runtime]]
 - 2026-12-03 bench(webvoyager): frozen protocol, 48-task sample, runner and judge, committed before the run — [[webvoyager-benchmark]]
+- 2026-12-03 plan(draft): site docs — per-website help pages as a scoped RAG source, then procedures; S0 fixes the KB being shared across sites — [[plans/site-docs-plan]]
