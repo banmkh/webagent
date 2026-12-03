@@ -26,3 +26,4 @@ Round 1 (`PROTOCOL.md`) gave 2/48. Its two largest causes of failure were "stopp
 
 ## Deviations
 1. **Order of judging (2026-12-03).** The judge budget was split by hand into halves per arm, so the first pass stopped before the `--retry-cut` step of the after arm (3 replies of `claude-haiku-5.5` cut before their verdict). The step was then run inside the total budget ($0.397 of $0.40). It was run after the first summary had been seen. Primary result before it: 19/48 against 9/48, p = 0.006 (`summary.first.json`); after it: 20/48 against 9/48, p = 0.003.
+2. **Impossible date (found 2026-12-04).** The date shift moved `Booking--28` from a leap year to "February 29, 2027", a day that does not exist. The task was kept and counts as a failure in both arms.

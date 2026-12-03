@@ -1,0 +1,33 @@
+{
+ "note": "Main cause of each non-success of the after arm, read by the assistant from steps, answers, judge texts and traces after scoring (2026-12-04). One label per task; descriptive only.",
+ "labels": {
+  "Amazon--39": "site_error_or_blocked",
+  "Booking--28": "site_error_or_blocked",
+  "Booking--9": "site_error_or_blocked",
+  "Google Flights--40": "site_error_or_blocked",
+  "Booking--31": "date_picker_or_dialog",
+  "Booking--2": "date_picker_or_dialog",
+  "Google Flights--41": "date_picker_or_dialog",
+  "Google Flights--34": "date_picker_or_dialog",
+  "Google Flights--1": "date_picker_or_dialog",
+  "Apple--10": "right_page_not_read",
+  "Apple--32": "right_page_not_read",
+  "Apple--37": "right_page_not_read",
+  "ESPN--13": "right_page_not_read",
+  "Amazon--6": "search_not_finished",
+  "ArXiv--34": "search_not_finished",
+  "ArXiv--20": "search_not_finished",
+  "GitHub--34": "search_not_finished",
+  "ESPN--25": "search_not_finished",
+  "Wolfram Alpha--33": "search_not_finished",
+  "BBC News--27": "search_not_finished",
+  "Huggingface--18": "search_not_finished",
+  "Amazon--30": "wrong_choice_or_constraint",
+  "GitHub--38": "wrong_choice_or_constraint",
+  "Huggingface--12": "wrong_choice_or_constraint",
+  "BBC News--7": "wrong_choice_or_constraint",
+  "ArXiv--13": "judges_disagree_opus_accepts",
+  "GitHub--36": "judges_disagree_opus_accepts",
+  "Wolfram Alpha--21": "judges_disagree_opus_accepts"
+ }
+}

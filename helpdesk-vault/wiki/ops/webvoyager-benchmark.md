@@ -47,6 +47,8 @@ Protocol `PROTOCOL-2.md`, files `bench/webvoyager/results/2026-12-03-round2/`. 4
 - Judges agree better than in round 1: κ = 0.82 before, 0.75 after.
 - **Do not compare round 2 with round 1's 2/48.** The old version itself scores 9/48 here: other tasks, and a local server instead of AWS. Only before against after is a fair comparison.
 - The sites are the same as in the development set, only the tasks are new. It does not show the effect on other sites.
-- **Still failing after the change:** Booking and Google Flights 0/8 (date pickers, dialogs, error pages); Amazon 1/4 (several constraints at once); two first steps given up ("I didn't understand"); GitHub sort menu; Apple pages that need a model chosen.
+- **Why 28 still fail** (`after/failure_causes.json`, read by hand after scoring): search or filter not finished 8; date picker or dialog 5; blocked, blank or error page 4; right page but the fact not read 4; wrong choice or constraint 4; the two judges disagree and Opus accepts 3.
+- The two "I didn't understand" answers were a blocked page (Amazon's challenge) and a blank first page (Booking): the message is wrong, and the first read does not wait for an empty page (`fresh` is only set after a step).
+- `Huggingface--12`: the right model was named "[token]" because the PII mask took a long model name for a secret.
 
 Related: [[extension-runtime]], [[user-feedback]].
