@@ -149,6 +149,19 @@ CREATE TABLE IF NOT EXISTS ext_feedback (
     PRIMARY KEY (user_ref, turn_id)
 );
 CREATE INDEX IF NOT EXISTS ext_feedback_ts_idx ON ext_feedback (ts);
+-- Admins of /admin/users (admin_users.py): created on the server only. Sessions keep a sha256.
+CREATE TABLE IF NOT EXISTS admin_user (
+    username     TEXT PRIMARY KEY,
+    pw_hash      TEXT NOT NULL,
+    must_change  BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS admin_session (
+    session_hash  TEXT PRIMARY KEY,
+    username      TEXT NOT NULL REFERENCES admin_user (username) ON DELETE CASCADE,
+    created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+    expires_at    TIMESTAMPTZ NOT NULL
+);
 -- A 👎 with "send page context" ticked: the turn's steps as the agent saw them (request, result,
 -- masked trace events) + the page when the user voted. Admin-only; pruned after
 -- COPILOT_FEEDBACK_CASE_DAYS; deleted on 👍 / unticked box / account history clear.

@@ -134,6 +134,7 @@ class AccountStore(Protocol):
     # quota
     async def usage(self, user_ref: str, day: str) -> tuple[int, float]: ...
     async def add_usage(self, user_ref: str, day: str, messages: int, cost_usd: float) -> None: ...
+    async def usage_since(self, day: str) -> list[tuple[str, str, int, float]]: ...
     # history
     async def add_history(self, user_ref: str, role: str, text: str, meta: dict | None = None) -> None: ...
     async def history(self, user_ref: str, limit: int) -> list[dict]: ...
@@ -197,6 +198,10 @@ class InMemoryAccountStore:
         async with self._lock:
             m, c = self._usage.get((user_ref, day), (0, 0.0))
             self._usage[(user_ref, day)] = (m + messages, c + cost_usd)
+
+    async def usage_since(self, day: str) -> list[tuple[str, str, int, float]]:
+        async with self._lock:
+            return [(ref, d, m, c) for (ref, d), (m, c) in self._usage.items() if d >= day]
 
     async def add_history(self, user_ref: str, role: str, text: str, meta: dict | None = None) -> None:
         async with self._lock:
@@ -338,6 +343,10 @@ class PgAccountStore:
             "ON CONFLICT (user_ref, day) DO UPDATE SET messages = ext_usage.messages + EXCLUDED.messages, "
             "cost_usd = ext_usage.cost_usd + EXCLUDED.cost_usd",
             (user_ref, day, messages, cost_usd))
+
+    async def usage_since(self, day: str) -> list[tuple[str, str, int, float]]:
+        rows = await self._q("SELECT user_ref, day, messages, cost_usd FROM ext_usage WHERE day >= %s", (day,), "all")
+        return [(r[0], r[1], int(r[2]), float(r[3])) for r in rows]
 
     async def add_history(self, user_ref: str, role: str, text: str, meta: dict | None = None) -> None:
         from psycopg.types.json import Json

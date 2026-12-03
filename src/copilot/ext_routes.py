@@ -14,7 +14,8 @@ Public (only with COPILOT_EXTENSION_ENABLED; otherwise FastAPI's default 404 bef
 Admin (service token):
   GET    /v1/admin/ext/accounts
   POST   /v1/admin/ext/accounts            {username, password?, daily_quota?} (generated password shown once)
-  PATCH  /v1/admin/ext/accounts/{username} {daily_quota?, disabled?, password?} (disable/password → revoke tokens)
+  PATCH  /v1/admin/ext/accounts/{username} {daily_quota?, disabled?, password?, reset_password?, sign_out?}
+         (disable / password / sign_out → revoke tokens; reset_password:true → generated, shown once)
   GET    /v1/admin/ext/feedback ?rating=down&days=7&limit=200          → newest feedback rows (+has_case)
   GET    /v1/admin/ext/feedback/case ?user_ref=&turn_id=               → the stored 👎 case
 
@@ -33,7 +34,7 @@ import secrets
 import uuid
 from typing import Any, Awaitable, Callable
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse, Response
 
 from copilot import feedback_cases, trace
@@ -363,13 +364,10 @@ def build_ext_router(resolve_principal: Callable[..., Awaitable[Principal]]) -> 
     return router
 
 
-def build_feedback_admin_router(verify_admin_token: Callable[..., Awaitable[None]]) -> APIRouter:
-    async def gate(authorization: str = Header("", alias="Authorization")) -> None:
-        if not load_config().extension_enabled:
-            raise HTTPException(status_code=404)
-        await verify_admin_token(authorization)
-
-    router = APIRouter(prefix="/v1/admin/ext/feedback", dependencies=[Depends(gate)])
+def build_feedback_admin_router(gate: Callable[..., Any], prefix: str = "/v1/admin/ext/feedback", cases: bool = True) -> APIRouter:
+    """`gate` decides who may call (service token, or an admin session: admin_panel.py). cases=False
+    leaves out the stored 👎 cases: they hold what was on the user's page."""
+    router = APIRouter(prefix=prefix, dependencies=[Depends(gate)])
 
     @router.get("")
     async def list_feedback(request: Request, rating: str = "", days: int = 7, limit: int = 200) -> JSONResponse:
@@ -379,6 +377,9 @@ def build_feedback_admin_router(verify_admin_token: Callable[..., Awaitable[None
         rows = await request.app.state.account_store.list_feedback(rating, since, max(1, min(limit, 1000)))
         counts = {"up": sum(r["rating"] == "up" for r in rows), "down": sum(r["rating"] == "down" for r in rows)}
         return JSONResponse(content={"feedback": rows, "counts": counts}, headers={"Cache-Control": "no-store"})
+
+    if not cases:
+        return router
 
     @router.get("/case")
     async def get_case(request: Request, user_ref: str = "", turn_id: str = "") -> JSONResponse:
@@ -392,13 +393,8 @@ def build_feedback_admin_router(verify_admin_token: Callable[..., Awaitable[None
     return router
 
 
-def build_admin_router(verify_admin_token: Callable[..., Awaitable[None]]) -> APIRouter:
-    async def gate(authorization: str = Header("", alias="Authorization")) -> None:
-        if not load_config().extension_enabled:
-            raise HTTPException(status_code=404)
-        await verify_admin_token(authorization)
-
-    router = APIRouter(prefix="/v1/admin/ext/accounts", dependencies=[Depends(gate)])
+def build_admin_router(gate: Callable[..., Any], prefix: str = "/v1/admin/ext/accounts") -> APIRouter:
+    router = APIRouter(prefix=prefix, dependencies=[Depends(gate)])
 
     @router.get("")
     async def list_accounts(request: Request) -> JSONResponse:
@@ -455,14 +451,20 @@ def build_admin_router(verify_admin_token: Callable[..., Awaitable[None]]) -> AP
             if problem:
                 return _err("invalid_password", problem, 400)
             kwargs["password"] = body["password"]
+        generated = None
+        if body.get("reset_password") is True:
+            kwargs["password"] = generated = secrets.token_urlsafe(12)
         acc = await store.update(username, **kwargs)
         if acc is None:
             return _err("not_found", "No such account", 404)
         revoked = 0
-        if kwargs.get("disabled") or "password" in kwargs:
+        if kwargs.get("disabled") or "password" in kwargs or body.get("sign_out") is True:
             revoked = await request.app.state.token_store.revoke_user(acc.user_ref)
         trace.event("admin.account_updated", meta={"revoked_tokens": revoked, "fields": sorted(kwargs)},
                     content={"username": username})
-        return JSONResponse(content={**acc.public(), "revoked_tokens": revoked})
+        out = {**acc.public(), "revoked_tokens": revoked}
+        if generated:
+            out["password"] = generated  # shown once
+        return JSONResponse(content=out, headers={"Cache-Control": "no-store"})
 
     return router

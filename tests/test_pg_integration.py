@@ -261,3 +261,27 @@ def test_pg_feedback_case_put_get_flag_delete_prune():
         assert await store.delete_cases(user) == 1
 
     asyncio.run(go())
+
+
+def test_pg_admin_sessions_and_usage_since():
+    from copilot.accounts import PgAccountStore
+    from copilot.admin_users import PgAdminStore
+
+    store, accounts = PgAdminStore(DATABASE_URL), PgAccountStore(DATABASE_URL)
+    name, ref = f"adm{uuid.uuid4().hex[:8]}", f"ext-user:{uuid.uuid4().hex[:8]}"
+
+    async def go():
+        assert await store.get(name) is None
+        await store.set_password(name, "Zr7-quiet-Lantern_92", must_change=True)
+        assert (await store.get(name)).must_change is True
+        one, two = await store.open_session(name), await store.open_session(name)
+        assert (await store.session_admin(one)).username == name
+        await store.close_session(one)
+        assert await store.session_admin(one) is None and await store.session_admin(two) is not None
+        await store.set_password(name, "mossy!Tugboat.418-K", must_change=False)
+        assert await store.session_admin(two) is None and (await store.get(name)).must_change is False
+        await accounts.add_usage(ref, "2026-11-20", 2, 0.5)
+        await accounts.add_usage(ref, "2026-11-19", 1, 0.1)
+        assert [r for r in await accounts.usage_since("2026-11-20") if r[0] == ref] == [(ref, "2026-11-20", 2, 0.5)]
+
+    asyncio.run(go())

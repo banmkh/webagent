@@ -23,7 +23,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, field_validator, model_validator
 
-from copilot import llm, observability, trace
+from copilot import admin_panel, llm, observability, trace
 from copilot.trace_http import TraceMiddleware
 from copilot import ext_routes, extension_admin, feedback_cases, ui_agent, ui_page_model
 from copilot.principal import (
@@ -148,6 +148,11 @@ async def lifespan(app: FastAPI):
 
     app.state.account_store = PgAccountStore(cfg.database_url) if cfg.database_url else InMemoryAccountStore()
     app.state.ext_limits = ext_routes.ExtLimits()
+    # Admins of the /admin/users page (admin_panel.py).
+    from copilot.admin_users import InMemoryAdminStore, PgAdminStore
+
+    app.state.admin_store = PgAdminStore(cfg.database_url) if cfg.database_url else InMemoryAdminStore()
+    app.state.admin_limits = admin_panel.AdminLimits()
     app.state.case_buffer = feedback_cases.CaseBuffer()
     try:
         active = await app.state.profile_store.get_active()
@@ -1335,8 +1340,10 @@ def _require_db(cid: str) -> JSONResponse | None:
 
 app.include_router(extension_admin.build_router(verify_admin_token))
 app.include_router(ext_routes.build_ext_router(resolve_principal_uncounted))
-app.include_router(ext_routes.build_admin_router(verify_admin_token))
-app.include_router(ext_routes.build_feedback_admin_router(verify_admin_token))
+_admin_gate = admin_panel.service_token_gate(verify_admin_token)
+app.include_router(ext_routes.build_admin_router(_admin_gate))
+app.include_router(ext_routes.build_feedback_admin_router(_admin_gate))
+app.include_router(admin_panel.build_router())
 
 
 @app.get("/dashboard", response_class=HTMLResponse)
