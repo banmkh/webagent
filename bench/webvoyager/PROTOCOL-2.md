@@ -25,4 +25,4 @@ Round 1 (`PROTOCOL.md`) gave 2/48. Its two largest causes of failure were "stopp
 - Opus 5.5 and Haiku 5.5 are one model family. Human labels are still the reference for which judge is right.
 
 ## Deviations
-None yet.
+1. **Order of judging (2026-12-03).** The judge budget was split by hand into halves per arm, so the first pass stopped before the `--retry-cut` step of the after arm (3 replies of `claude-haiku-5.5` cut before their verdict). The step was then run inside the total budget ($0.397 of $0.40). It was run after the first summary had been seen. Primary result before it: 19/48 against 9/48, p = 0.006 (`summary.first.json`); after it: 20/48 against 9/48, p = 0.003.

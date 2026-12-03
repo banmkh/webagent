@@ -3,7 +3,7 @@ type: ops
 tags: [benchmark, extension, evaluation]
 updated: 2026-12-03
 status: current
-sources: ["bench/webvoyager/PROTOCOL.md", "bench/webvoyager/select_tasks.py", "bench/webvoyager/run.py", "bench/webvoyager/judge.py", "bench/webvoyager/judge_extra.py"]
+sources: ["bench/webvoyager/PROTOCOL.md", "bench/webvoyager/select_tasks.py", "bench/webvoyager/run.py", "bench/webvoyager/judge.py", "bench/webvoyager/judge_extra.py", "bench/webvoyager/PROTOCOL-2.md", "bench/webvoyager/compare.py"]
 ---
 
 # WebVoyager sample (public benchmark)
@@ -32,5 +32,21 @@ Files: `bench/webvoyager/results/2026-12-03/`.
 - Agent $0.179 (median $0.0035, 11 s per task), judges $0.194.
 - **Why it fails** (46 tasks, one main cause each, read by hand after scoring, `failure_causes.json`): stopped early instead of opening the page that has the answer 14; reached the page but did not read the result (still loading, beyond the 2000 characters, drawn as images) 12; partial or wrong answer 9; stuck in a date picker or dialog 8; not understood at the first step 3.
 - The 94/95 of the own extension benchmark measures short steps with a clear end state on sites used during development. It is not a measure of ability on any website.
+
+## Round 2: before and after (2026-12-03)
+Protocol `PROTOCOL-2.md`, files `bench/webvoyager/results/2026-12-03-round2/`. 48 **new** tasks (same 12 sites), each run once with `bdef86d` and once with `3e41d54` ([[extension-runtime]], "Going on when the page does not answer"). Both servers local, same settings. Round 1's tasks were the development set.
+
+| Success | Before | After | Gained / lost | McNemar p |
+|---|---|---|---|---|
+| **Both judges (primary)** | 9/48 = 18.8% [10–32] | **20/48 = 41.7% [29–56]** | 12 / 1 | 0.003 |
+| claude-haiku-5.5 alone | 9 | 21 | 12 / 0 | < 0.001 |
+| gpt-5.4-mini alone | 12 | 25 | 14 / 1 | 0.001 |
+| Opus 5.5 (supplementary) | 8 | 20 | 12 / 0 | < 0.001 |
+
+- **Price of it:** median 19.8 s instead of 6.9 s per task, 3.5 steps instead of 2, $0.365 instead of $0.169 for the 48 tasks.
+- Judges agree better than in round 1: κ = 0.82 before, 0.75 after.
+- **Do not compare round 2 with round 1's 2/48.** The old version itself scores 9/48 here: other tasks, and a local server instead of AWS. Only before against after is a fair comparison.
+- The sites are the same as in the development set, only the tasks are new. It does not show the effect on other sites.
+- **Still failing after the change:** Booking and Google Flights 0/8 (date pickers, dialogs, error pages); Amazon 1/4 (several constraints at once); two first steps given up ("I didn't understand"); GitHub sort menu; Apple pages that need a model chosen.
 
 Related: [[extension-runtime]], [[user-feedback]].

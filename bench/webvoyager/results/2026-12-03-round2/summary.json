@@ -1,0 +1,67 @@
+{
+ "n": 48,
+ "rules": {
+  "both": {
+   "before": 9,
+   "after": 20,
+   "gained": 12,
+   "lost": 1,
+   "p": 0.00341796875
+  },
+  "anthropic/claude-haiku-5.5": {
+   "before": 9,
+   "after": 21,
+   "gained": 12,
+   "lost": 0,
+   "p": 0.00048828125
+  },
+  "openai/gpt-5.4-mini": {
+   "before": 12,
+   "after": 25,
+   "gained": 14,
+   "lost": 1,
+   "p": 0.0009765625
+  },
+  "any": {
+   "before": 12,
+   "after": 26,
+   "gained": 14,
+   "lost": 0,
+   "p": 0.0001220703125
+  },
+  "opus": {
+   "before": 8,
+   "after": 20,
+   "gained": 12,
+   "lost": 0,
+   "p": 0.00048828125
+  },
+  "majority": {
+   "before": 9,
+   "after": 23,
+   "gained": 14,
+   "lost": 0,
+   "p": 0.0001220703125
+  }
+ },
+ "seconds": [
+  6.9,
+  19.8
+ ],
+ "steps": [
+  2.0,
+  3.5
+ ],
+ "llm_calls": [
+  4.0,
+  7.0
+ ],
+ "cost_usd": [
+  0.1693,
+  0.3647
+ ],
+ "kappa": {
+  "before": 0.8171206225680935,
+  "after": 0.7464028776978417
+ }
+}

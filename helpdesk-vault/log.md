@@ -235,3 +235,4 @@ Branch feature/dom-agent-ui-steps (plan helpdesk-vault/plans/dom-agent-ui-steps.
 - 2026-12-03 bench(webvoyager): supplementary Opus 5.5 judge 3/48, majority of three 2/48; primary result unchanged — [[webvoyager-benchmark]]
 - 2026-12-03 feat(extension): go on toward the answer when a page does not have it, read a page once it is filled, 6000 characters of page text — [[extension-runtime]]
 - 2026-12-03 bench(webvoyager): round 2 protocol, 48 new tasks, before/after on the same tasks, committed before the run — [[webvoyager-benchmark]]
+- 2026-12-03 bench(webvoyager): round 2 on 48 new tasks, 9/48 before and 20/48 after (p = 0.003), 2.9 times slower — [[webvoyager-benchmark]]
