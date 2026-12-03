@@ -34,6 +34,12 @@ export interface Step {
   args: Record<string, unknown>
   planId: string
   frozen?: Array<[string, string]>
+  notes?: Notes
+}
+
+export interface Notes {
+  found?: string
+  explore?: true
 }
 
 export interface LoopState {
@@ -49,7 +55,7 @@ export interface LoopState {
   noEffect: number
   stale?: number // planned steps in a row whose element had changed before they ran
   step?: Step
-  card?: CardView & { frozen: Array<[string, string]> }
+  card?: CardView & { frozen: Array<[string, string]>; notes?: Notes }
   handoff?: { reason: 'challenge' | 'sensitive_field'; detail: string }
   result?: AgentResult
   stop?: StopReason
@@ -125,7 +131,7 @@ function frozenFrom(result: AgentResult): Array<[string, string]> {
   ])
 }
 
-function cardFrom(result: AgentResult): CardView & { frozen: Array<[string, string]> } {
+function cardFrom(result: AgentResult): CardView & { frozen: Array<[string, string]>; notes?: Notes } {
   const plan = (result.plan ?? {}) as Record<string, unknown>
   const ui = (plan.ui ?? {}) as { tool?: string; page?: string; reason?: string; elements?: Array<Record<string, unknown>> }
   return {
@@ -139,7 +145,18 @@ function cardFrom(result: AgentResult): CardView & { frozen: Array<[string, stri
       value: typeof e.value === 'string' ? e.value : null,
     })),
     frozen: frozenFrom(result),
+    notes: notesFrom(result),
     verify: result.status === 'needs_verification' ? true : undefined,
+  }
+}
+
+const FOUND_MAX = 1000
+
+function notesFrom(result: AgentResult): Notes {
+  const { found, explore } = result as { found?: unknown; explore?: unknown }
+  return {
+    ...(typeof found === 'string' && found ? { found: found.slice(0, FOUND_MAX) } : {}),
+    ...(explore === true ? { explore: true as const } : {}),
   }
 }
 
@@ -159,7 +176,7 @@ function onResult(s: LoopState, result: AgentResult): Transition {
         result: undefined,
         toolResults: [
           ...s.toolResults,
-          { plan_id: '', tool_name: 'page_reread', args: {}, ok: true, output: { outcome: `read the page again for "${q}"`, url: path(s.lastUrl ?? '') } },
+          { plan_id: '', tool_name: 'page_reread', args: {}, ok: true, output: { outcome: `read the page again for "${q}"`, url: path(s.lastUrl ?? ''), ...notesFrom(result) } },
         ],
       },
       cmd: { do: 'snapshot', query: `${s.message} ${q}` },
@@ -171,6 +188,7 @@ function onResult(s: LoopState, result: AgentResult): Transition {
       args: (result.args ?? {}) as Record<string, unknown>,
       planId: String(result.plan_id ?? ''),
       frozen: s.card && s.card.planId === result.plan_id ? s.card.frozen : undefined,
+      notes: s.card && s.card.planId === result.plan_id ? s.card.notes : notesFrom(result),
     }
     return { state: { ...s, phase: 'EXEC', step, card: undefined, result: undefined }, cmd: { do: 'exec', step } }
   }
@@ -307,7 +325,7 @@ function afterStep(s: LoopState, effect: Effect, url: string, maxSteps: number):
   const outcome = (s.lastOutcome ?? 'step done') + (effect === 'none' ? ' (no visible change)' : '')
   const toolResults = [
     ...s.toolResults,
-    { plan_id: s.step?.planId ?? '', tool_name: s.step?.tool ?? '', args: {}, ok: true, output: { outcome, url: path(url) } },
+    { plan_id: s.step?.planId ?? '', tool_name: s.step?.tool ?? '', args: {}, ok: true, output: { outcome, url: path(url), ...s.step?.notes } },
   ]
   const next: LoopState = { ...s, k: s.k + 1, noEffect, stale: 0, toolResults, step: undefined, lastUrl: url, lastOutcome: undefined }
   if (noEffect >= 2) return stopped(next, 'no_effect', { status: 'done', answer: 'Stopped: the last two steps changed nothing on the page.' })

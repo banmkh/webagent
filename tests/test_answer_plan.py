@@ -114,7 +114,9 @@ def test_no_evidence_abstains_with_zero_extra_llm_calls(ext):
     assert m.await_count == 2  # …so this one has evidence; now remove it at the node level:
     state = {"dom_snapshot": {"v": 2, "sections": [], "facts": [], "selection": "", "elements": {}, "origin": SITE},
              "message": "prize?", "tool_results": []}
-    out = pytest.importorskip("asyncio").run(ap.answer_plan_node(state))
+    run = pytest.importorskip("asyncio").run
+    assert run(ap.answer_plan_node(state))["ui_explore"] is True  # one look for a step toward the answer
+    out = run(ap.answer_plan_node({**state, "ui_page_answer": True}))  # a stopped loop does not look further
     assert out["answer"] == ap.PAGE_ABSTAIN_ANSWER and out["status"] == "answered"
 
 
@@ -358,7 +360,7 @@ def test_invalid_step_twice_is_refused_after_one_retry(ext):
 
 def _wiki():
     return contest_page(url=f"{SITE}/wiki/Hanoi", title="Hanoi - Wikipedia",
-                        main_text=[{"id": "s1", "heading": "Hanoi", "text": "Hanoi is the capital of Vietnam."}])
+                        main_text=[{"id": "s1", "heading": "Hanoi", "text": "Hanoi is the capital of Vietnam. …"}])
 
 
 _Q = {"category": "question", "answer_plan": {"standalone_query": "Dân số Hà Nội?", "page_query": "Hanoi population",

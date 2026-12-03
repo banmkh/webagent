@@ -12,12 +12,17 @@ export interface SettleOptions {
   maxMs?: number
   nonce?: string
   hint?: Effect
+  // Wait up to this long more while something that LOOKS like a loading placeholder is on screen.
+  softMs?: number
   // Page state captured BEFORE the step ran (the content script records it at exec time), so a
   // change the step made synchronously still counts. Without it the baseline is "now".
   since?: { sig: string; url: string }
 }
 
 const BUSY = '[aria-busy="true"], [role="progressbar"], .spinner, .loading'
+// Guessed from class names, so it only extends a wait for a short time (SOFT_MS).
+const PLACEHOLDER = ['skeleton', 'spinner', 'loading', 'loader', 'shimmer'].map((c) => `[class*="${c}" i]:not(img):not(body):not(html)`).join(',')
+const SOFT_MS = 4000
 
 const OV_ATTR = 'data-webagent-ov'
 
@@ -81,7 +86,9 @@ export function textSignature(doc: Document, nonce?: string): string {
 }
 
 export function waitForQuiet(doc: Document, opts: SettleOptions = {}): Promise<void> {
-  const { quietMs = 400, maxMs = 8000, nonce } = opts
+  const { quietMs = 400, maxMs = 8000, nonce, softMs = 0 } = opts
+  const t0 = Date.now()
+  const onScreen = (sel: string): boolean => Array.from(doc.querySelectorAll(sel)).some(shown)
   const win = doc.defaultView as Window
   return new Promise((done) => {
     let quietTimer: ReturnType<typeof setTimeout> | undefined
@@ -94,7 +101,7 @@ export function waitForQuiet(doc: Document, opts: SettleOptions = {}): Promise<v
     const arm = (): void => {
       clearTimeout(quietTimer)
       quietTimer = setTimeout(() => {
-        if (doc.querySelector(BUSY)) arm() // a busy indicator extends the wait
+        if (onScreen(BUSY) || (Date.now() - t0 < softMs && onScreen(PLACEHOLDER))) arm() // a busy indicator extends the wait
         else finish()
       }, quietMs)
     }
@@ -106,6 +113,25 @@ export function waitForQuiet(doc: Document, opts: SettleOptions = {}): Promise<v
     const cap = setTimeout(finish, maxMs)
     arm()
   })
+}
+
+const ARRIVAL_QUIET_MS = 700
+const ARRIVAL_MAX_MS = 7000
+const LATE_MS = 3000
+const LATE_HASH_MS = 1000 // "#section" usually only scrolls
+
+// A page that was just opened: wait until what it loads is on it, not only until the document is.
+// A site that swaps pages itself changes the URL first and shows the result later, so while the text
+// is still the old page's (`since`), keep looking for a few seconds. (A page that is almost empty is
+// given time by the snapshot itself: content.ts, `fresh`.)
+// (WebVoyager 2026-12-03: 12 of 46 failures read the page before its result had arrived.)
+export async function waitForArrival(doc: Document, opts: { nonce?: string; since?: string; lateMs?: number } = {}): Promise<void> {
+  await waitForQuiet(doc, { quietMs: ARRIVAL_QUIET_MS, maxMs: ARRIVAL_MAX_MS, softMs: SOFT_MS, nonce: opts.nonce })
+  const t0 = Date.now()
+  while (Date.now() - t0 < (opts.lateMs ?? LATE_MS)) {
+    if (textSignature(doc, opts.nonce) !== opts.since) return
+    await waitForQuiet(doc, { quietMs: 500, maxMs: 1000, nonce: opts.nonce })
+  }
 }
 
 export async function observeEffect(doc: Document, run: () => Promise<void> | void, opts: SettleOptions = {}): Promise<{ effect: Effect; url: string }> {
@@ -129,7 +155,11 @@ export async function observeEffect(doc: Document, run: () => Promise<void> | vo
   }
   onNav()
   const url = win.location.href
-  if (urlChanged) return { effect: 'url', url }
+  if (urlChanged) {
+    const sameDoc = win.location.href.split('#')[0] === startUrl.split('#')[0]
+    await waitForArrival(doc, { nonce: opts.nonce, since: startSig, lateMs: sameDoc ? LATE_HASH_MS : LATE_MS })
+    return { effect: 'url', url: win.location.href }
+  }
   if (textSignature(doc, opts.nonce) !== startSig) return { effect: 'dom', url }
   return { effect: opts.hint === 'value' ? 'value' : 'none', url }
 }

@@ -1,0 +1,491 @@
+{
+ "seed": 20261203,
+ "per_site": 4,
+ "excluded_sites": {
+  "Allrecipes": "access-denied page",
+  "Cambridge Dictionary": "Cloudflare security check",
+  "Google Search": "Google 'unusual traffic' page"
+ },
+ "tasks": [
+  {
+   "id": "Amazon--6",
+   "site": "Amazon",
+   "start": "https://www.amazon.com/",
+   "message": "Browse black strollers within $100 to $200 on Amazon. Then find one Among these black strollers with over 20,000 reviews and a rating greater than 4 star.",
+   "original": "Browse black strollers within $100 to $200 on Amazon. Then find one Among these black strollers with over 20,000 reviews and a rating greater than 4 star.",
+   "date_shifted": false,
+   "ref_type": "possible",
+   "ref_answer": "Baby Trend Expedition Jogger, Dash Black; 22146 reviews; 4.7-star"
+  },
+  {
+   "id": "Amazon--37",
+   "site": "Amazon",
+   "start": "https://www.amazon.com/",
+   "message": "Locate a queen-sized bedspread on Amazon with a floral pattern, and check if it's available in blue color.",
+   "original": "Locate a queen-sized bedspread on Amazon with a floral pattern, and check if it's available in blue color.",
+   "date_shifted": false,
+   "ref_type": "possible",
+   "ref_answer": "NEWLAKE Cotton Bedspread Quilt Sets-Reversible Patchwork Coverlet Set, Blue Classic Royal Pattern, Queen Size"
+  },
+  {
+   "id": "Amazon--30",
+   "site": "Amazon",
+   "start": "https://www.amazon.com/",
+   "message": "Locate the highest-rated fiction book released in 2024 on Amazon, with a minimum of 50 customer reviews.",
+   "original": "Locate the highest-rated fiction book released in 2024 on Amazon, with a minimum of 50 customer reviews.",
+   "date_shifted": false,
+   "ref_type": "possible",
+   "ref_answer": "The Women Library Binding – Large Print, March 1, 2024, 4.8 stars"
+  },
+  {
+   "id": "Amazon--39",
+   "site": "Amazon",
+   "start": "https://www.amazon.com/",
+   "message": "Locate a travel guide book on Amazon for Japan, published in 2024, with at least 20 customer reviews.",
+   "original": "Locate a travel guide book on Amazon for Japan, published in 2024, with at least 20 customer reviews.",
+   "date_shifted": false,
+   "ref_type": "possible",
+   "ref_answer": "Japan Travel Guide 2024: The Ultimate Route to Authentic Ramen and Beyond – Tips, Maps, and Must-Sees for Every Traveler, February 1, 2024, 38 ratings"
+  },
+  {
+   "id": "Apple--0",
+   "site": "Apple",
+   "start": "https://www.apple.com/",
+   "message": "Compare the prices of the latest models of MacBook Air available on Apple's website.",
+   "original": "Compare the prices of the latest models of MacBook Air available on Apple's website.",
+   "date_shifted": false,
+   "ref_type": "possible",
+   "ref_answer": "MacBook Air 13-inch M1 chip: from $999; 13-inch M2 chip: from $1099; 15-inch M2 chip: from $1299"
+  },
+  {
+   "id": "Apple--10",
+   "site": "Apple",
+   "start": "https://www.apple.com/",
+   "message": "Find information on the latest (as of today's date) MacBook model, including its key features such as processor type, memory size, and storage capacity.",
+   "original": "Find information on the latest (as of today's date) MacBook model, including its key features such as processor type, memory size, and storage capacity.",
+   "date_shifted": false,
+   "ref_type": "possible",
+   "ref_answer": "Macbook Pro; processor type: Apple M3 chip, Apple M3 Pro chip, Apple M3 Max chip; memory size: 8GB, 16GB, 18GB, 24GB, 36GB, 48GB, 64GB, 96GB, 128GB; storage capacity: 512GB, 1TB, 2TB, 4TB, 8TB"
+  },
+  {
+   "id": "Apple--32",
+   "site": "Apple",
+   "start": "https://www.apple.com/",
+   "message": "Investigate the trade-in value for an iPhone 11 Pro Max on Apple's website.",
+   "original": "Investigate the trade-in value for an iPhone 11 Pro Max on Apple's website.",
+   "date_shifted": false,
+   "ref_type": "possible",
+   "ref_answer": "iPhone 11 Pro Max\tUp to $270"
+  },
+  {
+   "id": "Apple--37",
+   "site": "Apple",
+   "start": "https://www.apple.com/",
+   "message": "Compare the color options of iPhone 13 Pro, iPhone 14 Pro and iPhone 15 Pro.",
+   "original": "Compare the color options of iPhone 13 Pro, iPhone 14 Pro and iPhone 15 Pro.",
+   "date_shifted": false,
+   "ref_type": "golden",
+   "ref_answer": "iPhone 13 pro: Alpine Green, Silver, Gold, Graphite, Sierra Blue; iPhone 14 pro: Deep Purple, Gold, Silver, Space Black; iPhone 15 pro: Natural Titanium, Blue Titanium, White Titanium, Black Titanium"
+  },
+  {
+   "id": "ArXiv--13",
+   "site": "ArXiv",
+   "start": "https://arxiv.org/",
+   "message": "How many articles on ArXiv with 'SimCSE' in the title?",
+   "original": "How many articles on ArXiv with 'SimCSE' in the title?",
+   "date_shifted": false,
+   "ref_type": "possible",
+   "ref_answer": "4"
+  },
+  {
+   "id": "ArXiv--32",
+   "site": "ArXiv",
+   "start": "https://arxiv.org/",
+   "message": "Locate the latest paper on ArXiv within the 'Nonlinear Sciences - Chaotic Dynamics' category, summarize the abstract and note the submission date.",
+   "original": "Locate the latest paper on ArXiv within the 'Nonlinear Sciences - Chaotic Dynamics' category, summarize the abstract and note the submission date.",
+   "date_shifted": false,
+   "ref_type": "possible",
+   "ref_answer": "latest nlin.CD paper, <abstract>, <date>"
+  },
+  {
+   "id": "ArXiv--34",
+   "site": "ArXiv",
+   "start": "https://arxiv.org/",
+   "message": "Search for the most recent paper related to non-commutative geometry submitted by an author with the first name John. Provide the title and the abstract.",
+   "original": "Search for the most recent paper related to non-commutative geometry submitted by an author with the first name John. Provide the title and the abstract.",
+   "date_shifted": false,
+   "ref_type": "possible",
+   "ref_answer": "Finite spectral triples for the fuzzy torus, Authors: John W. Barrett, James Gaunt, <abstract>"
+  },
+  {
+   "id": "ArXiv--20",
+   "site": "ArXiv",
+   "start": "https://arxiv.org/",
+   "message": "Find the latest paper on 'machine learning in the Statistics section of ArXiv and provide its abstract.",
+   "original": "Find the latest paper on 'machine learning in the Statistics section of ArXiv and provide its abstract.",
+   "date_shifted": false,
+   "ref_type": "possible",
+   "ref_answer": "stat.ML paper, <abstract>"
+  },
+  {
+   "id": "BBC News--27",
+   "site": "BBC News",
+   "start": "https://www.bbc.com/news/",
+   "message": "Find the most recent article on BBC News about archaeological discoveries and summarize the main findings and their significance.",
+   "original": "Find the most recent article on BBC News about archaeological discoveries and summarize the main findings and their significance.",
+   "date_shifted": false,
+   "ref_type": "possible",
+   "ref_answer": "Archaeological discoveries: eg, Historical 10,000BC artefacts found on road project, Significant discoveries"
+  },
+  {
+   "id": "BBC News--40",
+   "site": "BBC News",
+   "start": "https://www.bbc.com/news/",
+   "message": "Read and summarise a recent story on BBC News about people being injured or killed in wars.",
+   "original": "Read and summarise a recent story on BBC News about people being injured or killed in wars.",
+   "date_shifted": false,
+   "ref_type": "possible",
+   "ref_answer": "News - Israel-Gaza War, <article>"
+  },
+  {
+   "id": "BBC News--7",
+   "site": "BBC News",
+   "start": "https://www.bbc.com/news/",
+   "message": "Find a AI-related story under Technology of Business. What is in the first picture in the story?",
+   "original": "Find a AI-related story under Technology of Business. What is in the first picture in the story?",
+   "date_shifted": false,
+   "ref_type": "possible",
+   "ref_answer": "Analyse the first image in story."
+  },
+  {
+   "id": "BBC News--36",
+   "site": "BBC News",
+   "start": "https://www.bbc.com/news/",
+   "message": "Look up recent articles in the Africa news section in World, summarize what topics most of these news are about",
+   "original": "Look up recent articles in the Africa news section in World, summarize what topics most of these news are about",
+   "date_shifted": false,
+   "ref_type": "possible",
+   "ref_answer": "News - World - Africa, <article>, <summary>"
+  },
+  {
+   "id": "Booking--9",
+   "site": "Booking",
+   "start": "https://www.booking.com/",
+   "message": "Find hotels for 2 adults in London with a price less than 250 dollars for four days starting from December 25, 2026. You must browse the page and offer at least 3 options.",
+   "original": "Find hotels for 2 adults in London with a price less than 250 dollars for four days starting from December 25. You must browse the page and offer at least 3 options.",
+   "date_shifted": true,
+   "ref_type": "possible",
+   "ref_answer": "The Birds Nest Hostel; Umbrella Properties London Excel; Umbrella Properties London Woolwich"
+  },
+  {
+   "id": "Booking--31",
+   "site": "Booking",
+   "start": "https://www.booking.com/",
+   "message": "Search for hotels in Rio de Janeiro from March 1-7, 2027, check the Brands filter to see which brand has the most hotels and which brand has the fewest.",
+   "original": "Search for hotels in Rio de Janeiro from March 1-7, 2024, check the Brands filter to see which brand has the most hotels and which brand has the fewest.",
+   "date_shifted": true,
+   "ref_type": "possible",
+   "ref_answer": "Brands has the most hotels: Windsor, Rede Atlântico; Brands has the fewest hotels: Ramada"
+  },
+  {
+   "id": "Booking--2",
+   "site": "Booking",
+   "start": "https://www.booking.com/",
+   "message": "Find a hotel in Ohio From December 20th, 2026 to December 23th, 2026 for 3 adults and 2 rooms.",
+   "original": "Find a hotel in Ohio From December 20th to December 23th for 3 adults and 2 rooms.",
+   "date_shifted": true,
+   "ref_type": "possible",
+   "ref_answer": "Berlin Heritage Inn, US$549 for 3 adults and 2 rooms"
+  },
+  {
+   "id": "Booking--28",
+   "site": "Booking",
+   "start": "https://www.booking.com/",
+   "message": "Find a hotel in Dubai with a swimming pool, for a week-long stay from February 22 to February 29, 2027.",
+   "original": "Find a hotel in Dubai with a swimming pool, for a week-long stay from February 22 to February 29, 2024.",
+   "date_shifted": true,
+   "ref_type": "possible",
+   "ref_answer": "Park Regis by Prince Dubai Islands, swimming pool"
+  },
+  {
+   "id": "Coursera--26",
+   "site": "Coursera",
+   "start": "https://www.coursera.org/",
+   "message": "Identify a Specialization on Coursera that offers an overview of 'Renewable Energy'. The Specialization should be beginner-level and include a course on Renewable Energy Futures. Note the instructor's name and the number of weeks required to complete the course if I spend 5 hours a week.",
+   "original": "Identify a Specialization on Coursera that offers an overview of 'Renewable Energy'. The Specialization should be beginner-level and include a course on Renewable Energy Futures. Note the instructor's name and the number of weeks required to complete the course if I spend 5 hours a week.",
+   "date_shifted": false,
+   "ref_type": "possible",
+   "ref_answer": "Renewable Energy Specialization; Instructors: Stephen R. Lawrence, Paul Komor; 2 months"
+  },
+  {
+   "id": "Coursera--37",
+   "site": "Coursera",
+   "start": "https://www.coursera.org/",
+   "message": "Browse the Coursera homepage and list at least three free courses.",
+   "original": "Browse the Coursera homepage and list at least three free courses.",
+   "date_shifted": false,
+   "ref_type": "possible",
+   "ref_answer": "Business Analytics with Excel: Elementary to Advanced; Cybersecurity for Everyone; Financial Markets ..."
+  },
+  {
+   "id": "Coursera--27",
+   "site": "Coursera",
+   "start": "https://www.coursera.org/",
+   "message": "Search for a Specialization on Coursera about 'Data Visualization' that includes a project. Provide the name of the Specialization, the institution offering it, and the skills that will be developed by completing it.",
+   "original": "Search for a Specialization on Coursera about 'Data Visualization' that includes a project. Provide the name of the Specialization, the institution offering it, and the skills that will be developed by completing it.",
+   "date_shifted": false,
+   "ref_type": "possible",
+   "ref_answer": "Data Visualization with Tableau Specialization; University of California, Davis; <skills>"
+  },
+  {
+   "id": "Coursera--19",
+   "site": "Coursera",
+   "start": "https://www.coursera.org/",
+   "message": "Identify a course on Coursera that provides an introduction to Psychology, list the instructor's name, the institution offering it, and how many hours it will approximately take to complete.",
+   "original": "Identify a course on Coursera that provides an introduction to Psychology, list the instructor's name, the institution offering it, and how many hours it will approximately take to complete.",
+   "date_shifted": false,
+   "ref_type": "possible",
+   "ref_answer": "Instructor: Paul Bloom; Yale University; 14 hours"
+  },
+  {
+   "id": "ESPN--23",
+   "site": "ESPN",
+   "start": "https://www.espn.com/",
+   "message": "Find the result of the latest basketball game between the Miami Heat and the New York Knicks, including the final score and top rebounder from the match.",
+   "original": "Find the result of the latest basketball game between the Miami Heat and the New York Knicks, including the final score and top rebounder from the match.",
+   "date_shifted": false,
+   "ref_type": "possible",
+   "ref_answer": "NBA <score>, latest, Miami Heat - New York Knicks, eg, January 28, 2024, 109 - 125, Top rebounder: B. Adebayo, P. Achiuwa"
+  },
+  {
+   "id": "ESPN--13",
+   "site": "ESPN",
+   "start": "https://www.espn.com/",
+   "message": "Identify today's top headline in the Basketball section of ESPN, and summarize the main points of that article.",
+   "original": "Identify today's top headline in the Basketball section of ESPN, and summarize the main points of that article.",
+   "date_shifted": false,
+   "ref_type": "possible",
+   "ref_answer": "<headline>; <summary>"
+  },
+  {
+   "id": "ESPN--5",
+   "site": "ESPN",
+   "start": "https://www.espn.com/",
+   "message": "Identify the top scorer in the NBA from the latest completed game and note down the points scored, the team they play for, and their position on the team.",
+   "original": "Identify the top scorer in the NBA from the latest completed game and note down the points scored, the team they play for, and their position on the team.",
+   "date_shifted": false,
+   "ref_type": "possible",
+   "ref_answer": "<player>; <PTS>; <team>; <position> (eg, James Harden; scored 35 points; LA Clippers; Shooting Guard (SG))"
+  },
+  {
+   "id": "ESPN--25",
+   "site": "ESPN",
+   "start": "https://www.espn.com/",
+   "message": "Identify the player with the most assists in the latest NBA game and show me the assists, the team they play for, and their position.",
+   "original": "Identify the player with the most assists in the latest NBA game and show me the assists, the team they play for, and their position.",
+   "date_shifted": false,
+   "ref_type": "possible",
+   "ref_answer": "NBA game, latest, eg, February 2, 2024, Lakers - Celtics, 114 - 105, most assist: 14, D. Russell, position: PG, team: Los Angeles Lakers"
+  },
+  {
+   "id": "GitHub--34",
+   "site": "GitHub",
+   "start": "https://github.com/",
+   "message": "Search for an open-source project on GitHub related to 'Protein prediction' and identify the project with the highest number of forks.",
+   "original": "Search for an open-source project on GitHub related to 'Protein prediction' and identify the project with the highest number of forks.",
+   "date_shifted": false,
+   "ref_type": "possible",
+   "ref_answer": "kexinhuang12345/DeepPurpose"
+  },
+  {
+   "id": "GitHub--24",
+   "site": "GitHub",
+   "start": "https://github.com/",
+   "message": "Locate the GitHub repository for the open-source project \"angular\" and identify the last three issues closed.",
+   "original": "Locate the GitHub repository for the open-source project \"angular\" and identify the last three issues closed.",
+   "date_shifted": false,
+   "ref_type": "possible",
+   "ref_answer": "recently closed issue in repo angular/angular: https://github.com/angular/angular/issues?q=is%3Aissue+is%3Aclosed"
+  },
+  {
+   "id": "GitHub--38",
+   "site": "GitHub",
+   "start": "https://github.com/",
+   "message": "Identify and report the most popular (by stars) open-source repo related to cybersecurity on GitHub.",
+   "original": "Identify and report the most popular (by stars) open-source repo related to cybersecurity on GitHub.",
+   "date_shifted": false,
+   "ref_type": "golden",
+   "ref_answer": "WerWolv/ImHex"
+  },
+  {
+   "id": "GitHub--36",
+   "site": "GitHub",
+   "start": "https://github.com/",
+   "message": "Identify a new open-source project on GitHub related to 'AI agriculture' that created in 2022, and note its main programming language and description.",
+   "original": "Identify a new open-source project on GitHub related to 'AI agriculture' that created in 2022, and note its main programming language and description.",
+   "date_shifted": false,
+   "ref_type": "possible",
+   "ref_answer": "<repo> (AI agriculture created:2022)"
+  },
+  {
+   "id": "Google Flights--41",
+   "site": "Google Flights",
+   "start": "https://www.google.com/travel/flights/",
+   "message": "Choose one way business class ticket from Hong Kong to Glacier National Park on 8 March 2027, offering a 1 stop ticket.",
+   "original": "Choose one way business class ticket from Hong Kong to Glacier National Park on 8 March 2024, offering a 1 stop ticket.",
+   "date_shifted": true,
+   "ref_type": "possible",
+   "ref_answer": "United, Operated by Skywest DBA United Express, 10:30 PM – 12:45 PM(+1), 1 stop"
+  },
+  {
+   "id": "Google Flights--34",
+   "site": "Google Flights",
+   "start": "https://www.google.com/travel/flights/",
+   "message": "Compare business class flight options from Lisbon to Singapore for a one-way trip on March 15, 2027, select one of the flights and see which websites offer its booking options. Which one is the cheapest.",
+   "original": "Compare business class flight options from Lisbon to Singapore for a one-way trip on March 15, 2024, select one of the flights and see which websites offer its booking options. Which one is the cheapest.",
+   "date_shifted": true,
+   "ref_type": "possible",
+   "ref_answer": "Emirates, 8:45 PM – 9:15 PM(+1), booking options: Emirates, Gotogate, Martigo, Expedia, kiss&fly, eDreams ... cheapest: Gotogate"
+  },
+  {
+   "id": "Google Flights--40",
+   "site": "Google Flights",
+   "start": "https://www.google.com/travel/flights/",
+   "message": "Browse destinations on the Google Flights homepage from Seattle, look at destinations on a map, and recommend some famous places to travel that are within a reasonable distance and price.",
+   "original": "Browse destinations on the Google Flights homepage from Seattle, look at destinations on a map, and recommend some famous places to travel that are within a reasonable distance and price.",
+   "date_shifted": false,
+   "ref_type": "possible",
+   "ref_answer": "Seattle to Las Vegas $21, Seattle to Los Angeles $42"
+  },
+  {
+   "id": "Google Flights--1",
+   "site": "Google Flights",
+   "start": "https://www.google.com/travel/flights/",
+   "message": "Show me the list of one-way flights today (February 17, 2027) from Chicago to Paris.",
+   "original": "Show me the list of one-way flights today (February 17, 2024) from Chicago to Paris.",
+   "date_shifted": true,
+   "ref_type": "possible",
+   "ref_answer": "Air France 5:30 PM – 8:25 AM (+1), United 6:30 PM – 9:55 AM(+1), Delta 12:00 PM – 8:10 AM(+1)... (real-time)"
+  },
+  {
+   "id": "Google Map--35",
+   "site": "Google Map",
+   "start": "https://www.google.com/maps/",
+   "message": "Search for a natural reserve in Texas called Big Bend National Park and gather its Basic Information.",
+   "original": "Search for a natural reserve in Texas called Big Bend National Park and gather its Basic Information.",
+   "date_shifted": false,
+   "ref_type": "possible",
+   "ref_answer": "Big Bend National Park, TX; (432) 477-2251; 6PXX+WW Big Bend National Park, Texas; Tickets: $30 ..."
+  },
+  {
+   "id": "Google Map--8",
+   "site": "Google Map",
+   "start": "https://www.google.com/maps/",
+   "message": "Find a place to climb within 2 miles of zip code 90028.",
+   "original": "Find a place to climb within 2 miles of zip code 90028.",
+   "date_shifted": false,
+   "ref_type": "golden",
+   "ref_answer": "Hollywood Boulders"
+  },
+  {
+   "id": "Google Map--6",
+   "site": "Google Map",
+   "start": "https://www.google.com/maps/",
+   "message": "Find all Uniqlo locations in Chicago, IL.",
+   "original": "Find all Uniqlo locations in Chicago, IL.",
+   "date_shifted": false,
+   "ref_type": "possible",
+   "ref_answer": "UNIQLO State Street"
+  },
+  {
+   "id": "Google Map--2",
+   "site": "Google Map",
+   "start": "https://www.google.com/maps/",
+   "message": "Find Apple Stores close to zip code 90028",
+   "original": "Find Apple Stores close to zip code 90028",
+   "date_shifted": false,
+   "ref_type": "possible",
+   "ref_answer": "Apple The Grove, Apple Beverly Center"
+  },
+  {
+   "id": "Huggingface--8",
+   "site": "Huggingface",
+   "start": "https://huggingface.co/",
+   "message": "Retrieve an example of a pre-trained language model in natural language processing and identify the tasks it is specifically designed for, like translation or text summarization.",
+   "original": "Retrieve an example of a pre-trained language model in natural language processing and identify the tasks it is specifically designed for, like translation or text summarization.",
+   "date_shifted": false,
+   "ref_type": "possible",
+   "ref_answer": "microsoft/phi-2; Text generation"
+  },
+  {
+   "id": "Huggingface--12",
+   "site": "Huggingface",
+   "start": "https://huggingface.co/",
+   "message": "Find the most recently updated machine learning model on Huggingface which focuses on Error Correction.",
+   "original": "Find the most recently updated machine learning model on Huggingface which focuses on Error Correction.",
+   "date_shifted": false,
+   "ref_type": "possible",
+   "ref_answer": "Jaagup/errors_corrections_min3"
+  },
+  {
+   "id": "Huggingface--16",
+   "site": "Huggingface",
+   "start": "https://huggingface.co/",
+   "message": "Find information on the latest (as of today's date) pre-trained language model on Huggingface suitable for text classification and briefly describe its intended use case and architecture.",
+   "original": "Find information on the latest (as of today's date) pre-trained language model on Huggingface suitable for text classification and briefly describe its intended use case and architecture.",
+   "date_shifted": false,
+   "ref_type": "possible",
+   "ref_answer": "<model> (today, text classification)"
+  },
+  {
+   "id": "Huggingface--18",
+   "site": "Huggingface",
+   "start": "https://huggingface.co/",
+   "message": "Look up TRL's forward modelling in the hugging face documentation on how to add a margin to a loss.",
+   "original": "Look up TRL's forward modelling in the hugging face documentation on how to add a margin to a loss.",
+   "date_shifted": false,
+   "ref_type": "golden",
+   "ref_answer": "As in the Llama 2 paper, you can add a margin to the loss by adding a margin column to the dataset. The reward collator will automatically pass it through and the loss will be computed accordingly."
+  },
+  {
+   "id": "Wolfram Alpha--21",
+   "site": "Wolfram Alpha",
+   "start": "https://www.wolframalpha.com/",
+   "message": "Calculate (1+0.1*i)^8 + (1−0.2*i)^8  where i is a complex number.",
+   "original": "Calculate (1+0.1*i)^8 + (1−0.2*i)^8  where i is a complex number.",
+   "date_shifted": false,
+   "ref_type": "golden",
+   "ref_answer": "approximately 0.717183 - 0.425258 i"
+  },
+  {
+   "id": "Wolfram Alpha--23",
+   "site": "Wolfram Alpha",
+   "start": "https://www.wolframalpha.com/",
+   "message": "Calculate the population growth rate of Canada from 2020 to 2023 using Wolfram Alpha.",
+   "original": "Calculate the population growth rate of Canada from 2020 to 2023 using Wolfram Alpha.",
+   "date_shifted": false,
+   "ref_type": "golden",
+   "ref_answer": "mean population growth rate of Canada from 2020 to 2023 is 0.9998% per year"
+  },
+  {
+   "id": "Wolfram Alpha--20",
+   "site": "Wolfram Alpha",
+   "start": "https://www.wolframalpha.com/",
+   "message": "Compute the integral of 3e^(2x) from x=0 to x=5.",
+   "original": "Compute the integral of 3e^(2x) from x=0 to x=5.",
+   "date_shifted": false,
+   "ref_type": "golden",
+   "ref_answer": "approximately 33038"
+  },
+  {
+   "id": "Wolfram Alpha--33",
+   "site": "Wolfram Alpha",
+   "start": "https://www.wolframalpha.com/",
+   "message": "Identify the electrical energy output of a hydroelectric power plant named Itaipu Dam in 2023 using Wolfram Alpha.",
+   "original": "Identify the electrical energy output of a hydroelectric power plant named Itaipu Dam in 2023 using Wolfram Alpha.",
+   "date_shifted": false,
+   "ref_type": "golden",
+   "ref_answer": "89.5 TWh (terawatt hours)"
+  }
+ ]
+}

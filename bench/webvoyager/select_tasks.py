@@ -58,14 +58,14 @@ def shift_dates(text: str) -> str:
     return "".join(out) + text[pos:]
 
 
-def draw() -> tuple[list[dict], list[dict]]:
+def draw(skip: int = 0) -> tuple[list[dict], list[dict]]:
     tasks = [json.loads(x) for x in (HERE / "data/WebVoyager_data.jsonl").read_text().splitlines() if x.strip()]
     ref = json.loads((HERE / "data/reference_answer.json").read_text())
     sample, pilot = [], []
     for site in sorted({t["web_name"] for t in tasks} - set(EXCLUDED_SITES)):
         pool = sorted((t for t in tasks if t["web_name"] == site), key=lambda t: int(t["id"].split("--")[1]))
         order = random.Random(f"{SEED}:{site}").sample(pool, len(pool))
-        for i, t in enumerate(order[: PER_SITE + (site in PILOT_SITES)]):
+        for i, t in enumerate(order[skip: skip + PER_SITE + (site in PILOT_SITES and not skip)]):
             q = shift_dates(t["ques"]) if site in DATED_SITES else t["ques"]
             a = next((x for x in ref[site]["answers"] if x["id"] == int(t["id"].split("--")[1])), {})
             row = {"id": t["id"], "site": site, "start": t["web"], "message": q, "original": t["ques"],
@@ -77,11 +77,14 @@ def draw() -> tuple[list[dict], list[dict]]:
 def main() -> int:
     sample, pilot = draw()
     body = {"seed": SEED, "per_site": PER_SITE, "excluded_sites": EXCLUDED_SITES, "tasks": sample}
+    # Round 2 (PROTOCOL-2.md): the next 4 tasks per site of the same shuffle. The 5th was the pilot's.
+    body2 = {**body, "tasks": draw(PER_SITE + 1)[0]}
     if "--check" in sys.argv:
-        same = json.loads((HERE / "sample.json").read_text()) == body
+        same = json.loads((HERE / "sample.json").read_text()) == body and json.loads((HERE / "sample2.json").read_text()) == body2
         print("sample matches" if same else "SAMPLE DIFFERS")
         return 0 if same else 1
     (HERE / "sample.json").write_text(json.dumps(body, indent=1, ensure_ascii=False) + "\n")
+    (HERE / "sample2.json").write_text(json.dumps(body2, indent=1, ensure_ascii=False) + "\n")
     (HERE / "pilot.json").write_text(json.dumps({"tasks": pilot}, indent=1, ensure_ascii=False) + "\n")
     print(len(sample), "tasks,", len(pilot), "pilot")
     return 0

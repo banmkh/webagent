@@ -29,9 +29,11 @@ import unicodedata
 from typing import Any
 
 from copilot import ui_agent
+from copilot.chain import FOUND_MAX_CHARS
 from copilot.config import load_config
 from copilot.knowledge import get_knowledge_index
 from copilot.knowledge.chunker import display_title
+from copilot.nodes.explore import explore_state, found_evidence
 from copilot.result import STATUS_ANSWERED, STATUS_REREAD
 from copilot.site_profile import site_profile
 from copilot.state import CopilotState
@@ -41,6 +43,7 @@ from copilot.ui_page_model import has_page_text
 PAGE_ABSTAIN_ANSWER = "I couldn't find that on this page."
 MAX_STEPS = 3
 MAX_KB_EVIDENCE = 4
+WHOLE_PAGE_SECTIONS = 10  # page-model.ts MIN_SECTIONS: below this many, no section was left out
 SOURCES = ("page", "kb", "ui_read")
 
 _STOP = frozenset(
@@ -155,8 +158,8 @@ def validate_plan(raw: Any, state: CopilotState) -> dict[str, Any]:
 
 
 def page_evidence(snapshot: dict[str, Any], query: str) -> list[dict[str, Any]]:
-    """All of the page's selection, facts and sections — the client already capped them at 12
-    sections / 2000 chars, chosen around the question — most relevant first. Score 1.0: this is
+    """All of the page's selection, facts and sections — the client already capped them at 24
+    sections / 6000 chars, chosen around the question — most relevant first. Score 1.0: this is
     the page itself, not a similarity hit, so the critic's strong-evidence skip applies."""
     toks = _tokens(query)
     url = f"{snapshot.get('origin', '')}{snapshot.get('route', '')}"
@@ -191,7 +194,7 @@ def kb_evidence(query: str) -> list[dict[str, Any]]:
     return out
 
 
-def reread_state(state: CopilotState) -> CopilotState | None:
+def reread_state(state: CopilotState, found: str = "") -> CopilotState | None:
     """The page answer found nothing: read the page ONCE more, picking its text with keywords in
     the page's own language. The client chose the text it sent with the user's words, which miss
     on a page in another language (a Vietnamese question on an English article) or deep in a long
@@ -205,7 +208,10 @@ def reread_state(state: CopilotState) -> CopilotState | None:
         return None
     if _fold(pq) == _fold(state.get("message", "")):
         return None
-    return {**state, "status": STATUS_REREAD, "read_query": pq, "answer": "", "citations": []}
+    sections = snapshot.get("sections") or []
+    if len(sections) < WHOLE_PAGE_SECTIONS and not any("…" in s["text"] for s in sections if s["heading"] != "Header / footer"):
+        return None  # nothing was left out or cut: a second read would bring the same text
+    return {**state, "status": STATUS_REREAD, "read_query": pq, "ui_found": found[:FOUND_MAX_CHARS], "answer": "", "citations": []}
 
 
 async def answer_plan_node(state: CopilotState) -> CopilotState:
@@ -228,8 +234,10 @@ async def answer_plan_node(state: CopilotState) -> CopilotState:
         elif step["source"] == "kb" and not any(e["id"].startswith("k") for e in evidence):
             evidence += kb_evidence(q)
 
+    evidence += found_evidence(state)
+
     if not evidence:
-        again = reread_state({**state, "answer_plan": plan})
+        again = reread_state({**state, "answer_plan": plan}) or explore_state({**state, "answer_plan": plan})
         if again is not None:
             return again
         return {**state, "answer_plan": plan, "context_kind": "page", "rag_results": [], "citations": [],

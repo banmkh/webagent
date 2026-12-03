@@ -281,6 +281,7 @@ export function errorReason(err: unknown): StopReason {
 function driverFor(tabId: number, nonce: string, client: Api): Driver {
   let injected = false
   let stepUrl: string | undefined
+  let fresh = false // the last step opened a page that has not been read yet
   const ensure = async (): Promise<void> => {
     if (!injected) {
       await inject(tabId, nonce)
@@ -290,8 +291,8 @@ function driverFor(tabId: number, nonce: string, client: Api): Driver {
   // A full page load replaces the document (and our content script) — detect it so the loop
   // re-injects instead of treating the dropped message channel as a failure.
   // The message channel can drop a moment BEFORE the tab reports the navigation, so poll briefly.
-  const navigatedSince = async (before: string): Promise<string | null> => {
-    for (let i = 0; i < NAV_DETECT_POLLS; i++) {
+  const navigatedSince = async (before: string, polls = NAV_DETECT_POLLS): Promise<string | null> => {
+    for (let i = 0; i < polls; i++) {
       const tab = await chrome.tabs.get(tabId)
       // pendingUrl: a navigation has started but the old document is still showing (slow server).
       const pending = (tab as chrome.tabs.Tab & { pendingUrl?: string }).pendingUrl
@@ -318,8 +319,9 @@ function driverFor(tabId: number, nonce: string, client: Api): Driver {
         await ensure()
         const tab = await chrome.tabs.get(tabId)
         const pageText = !(await pageTextOff()).includes(originOf(tab.url))
-        const r = await send(tabId, { kind: 'snapshot', nonce, query, pageText })
+        const r = await send(tabId, { kind: 'snapshot', nonce, query, pageText, fresh })
         if (!r.ok || r.kind !== 'snapshot') throw new Error('snapshot failed')
+        fresh = false
         return { payload: r.payload, challenge: r.challenge }
       }
       try {
@@ -368,6 +370,15 @@ function driverFor(tabId: number, nonce: string, client: Api): Driver {
             return { navigated: nav }
           }
         }
+        if (r.effect === 'dom' || r.effect === 'value') {
+          // Something changed (a suggestion list closed) and the next page is already on its way.
+          const tab = (await chrome.tabs.get(tabId)) as chrome.tabs.Tab & { pendingUrl?: string }
+          if (tab.status === 'loading' && tab.pendingUrl && tab.pendingUrl !== before) {
+            injected = false
+            return { navigated: tab.pendingUrl }
+          }
+        }
+        fresh = r.effect === 'url'
         return { effect: r.effect, url: r.url }
       } catch (err) {
         const nav = await navigatedSince(before)
@@ -379,9 +390,22 @@ function driverFor(tabId: number, nonce: string, client: Api): Driver {
       }
     },
     async awaitLoad() {
-      const tab = await waitForReady(tabId, LOAD_TIMEOUT_MS)
+      fresh = true
+      let tab = await waitForReady(tabId, LOAD_TIMEOUT_MS)
       if (!tab) return null
       injected = false
+      // The document is parsed, but many sites fetch their content after that. Wait for it, on the
+      // same site only (another origin ends the loop and is never touched).
+      if (originOf(tab.url) === originOf(stepUrl)) {
+        try {
+          await ensure()
+          await send(tabId, { kind: 'arrive', nonce })
+        } catch {
+          // Replaced once more (a redirect): the snapshot step waits for the new document.
+          injected = false
+        }
+        tab = await chrome.tabs.get(tabId)
+      }
       return { origin: originOf(tab.url), url: tab.url ?? '' }
     },
     chat: (body, cid) => client.chat(body, cid),

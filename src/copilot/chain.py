@@ -27,6 +27,7 @@ from typing import Any
 from copilot.textutil import normalize_label
 
 MAX_TOOL_RESULTS = 5
+FOUND_MAX_CHARS = 1000
 _CONTROL_CHARS = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")  # keep \t \n \r
 _REF_RE = re.compile(r"^\$result:(\d+)((?:\.[A-Za-z0-9_-]+)*)$")
 _NAME_RE = re.compile(r"^[A-Za-z0-9_.-]{1,128}$")
@@ -37,7 +38,7 @@ class ChainRefError(ValueError):
 
 
 def sanitize_tool_results(
-    raw: list[Any], limit: int = MAX_TOOL_RESULTS, widget: bool = False
+    raw: list[Any], limit: int = MAX_TOOL_RESULTS, widget: bool = False, notes: bool = False
 ) -> list[dict[str, Any]]:
     """Coerce host-supplied entries into safe {plan_id, tool_name, args, ok, output} dicts.
 
@@ -49,6 +50,10 @@ def sanitize_tool_results(
     widget, i.e. by page-controlled code, so every entry is coerced to a fixed shape — args
     dropped, output reduced to a normalized outcome string + url — and tagged
     ``source: "widget"`` so ``$result:`` refs can never copy from it.
+
+    notes=True (Page Model v2): the entry may also carry back ``found`` (the part of the answer the
+    server had when it moved on to another page) and ``explore`` (that step was such a move). Both
+    come from the client, so they are as untrusted as the page text they were written from.
     """
     cleaned: list[dict[str, Any]] = []
     for entry in raw or []:
@@ -72,6 +77,12 @@ def sanitize_tool_results(
                 "outcome": normalize_label(str(out.get("outcome") or ""), 200),
                 "url": normalize_label(str(out.get("url") or "").split("?", 1)[0], 300),
             }
+            if notes:
+                found = normalize_label(str(out.get("found") or ""), FOUND_MAX_CHARS)
+                if found:
+                    item["output"]["found"] = found
+                if out.get("explore") is True:
+                    item["explore"] = True
             item["source"] = "widget"
         cleaned.append(item)
         if len(cleaned) >= limit:

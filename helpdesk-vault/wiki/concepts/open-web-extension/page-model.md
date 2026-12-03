@@ -18,7 +18,7 @@ sources: ["src/copilot/ui_page_model.py", "src/copilot/ui_agent.py", "src/copilo
 |---|---|---|
 | `page_type` | heuristic: challenge, error, login, checkout, product, listing, article, search, form, other | `challenge` → refused, 0 LLM calls |
 | `regions` | landmarks (banner, navigation, main, aside, footer, dialog, labelled form or section, iframe); each element gets a `region` index | ≤30; another-origin iframe → `unsupported` |
-| `main_text` | `<main>` (or the body without nav/header/footer/aside), split at headings | ≤12 sections, ≤2000 chars |
+| `main_text` | `<main>` (or the body without nav/header/footer/aside), split at headings | ≤24 sections, ≤6000 chars (12 / 2000 until 2026-12-03); an image outside a link gives its alt text |
 | `facts` | JSON-LD Product/Offer, Event, Article; `<time datetime>`; `itemprop=price`; `<dl>`; 2-column table rows; breadcrumb | ≤20; label ≤80, value ≤200 |
 | `selection` | the text the user highlighted | ≤500 |
 

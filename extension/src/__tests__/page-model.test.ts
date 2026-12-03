@@ -150,10 +150,17 @@ describe('page model: main_text', () => {
   })
 
   it('a question that matches nothing (other language, "summarize") reads the page in order', () => {
-    const raw = Array.from({ length: 20 }, (_, i) => ({ heading: `Story ${i}`, text: `Body of story ${i}. `.repeat(4) }))
+    const raw = Array.from({ length: 40 }, (_, i) => ({ heading: `Story ${i}`, text: `Body of story ${i}. `.repeat(4) }))
     const out = selectSections(raw, 'tình hình trung đông thế nào?')
     expect(out.length).toBe(MAX_SECTIONS)
     expect(out.map((s) => s.heading).slice(0, 3)).toEqual(['Story 0', 'Story 1', 'Story 2'])
+  })
+
+  it('content drawn as an image is read from its alt; an image inside a link is not repeated', () => {
+    const m = model('<main><h2>Result</h2><img alt="x = 63.6 m, y = 19.5 m"><a href="/p"><img alt="Blue shirt photo">Blue shirt</a></main>', { query: 'position?' })
+    const text = m.main_text.map((s) => s.text).join(' ')
+    expect(text).toContain('x = 63.6 m, y = 19.5 m')
+    expect(text).not.toContain('Blue shirt photo')
   })
 
   it('a run of bare headlines becomes one section', () => {

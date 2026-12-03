@@ -53,7 +53,7 @@ def respond_node(state: CopilotState) -> CopilotState:
         state = {**state, "question": localize(state["question"], state.get("message", ""))}
 
     if status == STATUS_REREAD:
-        result = AgentResult(status=STATUS_REREAD, read_query=state.get("read_query", ""))
+        result = AgentResult(status=STATUS_REREAD, read_query=state.get("read_query", ""), found=state.get("ui_found", ""))
     elif status == STATUS_ANSWERED:
         result = AgentResult(
             status=STATUS_ANSWERED,
@@ -79,7 +79,8 @@ def respond_node(state: CopilotState) -> CopilotState:
             client_plan["ui"] = plan["ui"]
             client_plan["editable_args"] = []
         result = AgentResult(
-            status=STATUS_NEEDS_CONFIRMATION, plan=client_plan, chain=bool(state.get("chain"))
+            status=STATUS_NEEDS_CONFIRMATION, plan=client_plan, chain=bool(state.get("chain")),
+            explore=bool(state.get("ui_explore")), found=state.get("ui_found", "") if state.get("ui_explore") else "",
         )
 
     elif status == STATUS_NEEDS_VERIFICATION:
@@ -116,6 +117,8 @@ def respond_node(state: CopilotState) -> CopilotState:
             tool_name=state.get("tool_name", ""),
             tool_args=state.get("tool_args") or {},
             chain=bool(state.get("chain")),
+            explore=bool(state.get("ui_explore")),
+            found=state.get("ui_found", "") if state.get("ui_explore") else "",
         )
 
     elif status == STATUS_DONE:

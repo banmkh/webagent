@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { observeEffect, textSignature, waitForQuiet } from '../settle'
+import { observeEffect, textSignature, waitForArrival, waitForQuiet } from '../settle'
 
 let resolved = false
 const track = (p: Promise<unknown>) => p.then(() => (resolved = true))
@@ -90,7 +90,7 @@ describe('settle', () => {
       window.location.hash = '#/cart'
       window.dispatchEvent(new HashChangeEvent('hashchange'))
     }, { quietMs: 100, maxMs: 1000 })
-    await vi.advanceTimersByTimeAsync(300)
+    await vi.advanceTimersByTimeAsync(2500) // an in-page link: at most a second more for its content
     const r = await p
     expect(r.effect).toBe('url')
     expect(r.url).toContain('#/cart')
@@ -101,6 +101,47 @@ describe('settle', () => {
     const p = observeEffect(document, () => undefined, { quietMs: 100, maxMs: 1000, hint: 'value' })
     await vi.advanceTimersByTimeAsync(300)
     expect((await p).effect).toBe('value')
+  })
+})
+
+describe('a page that was just opened', () => {
+  const LONG = 'A result line. '.repeat(30)
+
+  it('a site that swaps pages itself: URL first, result seconds later, is read with the result', async () => {
+    document.body.innerHTML = `<p id="a">${LONG}</p>`
+    const p = observeEffect(document, () => {
+      window.history.pushState({}, '', '/results')
+      setTimeout(() => (document.getElementById('a')!.textContent = 'Answer 42. ' + LONG), 2500)
+    }, { quietMs: 400, maxMs: 8000 })
+    track(p)
+    await vi.advanceTimersByTimeAsync(2400)
+    expect(resolved).toBe(false)
+    await vi.advanceTimersByTimeAsync(1500)
+    expect(resolved).toBe(true)
+    expect((await p).effect).toBe('url')
+    window.history.pushState({}, '', '/')
+  })
+
+  it('a visible placeholder extends the wait, a hidden one does not, and a permanent one is given up on', async () => {
+    document.body.innerHTML = `<p>${LONG}</p><div id="k" class="ResultSkeleton__row"></div>`
+    track(waitForArrival(document))
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(resolved).toBe(false)
+    document.getElementById('k')!.remove()
+    await vi.advanceTimersByTimeAsync(1400)
+    expect(resolved).toBe(true)
+
+    resolved = false
+    document.body.innerHTML = `<p>${LONG}</p><div class="page-loader"></div>`
+    track(waitForArrival(document))
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(resolved).toBe(true)
+  })
+
+  it('a loaded document that is quiet is not waited for any longer', async () => {
+    track(waitForArrival(document))
+    await vi.advanceTimersByTimeAsync(750)
+    expect(resolved).toBe(true)
   })
 })
 

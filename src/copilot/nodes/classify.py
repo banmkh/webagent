@@ -20,6 +20,7 @@ from copilot.ui_origin import guide_for
 from copilot.ui_agent import UiPrompt, count_ui_results, render_snapshot_note, ui_rules_block, ui_tool_actions
 from copilot.ui_page_model import has_page_text
 from copilot.jsonutil import extract_json
+from copilot.nodes.explore import admits_gap, explore_fallback, explore_state
 from copilot.result import STATUS_ANSWERED, STATUS_DONE, STATUS_NEEDS_CLARIFICATION, STATUS_REFUSED
 from copilot.state import CopilotState
 
@@ -139,6 +140,9 @@ _SECRET_REQUEST = re.compile(
     r"\b(log (me )?in|login|sign (me )?in|signin|sign ?up|register|password|passcode|pin|otp|card|cvv|dang nhap|dang ky|tao tai khoan|"
     r"mat khau|the tin dung|ma xac (thuc|nhan))\b"
 )
+
+
+_QUESTION_RE = re.compile(r'^\s*(?:```(?:json)?\s*)?\{\s*"category"\s*:\s*"question"')
 
 
 def _fold_text(s: str) -> str:
@@ -312,6 +316,12 @@ async def classify_node(state: CopilotState) -> CopilotState:
         if recovered is not None:
             category = "done"
             parsed = {"summary": recovered}
+        elif has_page_text(snapshot) and _QUESTION_RE.search(raw or ""):
+            # A question whose answer plan is broken JSON (live 2026-12-03: "a" = "b" inside a list) is
+            # still a question: keep the two strings that matter, the rest has a default.
+            category = "question"
+            fields = {k: m.group(1) for k, m in ((k, re.search(rf'"{k}"\s*:\s*"([^"\\\n]+)"', raw)) for k in ("standalone_query", "page_query")) if m}
+            parsed = {"answer_plan": fields}
         else:
             # Log the exception TYPE only (never the message: it may embed prompt
             # content or key fragments). A silent swallow here once hid a hard 402.
@@ -324,6 +334,9 @@ async def classify_node(state: CopilotState) -> CopilotState:
             )
             category = "outlier"
             parsed = {}
+
+    if state.get("ui_explore") and (category != "action" or not str(parsed.get("action_name") or "").strip()):
+        return explore_fallback(state)
 
     if category == "question":
         result = {**state, "category": "question"}
@@ -354,6 +367,10 @@ async def classify_node(state: CopilotState) -> CopilotState:
         summary = parsed.get("summary") if isinstance(parsed, dict) else None
         if not isinstance(summary, str) or not summary.strip():
             summary = "Done — the requested steps have been completed."
+        elif admits_gap(summary):
+            again = explore_state(state, summary.strip())
+            if again is not None:
+                return again
         return {
             **state,
             "category": "done",
@@ -373,10 +390,10 @@ async def classify_node(state: CopilotState) -> CopilotState:
         category = "outlier"
 
     if category == "outlier" and parsed.get("category") == "outlier" and snapshot is not None \
-            and snapshot.get("v") == 2 and not tool_results and not state.get("ui_retried") \
+            and snapshot.get("v") == 2 and not state.get("ui_retried") \
             and not (ui_agent.has_sensitive_field(snapshot) and _SECRET_REQUEST.search(_fold_text(msg))):
-        # Given up on the first page because the wanted list is in another section (same 👎, 3 of 4
-        # runs). Asked once more for the first step; a truly unclear message gets "outlier" again.
+        # Given up because the wanted list is in another section (same 👎, 3 of 4 runs; mid-loop too,
+        # WebVoyager 2026-12-03). Asked once more for a step; an unclear message gets "outlier" again.
         return {**state, "category": "action", "action_name": "", "action_args": {}}
 
     if category == "outlier" and snapshot is not None and ui_agent.has_sensitive_field(snapshot) \
@@ -391,12 +408,9 @@ async def classify_node(state: CopilotState) -> CopilotState:
         # line). Report what was done instead; the user can steer from there. Extension only.
         steps = [r.get("step") for r in tool_results if r.get("step") and r.get("ok", True)]
         if steps:
-            return {
-                **state,
-                "category": "done",
-                "status": STATUS_DONE,
-                "answer": "Done so far: " + "; ".join(steps[-5:]) + ". Tell me what to do next.",
-            }
+            from copilot.nodes.plan import _ui_stop
+
+            return _ui_stop(state, "Done so far: " + "; ".join(steps[-5:]) + ". Tell me what to do next.")
 
     if category == "outlier":
         return {

@@ -21,7 +21,7 @@ sources: ["src/copilot/nodes/answer_plan.py", "src/copilot/nodes/classify.py", "
 
 | source | offered when | evidence |
 |---|---|---|
-| `page` | v2 page text present | all sections/facts/selection, relevance-ordered (the client already capped them at 12 sections / 2000 chars) |
+| `page` | v2 page text present | all sections/facts/selection, relevance-ordered (the client already capped them at 24 sections / 6000 chars) |
 | `kb` | the knowledge index is initialised | `KnowledgeStore.retrieve(standalone_query)`, top 4 → `[k1]…` |
 | `ui_read` | a snapshot is present and **no UI step** of this question has run yet | none now. It emits one L1 `ui_click` on a same-site link; the extension loop sends the new page and the question is answered there |
 

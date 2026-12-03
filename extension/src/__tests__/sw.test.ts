@@ -504,7 +504,7 @@ describe('slow navigation', () => {
 
   it('a quiet page whose tab is already loading the next URL counts as navigated, not "no visible change"', async () => {
     await env.send({ type: 'login', username: 'an', password: 'right-password' })
-    document.body.innerHTML = '<a href="/next" id="go">Next page</a>'
+    document.body.innerHTML = `<a href="/next" id="go">Next page</a><p>${'Some text. '.repeat(30)}</p>` // not an empty page
     document.getElementById('go')!.addEventListener('click', (e) => e.preventDefault()) // the old page shows nothing
     const tabs = (globalThis as unknown as { chrome: typeof chrome }).chrome.tabs
     const real = tabs.get

@@ -74,6 +74,12 @@ class CopilotState(TypedDict, total=False):
     ui_retry_hint: str
     ui_retry: bool
     ui_retried: bool
+    # Extension (v2): the page did not (fully) answer a question, so ONE in-request pass asks for a
+    # step toward the answer (nodes/explore.py). ui_found / ui_found_citations = what it did answer.
+    ui_explore: bool
+    ui_found: str
+    ui_explore_answer: str
+    ui_found_citations: list[dict[str, str]]
     # Extension (v2): keywords in the page's language for one page re-read (STATUS_REREAD).
     read_query: str
 

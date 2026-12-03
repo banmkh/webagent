@@ -3,7 +3,7 @@
 // contest?") can be answered from the page itself.
 //
 //   page_type  coarse heuristic        regions  landmarks (elements point at one by index)
-//   main_text  ≤ 12 sections, ≤ 2000 chars total, query-biased, PII-masked
+//   main_text  ≤ 24 sections, ≤ 6000 chars total, query-biased, PII-masked
 //   facts      ≤ 20 {kind,label,value}: JSON-LD, <time>, itemprop price, <dl>, 2-col tables, breadcrumb
 //   selection  what the user highlighted, ≤ 500 chars
 //
@@ -13,13 +13,16 @@ import type { DomSnapshot, Registry } from '../../widget/src/dom-snapshot'
 import { maskPii } from './pii'
 import { cut } from './text'
 
-export const MAX_SECTIONS = 12
-export const MAIN_TEXT_MAX_CHARS = 2000
+export const MAX_SECTIONS = 24
+export const MAIN_TEXT_MAX_CHARS = 6000
 export const MAX_FACTS = 20
 export const MAX_REGIONS = 30
 export const SELECTION_MAX_CHARS = 500
-const LEAD_MAX = 360
-const WINDOW = 520
+const LEAD_MAX = 600
+const WINDOW = 1000
+const PLAIN_WINDOW = 400 // a section that shares no word with the question
+const MIN_SECTIONS = 10 // read at least this many, even when only a few match
+const ALT_MAX = 400
 
 export interface Region {
   role: string
@@ -54,7 +57,8 @@ export interface PageModelOptions {
   challenge?: boolean
 }
 
-const ws = (s: string): string => s.replace(/\s+/g, ' ').trim()
+// Icon fonts put private-use characters in the text (a map's toolbar was 30 of them): not words.
+const ws = (s: string): string => s.replace(/[\ue000-\uf8ff\s]+/g, ' ').trim()
 const cap = (s: string, n: number): string => (s.length > n ? cut(s, 0, n - 1).trimEnd() + '…' : s)
 
 // ── visibility ───────────────────────────────────────────────────────────────
@@ -182,7 +186,7 @@ function dataTableHeading(table: Element): string {
 const TABLE_PREFIX = 'Table: '
 // A table's rows are read from the top (the first results are the ones the page ranks first), with
 // more room than a text window: a window around a matching word dropped the first rows.
-const TABLE_WINDOW = 1000
+const TABLE_WINDOW = 2000
 
 function collectSections(doc: Document, visible: (el: Element) => boolean): RawSection[] {
   const root = doc.querySelector('main, [role=main]') ?? doc.body
@@ -203,6 +207,13 @@ function collectSections(doc: Document, visible: (el: Element) => boolean): RawS
     const el = node as Element
     if (SKIP.has(el.tagName.toUpperCase())) return
     if (!inMain && CHROME.has(el.tagName.toUpperCase())) return
+    if (el.tagName.toUpperCase() === 'IMG') {
+      // Some sites draw their results as images with the content in alt. An image inside a link only
+      // repeats the link, so it would waste the budget.
+      const alt = ws(el.getAttribute('alt') ?? '')
+      if (alt.length >= 4 && !el.closest('a') && visible(el) && !cur.text.includes(alt)) cur.text += ` ${cap(alt, ALT_MAX)} `
+      return
+    }
     const role = el.getAttribute('role')
     if (!inMain && (role === 'navigation' || role === 'banner' || role === 'contentinfo')) return
     if (el.getAttribute('contenteditable') === 'true') return
@@ -351,8 +362,8 @@ export function selectSections(raw: RawSection[], query: string): Section[] {
     // budget goes, instead of stopping after the first few sections.
     const anyHit = ranked.some((x) => x.sc > 0)
     for (const { i, sc } of ranked) {
-      if (anyHit && sc === 0 && chosen.length > 3) break
-      take(i, sc > 0 ? WINDOW : 220)
+      if (anyHit && sc === 0 && chosen.length >= MIN_SECTIONS) break
+      take(i, sc > 0 ? WINDOW : PLAIN_WINDOW)
     }
     chosen.sort((a, b) => a.i - b.i)
   }
@@ -507,6 +518,11 @@ export function pageType(doc: Document, visible: (el: Element) => boolean, facts
   const forms = Array.from(doc.querySelectorAll('form')).filter((f) => f.querySelectorAll('input:not([type=hidden]), textarea, select').length >= 3)
   if (forms.length) return 'form'
   return 'other'
+}
+
+// How much the page itself says (its header and footer are there before its content is).
+export function contentChars(m: PageModel): number {
+  return m.main_text.reduce((n, s) => n + (s.heading === CHROME_HEADING ? 0 : s.text.length + s.heading.length), 0)
 }
 
 // ── entry point ──────────────────────────────────────────────────────────────

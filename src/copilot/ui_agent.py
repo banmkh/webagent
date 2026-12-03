@@ -561,6 +561,45 @@ def _refuse_if_structurally_invalid(tool: str, el: dict[str, Any], snapshot: dic
         raise UiRefusal("ui_invalid_step", "tool_element_mismatch")
 
 
+def fit_tool(name: str, args: Any, snapshot: dict[str, Any]) -> tuple[str, Any]:
+    """v2: "type X" into a dropdown means "choose X", and "choose X" in a text field means "type X". The
+    step is then bound and rated like any other, so this never changes what is allowed."""
+    if snapshot.get("v") != 2 or not isinstance(args, dict):
+        return name, args
+
+    def el_of(target: Any) -> dict[str, Any]:
+        try:
+            return (snapshot.get("elements") or {}).get(_target(target)) or {}
+        except UiRefusal:  # no usable ref: bind_step reports it
+            return {}
+
+    fields = args.get("fields")
+    if name == "ui_fill" and isinstance(fields, list) and len(fields) == 1 and isinstance(fields[0], dict):
+        f = fields[0]
+        if el_of(f.get("target")).get("tag") == "select":
+            return "ui_select", {"target": f.get("target"), "value": f.get("value")}
+    if name == "ui_select" and not isinstance(args.get("value"), list):
+        el = el_of(args.get("target"))
+        if el.get("tag") == "textarea" or el.get("tag") == "input" and str(el.get("type", "")).lower() in _ENTER_INPUT_TYPES:
+            return "ui_fill", {"fields": [{"target": args.get("target"), "value": args.get("value")}]}
+    return name, args
+
+
+def refs_for(tool: str, snapshot: dict[str, Any], limit: int = 15) -> list[str]:
+    """Refs of the elements this tool can act on, in page order (for a retry hint)."""
+    out = []
+    for ref, el in (snapshot.get("elements") or {}).items():
+        try:
+            _refuse_if_structurally_invalid(tool, el, snapshot)
+        except UiRefusal:
+            continue
+        if not _is_sensitive(el):
+            out.append(ref)
+        if len(out) >= limit:
+            break
+    return out if tool in ("ui_fill", "ui_select") else []
+
+
 def _structural_click_level(el: dict[str, Any], snapshot: dict[str, Any]) -> tuple[int, str]:
     """S1: the structural base level of a click. Unknown shapes are L2 (confirm), never L1."""
     tag, typ, role = str(el["tag"]).lower(), str(el["type"]).lower(), str(el["role"]).lower()
@@ -864,6 +903,9 @@ def ui_task_rules() -> str:
         "item's own link in the results, never a header, footer or help link.\n"
         "- After a step, read the page: if it shows no results or not what was asked, try a "
         "broader way (shorter keywords, the section, a filter) before saying \"done\".\n"
+        "- When the user asked for information, the \"done\" summary must CONTAIN it (the names, numbers, dates "
+        "read from the page), never only that a page was opened, a search was run or results are loading. If the "
+        "page shown does not have it yet, take the next step toward it instead of \"done\".\n"
         "- A vague need (an occasion, a budget, \"not sure what to pick\"): open the "
         "section that matches it and narrow it with the constraints the user gave. Type into a "
         "search box only short words that appear in the site's own item names or headings, "

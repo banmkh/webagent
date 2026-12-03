@@ -294,6 +294,19 @@ describe('loop: page re-read', () => {
     expect(d.cids).toEqual(['ext-L1-s0', 'ext-L1-s1'])
   })
 
+  it('what was found so far travels with the step and with a re-read', async () => {
+    const d = new FakeDriver({ replies: [
+      { status: 'reread', query: 'fee', found: 'Starts Monday.' },
+      { status: 'execute', tool_name: 'ui_click', args: { target: 'e1' }, plan_id: 'P1', explore: true, found: 'Starts Monday at 8.' },
+      { status: 'answered', answer: 'ok' },
+    ] })
+    await go(d, 'start and fee?')
+    const out = d.bodies[2].tool_results.map((r) => r.output)
+    expect(out[0]).toMatchObject({ found: 'Starts Monday.' })
+    expect(out[0].explore).toBeUndefined()
+    expect(out[1]).toMatchObject({ found: 'Starts Monday at 8.', explore: true })
+  })
+
   it('a reread without a query is terminal', async () => {
     const d = new FakeDriver({ replies: [{ status: 'reread' }] })
     const s = await go(d, 'x')

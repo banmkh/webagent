@@ -7,7 +7,8 @@ export type Effect = 'none' | 'dom' | 'url' | 'value'
 
 export type CsRequest =
   | { kind: 'init'; nonce: string }
-  | { kind: 'snapshot'; nonce: string; query?: string; pageText?: boolean }
+  // fresh: the step before this one opened a page, so an almost empty one is given time to fill
+  | { kind: 'snapshot'; nonce: string; query?: string; pageText?: boolean; fresh?: boolean }
   | {
       kind: 'exec'
       nonce: string
@@ -16,6 +17,7 @@ export type CsRequest =
       frozen?: Array<[string, string]>
       allowCrossOriginTo?: string
     }
+  | { kind: 'arrive'; nonce: string } // a page was just opened: answer when its content is there
   | { kind: 'settle'; nonce: string; quietMs?: number; maxMs?: number; hint?: Effect }
 
 export interface ChallengeInfo {
@@ -27,6 +29,7 @@ export type CsResponse =
   | { ok: true; kind: 'init' }
   | { ok: true; kind: 'snapshot'; payload: DomSnapshot; challenge: ChallengeInfo | null }
   | { ok: true; kind: 'exec'; result: { ok: boolean; outcome: string; abort?: string } }
+  | { ok: true; kind: 'arrive' }
   | { ok: true; kind: 'settle'; effect: Effect; url: string }
   | { ok: false; error: 'bad_sender' | 'bad_nonce' | 'no_snapshot' | 'invalid' }
 

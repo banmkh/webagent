@@ -110,6 +110,10 @@ class AgentResult:
     chain: bool = False
     # STATUS_REREAD only: keywords (in the page's language) for the client's text selection.
     read_query: str = ""
+    # Extension (v2): this step leaves a page that did not (fully) answer a question. ``found`` is the
+    # part it did answer; the client sends both back with the step's result.
+    explore: bool = False
+    found: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         d: dict[str, Any] = {"status": self.status}
@@ -127,6 +131,10 @@ class AgentResult:
             d["chain"] = bool(self.chain)
         if self.status == STATUS_REREAD:
             d["query"] = self.read_query
+        if self.explore:
+            d["explore"] = True
+        if self.found:
+            d["found"] = self.found
         if self.answer:
             d["answer"] = self.answer
         if self.question:

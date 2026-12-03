@@ -7,7 +7,7 @@ cannot read it ("how much is this book?" → KB → abstain). v2 adds, from the 
 
   page_type   coarse heuristic (product, listing, article, login, challenge, …)
   regions     landmark list (banner, navigation, main, iframe …); elements point at one by index
-  main_text   ≤ 12 sections `[sN] heading: text`, ≤ MAIN_TEXT_MAX_CHARS in total, PII-masked
+  main_text   ≤ 24 sections `[sN] heading: text`, ≤ MAIN_TEXT_MAX_CHARS in total, PII-masked
   facts       ≤ 20 structured `{kind,label,value}` (JSON-LD, <time>, key/value rows, breadcrumb)
   selection   the text the user highlighted, ≤ 500 chars
 
@@ -47,9 +47,14 @@ if TYPE_CHECKING:
 PAGE_TYPES = ("", "article", "listing", "product", "form", "search", "login", "checkout", "challenge", "error", "other")
 REGION_ROLES = ("banner", "navigation", "main", "complementary", "contentinfo", "search", "form", "dialog", "region", "iframe")
 FACT_KINDS = ("price", "date", "event", "product", "article", "kv", "breadcrumb", "rating", "other")
-SECTION_ID_RE = r"^s([1-9]|1[0-2])$"
-MAX_REGIONS, MAX_SECTIONS, MAX_FACTS = 30, 12, 20
-MAIN_TEXT_MAX_CHARS = 2000
+SECTION_ID_RE = r"^s([1-9]|1[0-9]|2[0-4])$"
+MAX_REGIONS, MAX_SECTIONS, MAX_FACTS = 30, 24, 20
+# 2000 until 2026-12-03: on the WebVoyager sample the answer was often on the page but past the cap.
+# An older extension sends less; the server must be deployed before a newer one is installed.
+MAIN_TEXT_MAX_CHARS = 6000
+# The note for a v2 page: the v1 cap for the controls plus room for the longer page text.
+RENDER_V2_MAX_CHARS = SNAPSHOT_RENDER_MAX_CHARS + 4000
+TEXT_RENDER_MAX_CHARS = 10_000
 SELECTION_MAX_CHARS = 500
 FACT_VALUE_MAX = 200
 
@@ -214,8 +219,8 @@ def page_text_lines(snapshot: dict[str, Any], budget: int) -> list[str]:
 
 def render_v2(snapshot: dict[str, Any], nonce: str) -> str:
     """The v1 note plus page type, regions and page text, all inside the one nonce fence. Page text
-    is budgeted first (it is what a question needs); elements get what is left of the 16k cap."""
-    text_lines = page_text_lines(snapshot, SNAPSHOT_RENDER_MAX_CHARS // 2)
+    is budgeted first (it is what a question needs); elements get what is left of the 20k cap."""
+    text_lines = page_text_lines(snapshot, TEXT_RENDER_MAX_CHARS)
     regions = snapshot.get("regions") or []
     region_line = ""
     if regions:
@@ -224,7 +229,7 @@ def render_v2(snapshot: dict[str, Any], nonce: str) -> str:
             for r in regions
         )
     reserved = sum(len(x) + 1 for x in text_lines) + len(region_line) + 1
-    base = render_snapshot_note({**snapshot, "v": None}, nonce, max_chars=max(2000, SNAPSHOT_RENDER_MAX_CHARS - reserved),
+    base = render_snapshot_note({**snapshot, "v": None}, nonce, max_chars=max(2000, RENDER_V2_MAX_CHARS - reserved),
                                 element_suffix=lambda el: _element_suffix(el, snapshot),
                                 options_text=_options_text)
     head, body = base.split("\n", 1)

@@ -8,7 +8,9 @@ export interface ToolResult {
   tool_name: string
   args: Record<string, unknown>
   ok: boolean
-  output: { outcome: string; url: string }
+  // found / explore: sent by the server with a step that leaves a page which did not (fully) answer
+  // the question, and echoed here so the next page's answer can use what was already found.
+  output: { outcome: string; url: string; found?: string; explore?: true }
 }
 
 export interface HistoryTurn {

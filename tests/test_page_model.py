@@ -68,11 +68,11 @@ def test_v2_region_index_out_of_range_blank(ext_env):
 
 
 @pytest.mark.parametrize("mutate,needle", [
-    (lambda d: d.update(main_text=[{"id": "s1", "heading": "", "text": "x" * 1500},
-                                   {"id": "s2", "heading": "", "text": "y" * 600}]), "2000"),
-    (lambda d: d.update(main_text=[{"id": f"s{i}", "heading": "", "text": "t"} for i in range(1, 14)]), "main_text"),
+    (lambda d: d.update(main_text=[{"id": "s1", "heading": "", "text": "x" * 5500},
+                                   {"id": "s2", "heading": "", "text": "y" * 600}]), "6000"),
+    (lambda d: d.update(main_text=[{"id": f"s{i}", "heading": "", "text": "t"} for i in range(1, 26)]), "main_text"),
     (lambda d: d.update(main_text=[{"id": "s1", "heading": "", "text": "a"}, {"id": "s1", "heading": "", "text": "b"}]), "duplicate"),
-    (lambda d: d.update(main_text=[{"id": "s13", "heading": "", "text": "a"}]), "main_text"),
+    (lambda d: d.update(main_text=[{"id": "s25", "heading": "", "text": "a"}]), "main_text"),
     (lambda d: d.update(selection="z" * 501), "selection"),
     (lambda d: d.update(facts=[{"kind": "kv", "label": "k", "value": "v"}] * 21), "facts"),
 ])
@@ -162,7 +162,7 @@ def test_render_v2_budget_keeps_text_trims_elements(ext_env):
     note = ui_agent.render_snapshot_note(ui_page_model.parse_v2(d, load_config(), EXT), "n")
     assert "[s12] H12" in note                    # every section kept
     assert "more element(s) omitted" in note       # elements trimmed instead
-    assert len(note) <= ui_agent.SNAPSHOT_RENDER_MAX_CHARS + 2500
+    assert len(note) <= ui_page_model.RENDER_V2_MAX_CHARS + 2500
 
 
 def test_cross_origin_iframe_region_rendered_unsupported(ext_env):

@@ -24,6 +24,7 @@ from copilot.state import CopilotState
 logger = logging.getLogger(__name__)
 
 _ABSTAIN_SENTINEL = "<ABSTAIN>"
+_PARTIAL_SENTINEL = "<PARTIAL>"
 _MAX_REASON_LEN = 300
 
 def _build_system_prompt(profile: SiteProfile) -> str:
@@ -102,7 +103,10 @@ def _build_evidence_messages(
         "of the question, briefly. A broad request (\"what's the news on X\", \"summarize / translate "
         "this page\") is answered from what the evidence does show — the relevant headlines or "
         "sections, summarized or translated into the question's language. If NOTHING in the EVIDENCE "
-        f"relates to the question, respond with exactly: {_ABSTAIN_SENTINEL}"
+        f"relates to the question, respond with exactly: {_ABSTAIN_SENTINEL} "
+        "If the EVIDENCE answers only PART of the question (a detail, a count, an item or a constraint the "
+        "user asked for is missing from it), give the part it answers and end with a last line that is "
+        f"exactly: {_PARTIAL_SENTINEL}"
     )
     lines = [f"[{e['id']}] ({e['title']}) {_FENCE.sub(' ', e['text'])}" for e in evidence]
     user = f"EVIDENCE:\n<<<{nonce}\n" + "\n".join(lines) + f"\n{nonce}>>>\n\nQUESTION:\n{message}"
@@ -123,8 +127,19 @@ def _build_evidence_messages(
 _FENCE = re.compile(r"<{3,}|>{3,}")
 
 
+_CJK = re.compile(r"[\u3040-\u30ff\u4e00-\u9fff]")
+
+
+def _wrong_script(answer: str, question: str) -> bool:
+    """Mostly Chinese/Japanese characters for a question that has none and does not ask for them."""
+    if _CJK.search(question) or re.search(r"chinese|japanese|translat|tiếng (trung|nhật|hoa)|dịch", question, re.I):
+        return False
+    letters = sum(c.isalpha() for c in answer)
+    return letters > 0 and len(_CJK.findall(answer)) > 0.2 * letters
+
+
 def _strip_sentinel(answer: str) -> str:
-    return answer.replace(_ABSTAIN_SENTINEL, "").strip()
+    return answer.replace(_ABSTAIN_SENTINEL, "").replace(_PARTIAL_SENTINEL, "").strip()
 
 
 def page_citations(answer: str, evidence: list[dict]) -> tuple[str, list[dict[str, str]]]:
@@ -151,7 +166,8 @@ def page_citations(answer: str, evidence: list[dict]) -> tuple[str, list[dict[st
 
 
 async def _generate_from_evidence(state: CopilotState) -> CopilotState:
-    from copilot.nodes.answer_plan import PAGE_ABSTAIN_ANSWER
+    from copilot.nodes.answer_plan import PAGE_ABSTAIN_ANSWER, reread_state
+    from copilot.nodes.explore import admits_gap, explore_state
 
     evidence = state.get("rag_results", [])
     repair_reason = ""
@@ -168,29 +184,40 @@ async def _generate_from_evidence(state: CopilotState) -> CopilotState:
     except Exception as exc:
         logger.warning("generate (page) LLM call failed (%s); abstaining", type(exc).__name__)
         return {**state, "status": STATUS_ANSWERED, "answer": PAGE_ABSTAIN_ANSWER, "citations": []}
+    if _wrong_script(raw or "", state.get("message", "")):
+        # The model now and then answers an English or Vietnamese question in Chinese (live, three times).
+        try:
+            raw = await llm.chat_completion(
+                [*messages, {"role": "system", "content": "Write the answer in the language of the QUESTION, not in Chinese."}],
+                temperature=0.0) or raw
+        except Exception as exc:
+            logger.warning("generate (language retry) failed (%s)", type(exc).__name__)
     answer = (raw or "").strip()
     # The model may explain first and abstain last ("… not listed here.\n<ABSTAIN>", seen live): that
     # is an abstain too, but when no re-read is left its explanation is kept, never the marker.
     said = _strip_sentinel(answer)
+    partial = _PARTIAL_SENTINEL in answer and _ABSTAIN_SENTINEL not in answer
     if _ABSTAIN_SENTINEL in answer and said and not answer.startswith(_ABSTAIN_SENTINEL):
-        from copilot.nodes.answer_plan import reread_state
-
-        again = reread_state(state)
+        text, cites = page_citations(said, evidence)
+        again = reread_state(state) or explore_state(state, citations=cites, fallback=text)
         if again is not None:
             return again
         answer = said
     elif not said or answer.startswith(_ABSTAIN_SENTINEL):
-        from copilot.nodes.answer_plan import reread_state
-
-        again = reread_state(state)
+        again = reread_state(state) or explore_state(state)
         if again is not None:
             return again
         # A loop stopped on a repeat/cycle (plan._ui_stop) keeps its own line rather than "not found".
         return {**state, "status": STATUS_ANSWERED, "answer": state.get("ui_stop_text") or PAGE_ABSTAIN_ANSWER,
                 "citations": []}
     # The model sometimes echoes the prompt's own markup ("<EVIDENCE> only has …"): drop it.
-    answer = re.sub(r"</?\s*(EVIDENCE|QUESTION|CONTEXT)\s*>", "", answer, flags=re.I).strip()
+    answer = re.sub(r"</?\s*(EVIDENCE|QUESTION|CONTEXT)\s*>", "", _strip_sentinel(answer), flags=re.I).strip()
     text, cites = page_citations(answer, evidence)
+    if partial or admits_gap(text):
+        # Part of the answer is here: keep it and look for the rest (the page once more, then the site).
+        again = reread_state(state, text) or explore_state(state, text, cites)
+        if again is not None:
+            return again
     return {**state, "status": STATUS_ANSWERED, "answer": text, "citations": cites}
 
 

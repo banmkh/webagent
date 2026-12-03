@@ -74,6 +74,8 @@ def main() -> int:
         print(f"incomplete: {len(E)}/{len(runs)}, {failed} failed")
         return 1
 
+    if not (out / "judgements.json").exists():
+        return 0  # compare.py summarises
     J = json.loads((out / "judgements.json").read_text())
     n = len(json.loads((Path(__file__).parent / "sample.json").read_text())["tasks"])
     ids = [r["id"] for r in runs if E[r["id"]]["verdict"] is not None]

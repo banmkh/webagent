@@ -8,6 +8,7 @@ Identifiers come from ActionBuildCtx (built from host_context), never from LLM a
 from copilot import ui_agent
 from copilot.actions import ActionBuildCtx, ActionError, lookup_action
 from copilot.chain import ChainRefError, resolve_result_refs
+from copilot.nodes.explore import explore_fallback
 from copilot.result import STATUS_DONE, STATUS_NEEDS_CLARIFICATION, STATUS_REFUSED
 from copilot.site_profile import site_profile
 from copilot.ui_origin import guide_for
@@ -44,6 +45,9 @@ _RETRY_HINTS = {
                 "a tab; ui_select takes a target and a value and works only on a [select] element; ui_fill takes "
                 "fields. If the page already shows what the user asked for, answer \"done\" instead",
     "single_choice": "that dropdown holds only one option at a time; choose one",
+    "just_done": "that control was just clicked and it worked; do not click it again. If the page now shows what the user "
+                 "asked for, answer \"done\" with the information itself; otherwise pick a DIFFERENT control that leads "
+                 "further (a link in the section that opened, a tab, a filter, the search box)",
     "slider_value": "a slider takes one plain number, e.g. \"2\"",
     "R3": "that link or form leaves this website, which is not allowed; use this site's own links, "
           "or answer from what the page already shows",
@@ -56,6 +60,13 @@ def _retry_after_mistake(state: CopilotState, action_name: str, action_args: obj
         return None
     hint = _RETRY_HINTS.get(refusal.reason, "the step was malformed")
     target = action_args.get("target", "") if isinstance(action_args, dict) else ""
+    if refusal.reason == "tool_element_mismatch":
+        # Refs only (labels are page text): the model repeated the same wrong ref when just told "no".
+        fits = ui_agent.refs_for(action_name, snapshot)
+        if fits:
+            hint += f". On this page {action_name} fits: {', '.join(fits)}"
+    if refusal.reason == "R3" and state.get("ui_explore"):
+        hint = "that link leaves this website, which is not allowed; pick ANOTHER link, menu item or search box of this site"
     if refusal.reason == "option_missing" and isinstance(action_args, dict):
         tried = " ".join(str(action_args.get("value", "")).split())[:60].replace('"', "'")
         hint = (f'"{tried}" is not an option of that dropdown, so do not choose it again. If one of its listed '
@@ -75,6 +86,14 @@ def _retry_after_mistake(state: CopilotState, action_name: str, action_args: obj
         "status": "",
         "tool_results": [*(state.get("tool_results") or []), failed],
     }
+
+
+def _click_again_retry(state: CopilotState, action_name: str, action_args: object) -> CopilotState | None:
+    """The model asked for the click it just made: ask once for something else before stopping
+    (WebVoyager 2026-12-03: a section was opened, clicked again, and the request ended there)."""
+    if action_name != "ui_click":
+        return None
+    return _retry_after_mistake(state, action_name, action_args, ui_agent.UiRefusal("ui_invalid_step", "just_done"))
 
 
 def _is_cycle(state: CopilotState, action_name: str, spec: dict) -> bool:
@@ -183,6 +202,20 @@ def _bind_click(ref, snapshot, policy, user_texts):
 
 
 def plan_node(state: CopilotState) -> CopilotState:
+    """Build the plan. While exploring for an answer (nodes/explore.py) accept only an L1 page step, or
+    typing words the user did not write (L2: the card shows them first, as in any request)."""
+    out = _build_plan(state)
+    if not state.get("ui_explore") or out.get("ui_retry"):
+        return out
+    plan = out.get("plan") or {}
+    if plan.get("adapter") == "ui" and not out.get("ui_page_answer"):
+        typing = plan.get("action_name") == "ui_fill" and (plan.get("ui") or {}).get("reason") == "value_not_from_user"
+        if plan.get("sensitivity") == 1 or plan.get("sensitivity") == 2 and typing:
+            return out
+    return explore_fallback(state)
+
+
+def _build_plan(state: CopilotState) -> CopilotState:
     """Build a server-authoritative plan. Never dispatches.
 
     On missing required arg → needs_clarification.
@@ -222,6 +255,8 @@ def plan_node(state: CopilotState) -> CopilotState:
                 t["text"] for t in state.get("history") or [] if t.get("role") == "user"
             ]
         snapshot = state["dom_snapshot"]
+        action_name, action_args = ui_agent.fit_tool(action_name, action_args, snapshot)
+        state = {**state, "action_name": action_name, "action_args": action_args}
         action_args = ui_agent.merge_choices(state.get("ui_last_step"), action_name, action_args, snapshot)
         try:
             bound = ui_agent.bind_step(
@@ -272,10 +307,16 @@ def plan_node(state: CopilotState) -> CopilotState:
             submit = _submit_instead_of_refill(action_name, bound, snapshot, policy, user_texts)
             if submit is not None:
                 return _ui_plan_state(state, "ui_click", submit)
+            retry = _click_again_retry(state, action_name, action_args)
+            if retry is not None:
+                return retry
             verb = {"ui_click": "clicked", "ui_fill": "filled", "ui_select": "selected"}[action_name]
             label = bound.action.spec["elements"][0]["label"]
             return _ui_stop(state, f'That step was just completed ({verb} "{label}"); stopping so it isn\'t repeated.')
         if ui_agent.is_navigation_repeat(last, action_name, bound.action.spec, state.get("message", "")):
+            retry = _click_again_retry(state, action_name, action_args)
+            if retry is not None:
+                return retry
             label = bound.action.spec["elements"][0]["label"]
             return _ui_stop(state, f'Done: clicked "{label}" and the page changed; stopping instead of clicking it again.')
         if _is_cycle(state, action_name, bound.action.spec):

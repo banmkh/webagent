@@ -262,6 +262,28 @@ Found with 4 pilot tasks that are not in the benchmark sample ([[webvoyager-benc
 - **The document was replaced while the server was thinking.** The step never reached the new page (`no_snapshot`, "receiving end does not exist"): the driver reports `page_changed`, and the loop reads the page again. Nothing is recorded as done. A dropped channel during a step stays an error, because the step may have run.
 - **Reading the page is retried once** after a late navigation (read-only).
 
+## Going on when the page does not answer, and reading a page once it is filled (2026-12-03, from WebVoyager)
+Round 1 of [[webvoyager-benchmark]] failed mostly by stopping early (14 of 46) and by not reading the result (12 of 46).
+
+**Going on** (`nodes/explore.py`, v2 only)
+- The page answer abstains, ends with `<PARTIAL>`, or itself says something is missing (`admits_gap`, also for a "done" summary) → the graph goes back to classify once with `EXPLORE_HINT`, asking for one step toward the missing part.
+- The part already found travels with that step as `found`: server → extension → next request's `tool_results` → evidence `[n1]`. It is as untrusted as page text. `explore: true` marks such steps; at most `EXPLORE_MAX` = 4 per user turn, inside the 8-step cap.
+- Safety: only an L1 page step, or typing search words the user did not write (L2, with its card). Anything else returns the answer there was. Another site is never opened, so an answer on a help subdomain stays out of reach.
+- Never for a question about "this page" or a selection.
+- Asked once more instead of ending: the same click again (`just_done`), and giving up after real steps (then the page is answered from, not "Done so far").
+- A page whose text was sent whole is not re-read.
+- Repaired in code, without a call: a question whose plan is broken JSON; typing into a dropdown or choosing in a text field (`fit_tool`). A mostly Chinese answer to a question with no Chinese is asked again once.
+
+**Reading** (`settle.ts`, `content.ts`, `service-worker.ts`)
+- After a page load the loop used to read as soon as the document was parsed. Now `arrive` waits for a quiet page, and up to 4 s more while a visible placeholder (skeleton, spinner …) is on screen.
+- A site that swaps pages itself changes the URL first: wait up to 3 s (1 s for `#…`) until the text is no longer the old page's.
+- The first read after a page opened (`fresh`) is repeated for up to 4 s while the page itself says almost nothing (< 250 characters without header and footer).
+- Hidden spinners no longer hold a wait.
+
+**Deploy order:** server first. An older server rejects the longer `main_text` with 422; an older extension works with the new server.
+
+**Cost:** a question the site cannot answer now takes about 20 s and 15 calls instead of 2 calls (`books_missing_q`). The own 19-task set: 38/38, median 4.5 s.
+
 ## Loop (`loop.ts`)
 - Pure `nextAction(state, event) → {state, cmd}` plus a `Driver`.
 - Phases: PRECHECK → SNAPSHOT → CHAT → EXEC → SETTLE / AWAIT_LOAD, with CARD and PAUSE as stops.

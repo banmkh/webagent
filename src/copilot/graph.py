@@ -79,6 +79,8 @@ from copilot.ui_origin import guide_for, origin_allowed
 
 def _after_classify(state: CopilotState) -> str:
     # "done" (slice B chaining) already set status/answer in classify → straight to respond.
+    if state.get("ui_explore") and not state.get("category"):  # "done" that says the answer is missing
+        return "classify"
     if state.get("category") == "action":
         return "build_plan"
     if state.get("category") == "question":
@@ -90,6 +92,8 @@ def _after_classify(state: CopilotState) -> str:
 def _after_answer_plan(state: CopilotState) -> str:
     if state.get("category") == "action":  # ui_read: open one linked page, answer on the next turn
         return "build_plan"
+    if state.get("ui_explore"):  # nothing to read here: ask for the step toward the answer
+        return "classify"
     if state.get("status") in (STATUS_ANSWERED, "reread"):  # no evidence → abstain / re-read, 0 more calls
         return "respond"
     return "generate"
@@ -103,6 +107,8 @@ def _after_retrieve(state: CopilotState) -> str:
 
 
 def _after_generate(state: CopilotState) -> str:
+    if state.get("ui_explore"):  # this page did not (fully) answer: take a step toward the answer
+        return "classify"
     if state.get("status") == "reread":  # the client reads the page again; nothing to evaluate
         return "respond"
     cfg = load_config()
@@ -125,6 +131,8 @@ def _after_build_plan(state: CopilotState) -> str:
     # A v2 step that was a model mistake goes back to classify once, told what was wrong.
     if state.get("ui_retry"):
         return "classify"
+    if state.get("status") == STATUS_ANSWERED:  # exploring found no safe step: the answer so far
+        return "respond"
     return "guard"
 
 
@@ -163,17 +171,18 @@ def build_graph() -> Any:
     g.add_conditional_edges(
         "classify",
         _after_classify,
-        {"build_plan": "build_plan", "retrieve": "retrieve", "plan_answer": "plan_answer", "respond": "respond"},
+        {"build_plan": "build_plan", "retrieve": "retrieve", "plan_answer": "plan_answer", "respond": "respond",
+         "classify": "classify"},
     )
     g.add_conditional_edges(
         "plan_answer",
         _after_answer_plan,
-        {"build_plan": "build_plan", "generate": "generate", "respond": "respond"},
+        {"build_plan": "build_plan", "generate": "generate", "respond": "respond", "classify": "classify"},
     )
     g.add_conditional_edges(
         "build_plan",
         _after_build_plan,
-        {"guard": "guard", "plan_answer": "plan_answer", "classify": "classify"},
+        {"guard": "guard", "plan_answer": "plan_answer", "classify": "classify", "respond": "respond"},
     )
     g.add_conditional_edges(
         "guard",
@@ -189,7 +198,7 @@ def build_graph() -> Any:
     g.add_conditional_edges(
         "generate",
         _after_generate,
-        {"evaluate": "evaluate", "respond": "respond"},
+        {"evaluate": "evaluate", "respond": "respond", "classify": "classify"},
     )
     g.add_edge("evaluate", "manager")
     g.add_conditional_edges(
@@ -254,6 +263,8 @@ def _dict_to_agent_result(d: dict[str, Any]) -> AgentResult:
         plan_id=d.get("plan_id", ""),
         chain=bool(d.get("chain", False)),
         read_query=d.get("query", "") if d.get("status") == "reread" else "",
+        explore=bool(d.get("explore", False)),
+        found=d.get("found", ""),
     )
 
 

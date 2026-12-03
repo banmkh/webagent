@@ -11,6 +11,7 @@ from copilot.nodes.answer_plan import PAGE_ABSTAIN_ANSWER
 from copilot.ui_page_model import render_v2
 
 from tests.test_answer_plan import SITE, ask, contest_page, q
+from tests.test_explore import long_page
 from tests.test_extension_auth import bearer, ext, ext_env, mint  # noqa: F401
 from tests.test_ui_chat import HC, el, llm_action
 
@@ -209,7 +210,7 @@ def test_marker_after_an_explanation_is_removed(ext):
 def test_marker_after_an_explanation_still_asks_for_the_reread(ext):
     tok = mint(ext)["token"]
     r, _ = ask(ext, tok, "phí bao nhiêu?", q({"standalone_query": "fee?", "page_query": "entry fee", "steps": [{"source": "page", "query": ""}]}),
-               "Không thấy phí [s2].\n<ABSTAIN>")
+               "Không thấy phí [s2].\n<ABSTAIN>", snapshot=long_page())
     assert r.json() == {"status": "reread", "query": "entry fee"}
 
 

@@ -31,6 +31,18 @@ describe('content script', () => {
     expect(clicked).toBe(1)
   })
 
+  it('a page just opened is read once its content is there; any other read does not wait', async () => {
+    const text = async (fresh: boolean) => {
+      const r = await handle({ kind: 'snapshot', nonce: 'N', fresh }, SW)
+      if (!r.ok || r.kind !== 'snapshot') throw new Error('no snapshot')
+      return JSON.stringify((r.payload as unknown as { main_text: unknown }).main_text)
+    }
+    await init()
+    setTimeout(() => document.body.insertAdjacentHTML('beforeend', `<p>Result 42. ${'More words. '.repeat(30)}</p>`), 900)
+    expect(await text(false)).not.toContain('Result 42')
+    expect(await text(true)).toContain('Result 42')
+  })
+
   it('exec without snapshot → invalid', async () => {
     await init()
     const r = await handle({ kind: 'exec', nonce: 'N', tool: 'ui_click', args: { target: 'e1' } }, SW)

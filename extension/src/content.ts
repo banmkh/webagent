@@ -6,8 +6,11 @@ import { takeSnapshot, type Registry } from '../../widget/src/dom-snapshot'
 import { executeUiStep } from '../../widget/src/dom-actions'
 import { challengeBoxes, detectChallenge, insideAny } from './challenge'
 import type { CsRequest, CsResponse } from './protocol'
-import { observeEffect, textSignature } from './settle'
-import { buildPageModel } from './page-model'
+import { observeEffect, textSignature, waitForArrival, waitForQuiet } from './settle'
+import { buildPageModel, contentChars } from './page-model'
+
+const THIN_CONTENT = 250
+const FILL_MAX_MS = 4000
 
 declare global {
   interface Window {
@@ -41,18 +44,28 @@ export function createHandler(deps: ContentDeps): (msg: CsRequest, sender: chrom
     if (!nonce || msg.nonce !== nonce) return { ok: false, error: 'bad_nonce' }
 
     if (msg.kind === 'snapshot') {
-      const challenge = detectChallenge(deps.doc)
-      const snap = takeSnapshot(deps.doc, { deep: true, redact: true, menus: true, widgets: true })
-      registry = snap.registry
-      origin = deps.win.location.origin
-      // Page Model v2: page text/facts/selection unless the user turned reading off for this site.
-      const payload = buildPageModel(deps.doc, snap.payload, snap.registry, {
-        query: msg.query ?? '',
-        userTexts: msg.query ? [msg.query] : [],
-        text: msg.pageText !== false,
-        challenge: challenge !== null,
-      })
-      return { ok: true, kind: 'snapshot', payload, challenge }
+      const read = () => {
+        const challenge = detectChallenge(deps.doc)
+        const snap = takeSnapshot(deps.doc, { deep: true, redact: true, menus: true, widgets: true })
+        registry = snap.registry
+        origin = deps.win.location.origin
+        // Page Model v2: page text/facts/selection unless the user turned reading off for this site.
+        const payload = buildPageModel(deps.doc, snap.payload, snap.registry, {
+          query: msg.query ?? '',
+          userTexts: msg.query ? [msg.query] : [],
+          text: msg.pageText !== false,
+          challenge: challenge !== null,
+        })
+        return { payload, challenge }
+      }
+      let page = read()
+      // The result of a computation or a route search can come seconds after the page around it.
+      const until = Date.now() + FILL_MAX_MS
+      while (msg.fresh && msg.pageText !== false && !page.challenge && contentChars(page.payload) < THIN_CONTENT && Date.now() < until) {
+        await waitForQuiet(deps.doc, { quietMs: 700, maxMs: 1500, nonce: overlayMark })
+        page = read()
+      }
+      return { ok: true, kind: 'snapshot', ...page }
     }
 
     if (msg.kind === 'exec') {
@@ -84,6 +97,11 @@ export function createHandler(deps: ContentDeps): (msg: CsRequest, sender: chrom
         overlayMark,
       })
       return { ok: true, kind: 'exec', result }
+    }
+
+    if (msg.kind === 'arrive') {
+      await waitForArrival(deps.doc, { nonce: overlayMark })
+      return { ok: true, kind: 'arrive' }
     }
 
     if (msg.kind === 'settle') {

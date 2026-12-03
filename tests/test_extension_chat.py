@@ -624,7 +624,7 @@ def test_page_answer_prompt_answers_broad_requests_and_keeps_abstain():
     msgs = _build_evidence_messages("tóm tắt trang này", "", [{"id": "s1", "title": "News", "text": "Headline"}],
                                 profile=DEFAULT_PROFILE)
     assert "summarized or translated" in msgs[0]["content"]
-    assert msgs[0]["content"].endswith("<ABSTAIN>")
+    assert "respond with exactly: <ABSTAIN>" in msgs[0]["content"] and msgs[0]["content"].endswith("<PARTIAL>")
 
 
 def test_repeated_page_steps_are_counted_in_the_note():

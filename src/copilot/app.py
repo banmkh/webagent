@@ -795,6 +795,7 @@ async def _chat_and_persist(
             [t.model_dump() for t in req.tool_results],
             limit=cfg_auth.max_ui_steps if snapshot else MAX_TOOL_RESULTS,
             widget=snapshot is not None,
+            notes=snapshot is not None and snapshot.get("v") == 2,
         ),
         "authenticated": authenticated,
         "auth_user_ref": auth_user_ref,
