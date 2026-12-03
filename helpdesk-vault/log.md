@@ -232,3 +232,4 @@ Branch feature/dom-agent-ui-steps (plan helpdesk-vault/plans/dom-agent-ui-steps.
 - 2026-12-03 bench(webvoyager): frozen protocol, 48-task sample, runner and judge, committed before the run — [[webvoyager-benchmark]]
 - 2026-12-03 plan(draft): site docs — per-website help pages as a scoped RAG source, then procedures; S0 fixes the KB being shared across sites — [[plans/site-docs-plan]]
 - 2026-12-03 bench(webvoyager): first run 2/48 (both judges), 10/48 (either); main causes: stops early, reads results too early — [[webvoyager-benchmark]]
+- 2026-12-03 bench(webvoyager): supplementary Opus 5.5 judge 3/48, majority of three 2/48; primary result unchanged — [[webvoyager-benchmark]]
