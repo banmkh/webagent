@@ -29,7 +29,7 @@ document.getElementById('save').onclick=()=>{const u=URL.createObjectURL(new Blo
 
 def main() -> int:
     out = Path(sys.argv[1])
-    ref = {t["id"]: t for t in json.loads((HERE / "sample.json").read_text())["tasks"]}
+    ref = {t["id"]: t for f in ("sample.json", "sample2.json") for t in json.loads((HERE / f).read_text())["tasks"]}
     parts = []
     for r in json.loads((out / "runs.json").read_text()):
         if r["outcome"] != "answered" or not r["answer"].strip():
@@ -42,7 +42,7 @@ def main() -> int:
                      f'<div class="ans">{e(r["answer"])}</div><p class="meta">Đáp án tham khảo ({e(ref[r["id"]]["ref_type"])}): {e(ref[r["id"]]["ref_answer"])}</p>'
                      f'<div class="shots">{imgs}</div><p><label><input type="radio" name="{e(r["id"])}" value="1"> Đạt</label>'
                      f'<label><input type="radio" name="{e(r["id"])}" value="0"> Không đạt</label></p></article>')
-    (out / "review.html").write_text(PAGE.replace("@@", "\n".join(parts)).replace("%%", out.name))
+    (out / "review.html").write_text(PAGE.replace("@@", "\n".join(parts)).replace("%%", out.resolve().parent.name + "-" + out.name))
     print(len(parts), "answers →", out / "review.html")
     return 0
 
