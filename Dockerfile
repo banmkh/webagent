@@ -60,12 +60,13 @@ ENV HF_HOME=/opt/hf-cache \
     FASTEMBED_CACHE_PATH=/opt/hf-cache
 
 # Baked model cache from the builder — no network / cold-start download at runtime.
-COPY --from=builder /opt/hf-cache /opt/hf-cache
+# Owner is set here, not by a later chown: chown in another layer stores every model file twice.
+COPY --from=builder --chown=copilot:copilot /opt/hf-cache /opt/hf-cache
 
 # Runtime needs embeddings (KB), postgres (plan store + pgvector retrieval), and
 # crawl (admin crawl endpoint) so the DB-backed product path works in the container.
 RUN pip install --no-cache-dir -e ".[embeddings,postgres,crawl]" && \
-    chown -R copilot:copilot /app /opt/hf-cache
+    chown -R copilot:copilot /app
 
 USER copilot
 

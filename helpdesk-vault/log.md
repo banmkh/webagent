@@ -239,3 +239,4 @@ Branch feature/dom-agent-ui-steps (plan helpdesk-vault/plans/dom-agent-ui-steps.
 - 2026-12-03 feat(admin): user management page /admin/users with its own sign-in — [[admin-users-page]]
 - 2026-12-03 deploy: `8effe98` live on AWS (go on toward the answer, admin page); 7/7 live checks — [[deploy-aws]]
 - 2026-12-04 bench(webvoyager): causes of the 28 remaining failures of round 2 — [[webvoyager-benchmark]]
+- 2026-12-18 fix(docker): set the model cache owner at COPY time; the later chown stored the models twice (about 555 MB) — [[dockerfile-runtime-stage]]
