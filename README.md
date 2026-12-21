@@ -5,7 +5,13 @@
 
 **WebAgent** is an embeddable, multi-agent AI co-pilot for host websites. A FastAPI + LangGraph service that
 answers questions from a site's docs (grounded RAG with abstention) and performs **host-declared
-actions** on the user's behalf, dropped into any site as a single `<script>` widget.
+actions** on the user's behalf. It reaches users two ways:
+
+- **Embedded widget:** a single `<script>` tag the site owner adds.
+- **Chrome extension (MV3):** a side panel that works on sites that never embedded WebAgent. The
+  user grants each site. The extension can read the page text (Page Model v2) and answer from it.
+
+Current release: **v0.1.0** (2026-12-18). Notes and packages: [Release v0.1.0](#release-v010).
 
 - `POST /v1/chat` · `POST /v1/chat/stream` — classify → answer or plan an action, routed by
   server-authoritative sensitivity.
@@ -14,6 +20,9 @@ actions** on the user's behalf, dropped into any site as a single `<script>` wid
 - `POST /v1/revise/{plan_id}` — the user edited a confirm card's parameters; a brand-new plan goes
   through full validation, the old one is consumed.
 - `POST /v1/admin/*` — crawl/ingest docs, observability, and the site-profile drafter.
+- `/v1/ext/*` — extension sign-in, guest tokens, daily quota, history and 👍/👎 feedback
+  (only with `COPILOT_EXTENSION_ENABLED`).
+- `/v1/admin/panel` — user management page with its own admin sign-in.
 - `GET /healthz` — liveness probe.
 
 Two execution modes (`COPILOT_EXECUTION_MODE`): **`dispatch`** — the co-pilot calls the host's API
@@ -35,7 +44,9 @@ flowchart LR
     subgraph Browser["Host website (browser)"]
         Page["Host page"]
         Widget["Co-pilot widget<br/>(shadow-DOM script)"]
+        Ext["Chrome extension<br/>(side panel, any granted site)"]
         Page --> Widget
+        Page -.-> Ext
     end
 
     subgraph Edge["Host backend"]
@@ -44,18 +55,19 @@ flowchart LR
 
     subgraph Copilot["Co-pilot service :8095"]
         API["FastAPI<br/>/v1/chat · /v1/confirm · /v1/admin"]
-        Graph["LangGraph agent<br/>9 nodes"]
+        Graph["LangGraph agent<br/>10 nodes"]
         API --> Graph
     end
 
     subgraph Data["State + knowledge"]
         PG[("Postgres + pgvector<br/>plans · corpus · site_profile")]
-        KB["Knowledge index<br/>bge-small embeddings"]
+        KB["Knowledge index<br/>bge-small / multilingual-e5 + BM25"]
     end
 
     LLM["LLM backend<br/>OpenRouter / local shim / self-hosted Qwen"]
 
     Widget -- "chat + history + tokens" --> API
+    Ext -- "chat + Page Model v2 + personal token" --> API
     Graph -- "classify / answer / draft" --> LLM
     Graph -- "dispatch mode: execute action (forward user token)" --> HostAPI
     Graph --> KB
@@ -93,7 +105,9 @@ sequenceDiagram
 
 Every turn compiles to one `StateGraph`. `classify` routes into **action**, **question**, or a
 terminal **outlier/greeting/capabilities**. Questions run a retrieval-grounded answer with a bounded
-critic loop; actions are planned, guarded by sensitivity, then executed (or held for confirmation).
+critic loop. When the extension sent the page text, a question goes to `plan_answer` instead: it
+answers from the page, the KB, or one linked page, and may ask for a step toward the answer.
+Actions are planned, guarded by sensitivity, then executed (or held for confirmation); actions are planned, guarded by sensitivity, then executed (or held for confirmation).
 "What can you do / what tools can I use?" is answered **deterministically** from the request's own
 tool catalog, grouped by sensitivity tier — common phrasings short-circuit before any LLM call, and
 the list is never LLM-written (`src/copilot/capabilities.py`).
@@ -104,7 +118,12 @@ flowchart TD
 
     classify -->|action| build_plan
     classify -->|question| retrieve
+    classify -->|question + page text| plan_answer
     classify -->|outlier / greeting / capabilities| respond
+
+    plan_answer -->|evidence found| generate
+    plan_answer -->|open a linked page| build_plan
+    plan_answer -->|no evidence| respond
 
     build_plan --> guard
     guard -->|L1 autonomous| execute
@@ -122,6 +141,12 @@ flowchart TD
 
     respond(["AgentResult"]) --> DONE([END])
 ```
+
+Not drawn: on a multi-step page task, `plan_answer`, `generate` and `build_plan` can go back to
+`classify` for the next step (`src/copilot/graph.py`).
+
+Only three nodes call the LLM: `classify`, `generate` and `evaluate`. `plan_answer`, `build_plan`,
+`guard`, `execute`, `retrieve`, `manager` and `respond` are plain code.
 
 Sensitivity is **server-owned** (the LLM can never set or lower it): `L1` executes autonomously,
 `L2`/`L3` return a plan the user must confirm (`L3` adds a second factor). Every action re-derives
@@ -303,7 +328,17 @@ LLM call at all).
 
 | Path | What |
 |------|------|
-| `src/copilot/nodes/` | The 9 graph nodes (classify · retrieve · generate · evaluate · manager · plan · guard · execute · respond) |
+| `src/copilot/nodes/` | The 10 graph nodes (classify · retrieve · plan_answer · generate · evaluate · manager · plan · guard · execute · respond) |
+| `src/copilot/ui_page_model.py` · `nodes/answer_plan.py` | Page Model v2 parsing (PII-masked page text) + the answer planner |
+| `src/copilot/principal.py` · `accounts.py` · `ext_routes.py` · `ui_origin.py` | Extension identity, accounts and quota, `/v1/ext/*`, origin policy and sensitive-site denylist |
+| `src/copilot/admin_panel.py` · `admin_users.py` | `/admin/users` page and admin accounts (`python -m copilot.admin_users set <name>`) |
+| `src/copilot/feedback_cases.py` | 👍/👎 storage + replayable feedback cases |
+| `src/copilot/trace.py` · `trace_http.py` | Experiment trace log (`COPILOT_TRACE`) |
+| `src/copilot/knowledge/` | Chunking, embeddings, in-memory/pgvector index, Vietnamese BM25 routing |
+| `src/copilot/procedure_drafter.py` | Drafts reviewable procedures from a partner's documentation |
+| `extension/` | Chrome MV3 extension: service worker, content script, side panel, options |
+| `bench/` · `bench-results/` | B8 page-question bench, WebVoyager sample, extension benches |
+| `deploy/aws/` | One-host production stack (Compose, Caddy TLS, Postgres) |
 | `src/copilot/site_profile.py` · `profile_store.py` · `profile_drafter.py` | Per-site prompt framing + the draft→activate flow |
 | `src/copilot/history.py` | Conversation-memory sanitize / inject / follow-up resolution |
 | `src/copilot/actions.py` · `action_manifest.py` | Host-declared actions, sensitivity, IDOR guard, closed-set (`enum`) args |
@@ -367,13 +402,24 @@ CRAWL_ALLOW_PRIVATE=true COPILOT_DEV_MODE=true COPILOT_ACTIONS_MANIFEST='{"versi
 uvicorn copilot.app:app --port 8095                              # then open :8080/demo-shop.html
 ```
 
-Known limits: full-document navigation ends the loop; a misleading label on a plain JS button runs at L1.
-Token/LLM-call measurements are not yet recorded (pending, user-approved live run).
+Known limits: in the embedded widget a full-document navigation ends the loop (the extension continues);
+a misleading label on a plain JS button runs at L1.
 
-## Chrome extension (open web, in progress)
+## Chrome extension (open web)
 
 The same DOM agent for sites that did **not** embed WebAgent: a Chrome MV3 side-panel extension that signs in
 to a WebAgent server (account, invite code or guest) and works on sites the user grants.
+
+- **Reads the page (Page Model v2):** besides the controls it sends page type, regions, the main text
+  (at most 24 sections / 6000 characters), facts and the user's selection, PII-masked. Questions about
+  the page are answered from it with citations (`plan_answer`). The embedded widget still sends only
+  the controls (snapshot v1).
+- **Multi-step tasks:** the loop survives full page loads (the content script is re-injected), and a
+  request that hit the step limit can be continued.
+- **Accounts and quota:** accounts (scrypt passwords, server-side history, 200 messages/day by default)
+  or guests (device token, 20 messages/day, shared daily spend cap). The admin sets per-account quotas
+  on `/admin/users`.
+- **Feedback:** 👍/👎 under every answer; a 👎 can keep a replayable case of what the agent saw and did.
 
 ```sh
 cd extension && npm install
@@ -386,6 +432,9 @@ Server side: `COPILOT_EXTENSION_ENABLED=true` + `COPILOT_UI_AGENT_ENABLED=true`;
 `COPILOT_EXT_SIGNUP=invite|open` or the admin routes. Banking, health, government, sign-in and private-network
 sites are refused before anything is uploaded. Details: `helpdesk-vault/wiki/concepts/open-web-extension*`.
 
+The build bakes in its default server (`WEBAGENT_BACKEND=https://… npm run build`); users can change it
+on the Options page. Each build gets its own version (`0.1.<day>.<minute>`) so Chrome reloads the worker.
+
 ## Tests & Docker
 
 ```sh
@@ -393,9 +442,43 @@ pytest -q                     # full suite (Docker build runs this as the CI gat
 docker compose up             # copilot + Postgres/pgvector
 ```
 
-The builder stage bakes the ONNX embedding model *before* copying source, so
-code edits reuse the cached model layer (no re-download, and a HuggingFace
-outage can't block the gate) and the runtime image embeds with no network.
+The builder stage bakes the ONNX embedding models (`bge-small-en-v1.5` and
+`multilingual-e5-small`) *before* copying source, so code edits reuse the cached
+model layer and do not download them again. The runtime image is about 1.5 GB.
+
+> **Known issue:** although the models are in the image, loading them still contacts
+> HuggingFace. A container started with no network cannot load the embedding model,
+> so KB answers fail. Do not restart the server while its network is down.
+
+## Observability
+
+- **Trace log:** `COPILOT_TRACE=meta|content|full` + `COPILOT_TRACE_LOG=/path/trace.jsonl` writes every
+  request, agent step, LLM call and (opt-in) UI event as one JSON line sharing a `cid`. `full` includes
+  prompts and page snapshots, for test phases only; credentials are masked at every level. Read with
+  `scripts/trace_view.py` or `GET /v1/admin/traces`.
+- **Cost:** the provider-reported cost of every LLM call is recorded.
+- **Feedback:** extension 👍/👎 votes and cases, linked to the turn's trace.
+
+## Deploy
+
+- **AWS (reference):** `deploy/aws/` runs one EC2 host with Docker Compose, Caddy (Let's Encrypt) and
+  Postgres/pgvector. See `helpdesk-vault/wiki/ops/deploy-aws.md`. Not running since 2026-12-08 (account
+  locked).
+- **Current:** the same image on a WSL2 host behind a Cloudflare quick tunnel. The public address
+  changes whenever the tunnel restarts, and the extension build must point to the new one. See
+  `helpdesk-vault/wiki/ops/hosting-wsl-tunnel.md`.
+
+## Evaluation
+
+| What | Result | Files |
+|---|---|---|
+| Vietnamese partner KB retrieval (Hit@4, 115 questions) | 49.6% → **92.2%** with `multilingual-e5-small` + BM25 routing | `helpdesk-vault/wiki/knowledge/rag-pipeline/vietnamese-retrieval.md` |
+| B8 page-grounded questions | answerable: ours 100%, page-blind 0% | `bench/results/2026-11-21-b8/` |
+| WebVoyager sample, round 2 (48 new tasks, 12 live sites, two LLM judges) | 9/48 → **20/48** (41.7%), McNemar p = 0.003 | `bench/webvoyager/results/2026-12-03-round2/` |
+
+Not comparable number to number with published WebVoyager results (subset, other judges, other date).
+The component benchmarks B1–B7 (guardrail, IDOR, manipulation, DOM levels, …) are on the
+`feature/benchmarks` branch.
 
 ## Demo script — the developer flow (chaining, editing, approval, 2FA)
 
@@ -437,3 +520,22 @@ follow-ups like "how much does it cost?" after #5 exercise conversation memory;
 an off-topic request ("what's the weather in Hanoi?") is politely declined.
 
 See `helpdesk-vault/` for the deep-dive wiki (architecture, security model, RAG pipeline, per-feature concepts).
+
+## Release v0.1.0
+
+First release, 2026-12-18, from branch `feature/owe-pr2`.
+
+| Package | Content |
+|---|---|
+| `webagent-extension-v0.1.0.zip` | Chrome extension (MV3, Chrome 116+): `chrome://extensions` → Developer mode → Load unpacked |
+| `webagent-widget-v0.1.0.zip` | Embeddable widget bundles |
+| `webagent-source-v0.1.0.tar.gz` | Source; build the server image with `docker build .` (runs the test suite) |
+
+Tests at release: backend 1338 passed / 14 skipped, widget 265 passed, extension 182 passed / 3 skipped.
+
+Known limits:
+- The packaged extension points to a Cloudflare quick tunnel; when that address changes, set the server on
+  the Options page.
+- L3 page steps use the fixed typed code `000000`, a confirmation and not a real second factor.
+- Poisoned text inside the knowledge base can be repeated by RAG answers; review documents before ingesting.
+- The embedding model needs network access when it loads (see Tests & Docker).
