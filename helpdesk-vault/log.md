@@ -239,4 +239,10 @@ Branch feature/dom-agent-ui-steps (plan helpdesk-vault/plans/dom-agent-ui-steps.
 - 2026-12-03 feat(admin): user management page /admin/users with its own sign-in — [[admin-users-page]]
 - 2026-12-03 deploy: `8effe98` live on AWS (go on toward the answer, admin page); 7/7 live checks — [[deploy-aws]]
 - 2026-12-04 bench(webvoyager): causes of the 28 remaining failures of round 2 — [[webvoyager-benchmark]]
+- 2026-12-08 deploy: AWS account locked; `8effe98` restored from the 2026-12-03 backup onto a LAN WSL host behind a Cloudflare quick tunnel (remote-only compose/Caddyfile); extension rebuilt for the tunnel URL — [[deploy-aws]]
+- 2026-12-08 demo: ShopTest hosted beside WebAgent on the wsl1 tunnel with the embedded widget (same-origin proxy in ShopTest, site origin pinned, built-in demo API actions off, KB = ShopTest docs only) — [[dom-agent]]
+- 2026-12-10 wiki: L3 page steps (fixed code `000000`, `ui_fixed_code`, not a second factor) now also in tiers, verification, entrypoints and the widget AgentResult page; new [[hosting-wsl-tunnel]] page (AWS locked 2026-12-08, WSL host + quick tunnel, ShopTest widget demo, origin pin, empty manifest, ShopTest-only KB); deploy-aws and project-status point to it
+- 2026-12-10 demo: ShopTest proxy drops browser-sent `tools` (host-only; a confirm-time catalog wins over the plan snapshot) — [[hosting-wsl-tunnel]]
+- 2026-12-10 fix(deploy): tunnel Caddy overwrites X-Forwarded-For with Cf-Connecting-IP; a spoofed header had bypassed the per-IP guest limit — [[hosting-wsl-tunnel]]
+- 2026-12-13 deploy: ShopTest on its own quick tunnel (separate origin from the admin page); WebAgent origin now serves only its own paths — [[hosting-wsl-tunnel]]
 - 2026-12-18 fix(docker): set the model cache owner at COPY time; the later chown stored the models twice (about 555 MB) — [[dockerfile-runtime-stage]]

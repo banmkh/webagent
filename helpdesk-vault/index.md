@@ -12,7 +12,7 @@ Start: [[overview]] — end-to-end synthesis · [[wiki/ops/project-status]] — 
 - [[wiki/architecture/http-api|HTTP API]] — FastAPI surface, auth dependencies, streaming, lifespan
 
 ## Security
-- [[wiki/security/sensitivity-model|Sensitivity Model]] — server-owned L1/L2/L3; LLM can never set it
+- [[wiki/security/sensitivity-model|Sensitivity Model]] — server-owned L1/L2/L3; LLM can never set it; L3 = host-delivered code on the API path, fixed code `000000` on the page path (not a second factor)
 - [[wiki/security/guardrails|Guardrails]] — the "never do X" invariant set
 - [[wiki/security/ssrf-defense|SSRF Defense]] — fail-closed crawler network guard
 
@@ -56,7 +56,8 @@ Start: [[overview]] — end-to-end synthesis · [[wiki/ops/project-status]] — 
 - [[wiki/ops/configuration|Configuration]] — every env key, grouped by domain
 - [[wiki/ops/testing|Testing]] — offline-first suite layout
 - [[wiki/ops/project-status|Project Status]] — where the project is, the local branch stack, AWS state, ordered next tasks
-- [[wiki/ops/deploy-aws|Deploy on AWS]] — one EC2, Docker Compose, Caddy auto-HTTPS, `KB_BACKEND=memory`
+- [[wiki/ops/deploy-aws|Deploy on AWS]] — one EC2, Docker Compose, Caddy auto-HTTPS, `KB_BACKEND=memory` (not running since 2026-12-08)
+- [[wiki/ops/hosting-wsl-tunnel|Hosting on WSL + tunnel]] — since 2026-12-08: LAN WSL host, Cloudflare quick tunnel (address changes), ShopTest widget demo, laptop fallback
 - [[wiki/ops/webvoyager-benchmark|WebVoyager sample]] — public benchmark: 48 frozen tasks on 12 live sites, pre-committed protocol, two judges
 - [[wiki/ops/admin-users-page]] — `/admin/users`: admin sign-in, accounts, quota, usage, lock, reset
 - [[wiki/ops/user-feedback|User Feedback]] — per-answer 👍/👎 in the extension → `ext_feedback`; admin list + trace by turn id (`ext-<loop>*`); 👎 feedback cases (what the agent saw + page at vote, consent on by default) → `ext_feedback_case`, `scripts/replay_case.py`

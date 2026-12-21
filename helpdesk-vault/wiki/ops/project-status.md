@@ -1,7 +1,7 @@
 ---
 type: ops
 tags: [status, roadmap, branches, next-steps, sprint]
-updated: 2026-11-21
+updated: 2026-12-10
 status: current
 sources: ["helpdesk-vault/plans/page-aware-planner-aws.md", "helpdesk-vault/plans/open-web-extension-plan.md", "helpdesk-vault/log.md"]
 ---
@@ -54,6 +54,8 @@ sources: ["helpdesk-vault/plans/page-aware-planner-aws.md", "helpdesk-vault/plan
 Not in the stack: `feature/benchmarks` (`8bb13a8`, B1–B7, needs a rebase).
 
 ## Infrastructure
+> **2026-12-08:** the AWS account below is locked and the server moved to a LAN WSL host behind a Cloudflare quick tunnel, together with the ShopTest widget demo: [[wiki/ops/hosting-wsl-tunnel]]. The AWS details are kept as history.
+
 - **AWS EC2** `i-0e3f7f89b5869008f`, ap-southeast-2, t3.medium, Ubuntu 26.04, 30 GB.
   - **Address:** Elastic IP `15.135.180.252`, serving `https://15-135-180-252.sslip.io` (Caddy + Let's Encrypt).
   - **Operator access:** `ssh webagent` via **SSM Session Manager**: instance role `webagent-ec2`, workstation IAM user `webagent-cli` (Start/Stop allowed on this instance). There is no inbound 22.

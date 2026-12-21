@@ -1,7 +1,7 @@
 ---
 type: architecture
 tags: [singleton, run-chat, run-confirm, entrypoints]
-updated: 2026-07-16
+updated: 2026-12-10
 status: current
 sources: ["src/copilot/graph.py"]
 ---
@@ -22,6 +22,7 @@ process shares a single compiled instance.
 second half of a two-step action: executing a plan the user has since confirmed. It does not
 re-enter the StateGraph. Its five invariants — L3 verify-before-claim, atomic single-use claim,
 HTTPCall re-derivation, non-downgradable registry sensitivity, and a hard refuse of L3 outside dev
-— are detailed in [[wiki/security/guardrails]].
+(except an L3 **page** step, `adapter="ui"`, which needs the fixed code `000000` in every mode since
+2026-11-29, [[wiki/security/guardrails/verification]]) — are detailed in [[wiki/security/guardrails]].
 
 ← Back to [[wiki/architecture/agent-graph]]
