@@ -82,7 +82,7 @@ How the co-pilot reaches the host website — decided, and what is explicitly ou
   host-delivered challenge codes — `helpdesk-vault/wiki/security/guardrails/verification.md`.)
 - Tests are the gate — keep `pytest` green; add tests with behavior. Docker builder-stage `pytest` is CI.
 - No `--no-verify`, no force-push to `main`, no destructive ops without explicit authorization.
-- Commit messages: imperative, scoped, why-not-what body. **No `Co-Authored-By: Claude` trailer.**
+- Commit messages: imperative, scoped, why-not-what body.
 
 ## 6. Layout
 - `src/copilot/` — the agent package (`app`, `graph`, `config`, `state`, `result`, `llm`, `sensitivity`,
