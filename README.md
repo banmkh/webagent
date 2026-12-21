@@ -525,6 +525,9 @@ See `helpdesk-vault/` for the deep-dive wiki (architecture, security model, RAG 
 
 First release, 2026-12-18, from branch `feature/owe-pr2`.
 
+**Installation guide (Vietnamese, step by step for server, extension and widget):**
+[`HUONG-DAN-CAI-DAT.md`](HUONG-DAN-CAI-DAT.md).
+
 | Package | Content |
 |---|---|
 | `webagent-extension-v0.1.0.zip` | Chrome extension (MV3, Chrome 116+): `chrome://extensions` → Developer mode → Load unpacked |

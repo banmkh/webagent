@@ -247,3 +247,4 @@ Branch feature/dom-agent-ui-steps (plan helpdesk-vault/plans/dom-agent-ui-steps.
 - 2026-12-13 deploy: ShopTest on its own quick tunnel (separate origin from the admin page); WebAgent origin now serves only its own paths — [[hosting-wsl-tunnel]]
 - 2026-12-18 fix(docker): set the model cache owner at COPY time; the later chown stored the models twice (about 555 MB) — [[dockerfile-runtime-stage]]
 - 2026-12-21 docs(readme): extension, page reading, accounts, admin page, trace, deploy, evaluation and release v0.1.0; corrected the "embeds with no network" claim
+- 2026-12-21 docs: HUONG-DAN-CAI-DAT.md, a Vietnamese install guide tried end to end from the v0.1.0 archive; fix(deploy): deploy.sh polls a SITE_HOST that carries its own scheme (http://localhost trial) — [[deploy-aws]]

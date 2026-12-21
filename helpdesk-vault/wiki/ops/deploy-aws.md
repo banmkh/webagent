@@ -1,7 +1,7 @@
 ---
 type: ops
 tags: [deploy, aws, docker, caddy, tls]
-updated: 2026-12-10
+updated: 2026-12-21
 status: current
 sources: ["deploy/aws/docker-compose.prod.yml", "deploy/aws/Caddyfile", "deploy/aws/bootstrap.sh", "deploy/aws/deploy.sh", "deploy/aws/.env.prod.example", "Dockerfile"]
 ---
@@ -37,7 +37,8 @@ sources: ["deploy/aws/docker-compose.prod.yml", "deploy/aws/Caddyfile", "deploy/
    - After restarting, it prunes the host: it keeps the newest two `webagent-copilot` images (the running one plus one rollback) and clears the build cache.
    - The root EBS volume was raised from 28 GB to 40 GB on 2026-11-21 (`vol-098cf270c2fa9585a`, then `growpart` + `resize2fs`). Only the console can resize it, because the `webagent-cli` IAM user has no `ec2:ModifyVolume`.
 4. `bash deploy/aws/deploy.sh --init`, the first time only: generates `POSTGRES_PASSWORD`, `COPILOT_SERVICE_TOKEN`, `DEV_VERIFY_CODE` and `COPILOT_VERIFY_PEPPER`. `OPENROUTER_API_KEY` is piped in over SSH and never echoed.
-5. `bash deploy/aws/deploy.sh` builds and starts the stack, then polls `https://$SITE_HOST/healthz`.
+5. `bash deploy/aws/deploy.sh` builds and starts the stack, then polls `https://$SITE_HOST/healthz`. Since 2026-12-21 a `SITE_HOST` that already starts with `http://` or `https://` is polled as given, so `SITE_HOST=http://localhost` works for a one-computer trial (Caddy then serves plain HTTP on :80). Step-by-step install for others: `HUONG-DAN-CAI-DAT.md` (repo root).
+   - New KB files are read only at startup: after changing `kb/`, run `docker compose … restart copilot`; re-running `deploy.sh` does not recreate an unchanged container.
 
 The runtime image copies from the builder stage, so **every build runs the full pytest gate** (about 10–15 min on 2 vCPU).
 

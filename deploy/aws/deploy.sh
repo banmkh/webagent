@@ -32,9 +32,11 @@ if [ "${NO_BUILD:-0}" != "1" ]; then
   docker compose -f docker-compose.prod.yml --env-file "$ENV" build
 fi
 docker compose -f docker-compose.prod.yml --env-file "$ENV" up -d --no-build
+# SITE_HOST is a bare host (Caddy gets HTTPS for it) or, for a trial on one computer, http://localhost.
+case "$SITE_HOST" in http://*|https://*) BASE="$SITE_HOST" ;; *) BASE="https://$SITE_HOST" ;; esac
 for i in $(seq 1 90); do
-  if curl -fsS -m 5 "https://${SITE_HOST}/healthz" >/dev/null 2>&1; then
-    echo "healthy: https://${SITE_HOST}/healthz"; exit 0
+  if curl -fsS -m 5 "$BASE/healthz" >/dev/null 2>&1; then
+    echo "healthy: $BASE/healthz"; exit 0
   fi
   sleep 5
 done
